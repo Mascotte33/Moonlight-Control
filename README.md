@@ -24,4 +24,4 @@ uv run mlc-agent &                     # http://127.0.0.1:8787/health and /state
 | `.github/workflows/` | CI, functional testing agent, independent review (Claude Fable 5.2) |
 
 ## Required repository secret
-`ANTHROPIC_API_KEY`, used by the functional testing agent and the independent reviewer workflows.
+`CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, uses your Claude subscription, no API key), used by the functional testing agent and the independent reviewer workflows.
