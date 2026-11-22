@@ -1,0 +1,184 @@
+"""Fake Moonlight bot: publishes contract-valid state snapshots and answers commands.
+
+Lets the agent, dashboard and tests run without the game, the laptop or the Arduino.
+
+  PUB  <state_endpoint>    full state snapshot (JSON) every 1/rate seconds
+  REP  <command_endpoint>  command.v1 requests -> reply
+  file <state_file>        latest snapshot, written atomically
+
+Scenarios are deterministic for a given seed so tests can assert on them.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from mlc.contract import SCHEMA_VERSION, ContractError, validate
+
+SCENARIOS = ("hunt", "low_hp", "stuck", "black_frame", "arduino_lost")
+
+
+@dataclass
+class FakeBot:
+    scenario: str = "hunt"
+    seed: int = 0
+    pc_silent_after_s: float | None = None
+    state: str = "running"
+    live_mode: bool = False
+    seq: int = 0
+    started: float = field(default_factory=time.time)
+    last_heartbeat: float = field(default_factory=time.time)
+    released_all: int = 0
+
+    def __post_init__(self) -> None:
+        if self.scenario not in SCENARIOS:
+            raise ValueError(f"unknown scenario {self.scenario!r}")
+        self.rng = random.Random(self.seed)  # noqa: S311 - simulation only
+        self.x, self.y, self.z = 32000, 32000, 7
+        self.hp = 100.0
+
+    # ---- simulation -------------------------------------------------------
+    def _tripped(self, now: float) -> list[str]:
+        tripped = []
+        if self.scenario == "black_frame":
+            tripped.append("black_frame")
+        if self.scenario == "arduino_lost":
+            tripped.append("arduino_disconnected")
+        if self.scenario == "stuck" and self.seq > 20:
+            tripped.append("stuck")
+        if self.hp < 25:
+            tripped.append("hp_critical")
+        if (
+            self.pc_silent_after_s is not None
+            and now - self.last_heartbeat > self.pc_silent_after_s
+        ):
+            tripped.append("pc_silent")
+        return tripped
+
+    def step(self, now: float | None = None) -> dict[str, Any]:
+        now = time.time() if now is None else now
+        self.seq += 1
+        if self.state == "running":
+            if self.scenario != "stuck":
+                self.x += self.rng.choice((-1, 0, 1))
+                self.y += self.rng.choice((-1, 0, 1))
+            drop = 3.0 if self.scenario == "low_hp" else 1.0
+            self.hp = max(0.0, min(100.0, self.hp - self.rng.uniform(0, drop) + 0.6))
+        tripped = self._tripped(now)
+        if tripped and self.state == "running":
+            self._pause()
+        snap = {
+            "schema_version": SCHEMA_VERSION,
+            "seq": self.seq,
+            "ts": now,
+            "bot": {
+                "state": self.state,
+                "uptime_s": round(max(0.0, now - self.started), 3),
+                "live_mode": self.live_mode,
+                "version": "fake-0.1.0",
+            },
+            "vitals": {
+                "hp_pct": round(self.hp, 1),
+                "mana_pct": round(self.rng.uniform(40, 100), 1),
+                "cap": 420.0,
+                "conditions": ["poison"] if self.scenario == "low_hp" else [],
+            },
+            "position": {"x": self.x, "y": self.y, "z": self.z, "confidence": 0.9},
+            "activity": {"kind": "fighting" if self.state == "running" else "idle", "target": None},
+            "loop": {"tick_ms_p50": 31.0, "tick_ms_p95": 44.0, "ticks_per_s": 20.0},
+            "safety": {
+                "tripped": tripped,
+                "arduino_connected": self.scenario != "arduino_lost",
+            },
+        }
+        return validate("state", snap)
+
+    # ---- commands ---------------------------------------------------------
+    def _pause(self) -> None:
+        self.released_all += 1  # every stop path releases all inputs
+        self.state = "paused"
+
+    def handle(self, request: dict[str, Any]) -> dict[str, Any]:
+        rid = str(request.get("id", "")) if isinstance(request, dict) else ""
+        try:
+            validate("command", request)
+        except ContractError as exc:
+            return {"schema_version": SCHEMA_VERSION, "id": rid, "ok": False, "error": str(exc)}
+        cmd = request["cmd"]
+        self.last_heartbeat = time.time()
+        reply: dict[str, Any] = {"schema_version": SCHEMA_VERSION, "id": rid, "ok": True}
+        if cmd == "pause":
+            self._pause()
+        elif cmd == "resume":
+            if self._tripped(time.time()):
+                reply.update(ok=False, error="safety rule active")
+            else:
+                self.state = "running"
+        elif cmd in ("stop", "estop"):
+            self.released_all += 1
+            self.state = "stopped"
+        elif cmd == "get_snapshot":
+            reply["snapshot"] = self.step()
+        return validate("reply", reply)
+
+
+def write_state_file(path: Path, snap: dict[str, Any]) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(snap))
+    os.replace(tmp, path)
+
+
+def default_runtime_dir() -> Path:
+    base = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"  # noqa: S108
+    return Path(base) / "moonlight"
+
+
+def main(argv: list[str] | None = None) -> None:  # pragma: no cover - process wrapper
+    import zmq
+
+    run_dir = default_runtime_dir()
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--scenario", choices=SCENARIOS, default="hunt")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--rate", type=float, default=5.0, help="snapshots per second")
+    p.add_argument("--state-endpoint", default=f"ipc://{run_dir}/telemetry")
+    p.add_argument("--command-endpoint", default=f"ipc://{run_dir}/command")
+    p.add_argument("--state-file", type=Path, default=run_dir / "state.json")
+    args = p.parse_args(argv)
+
+    args.state_file.parent.mkdir(parents=True, exist_ok=True)
+    bot = FakeBot(scenario=args.scenario, seed=args.seed)
+    ctx = zmq.Context.instance()
+    pub = ctx.socket(zmq.PUB)
+    pub.setsockopt(zmq.SNDHWM, 10)  # never block the bot on a slow subscriber
+    pub.bind(args.state_endpoint)
+    rep = ctx.socket(zmq.REP)
+    rep.bind(args.command_endpoint)
+    poller = zmq.Poller()
+    poller.register(rep, zmq.POLLIN)
+    period = 1.0 / args.rate
+    next_tick = time.monotonic()
+    while True:
+        timeout = max(0.0, next_tick - time.monotonic())
+        if dict(poller.poll(timeout * 1000)).get(rep):
+            try:
+                request = json.loads(rep.recv())
+            except ValueError:
+                request = {}
+            rep.send_json(bot.handle(request))
+            continue
+        snap = bot.step()
+        pub.send_json(snap, zmq.NOBLOCK)
+        write_state_file(args.state_file, snap)
+        next_tick += period
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()

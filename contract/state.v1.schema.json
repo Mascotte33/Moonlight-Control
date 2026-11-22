@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "moonlight-control/state.v1",
+  "title": "Bot state snapshot",
+  "description": "Full state published by the bot several times a second. Always a complete snapshot, never a delta.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "seq", "ts", "bot", "vitals", "activity", "safety"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "seq": {"type": "integer", "minimum": 0, "description": "Monotonic counter; resets when the bot restarts."},
+    "ts": {"type": "number", "description": "Unix time in seconds when the snapshot was taken."},
+    "bot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "uptime_s", "live_mode", "version"],
+      "properties": {
+        "state": {"enum": ["starting", "running", "paused", "stopping", "stopped", "error"]},
+        "uptime_s": {"type": "number", "minimum": 0},
+        "live_mode": {"type": "boolean", "description": "False means no input reaches the game."},
+        "version": {"type": "string"}
+      }
+    },
+    "vitals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hp_pct", "mana_pct"],
+      "properties": {
+        "hp_pct": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+        "mana_pct": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+        "cap": {"type": ["number", "null"], "minimum": 0},
+        "conditions": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+      }
+    },
+    "position": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["x", "y", "z"],
+      "properties": {
+        "x": {"type": "integer"},
+        "y": {"type": "integer"},
+        "z": {"type": "integer"},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "activity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {"enum": ["idle", "walking", "fighting", "healing", "looting", "refilling", "unknown"]},
+        "target": {"type": ["string", "null"]}
+      }
+    },
+    "loop": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tick_ms_p50": {"type": "number", "minimum": 0},
+        "tick_ms_p95": {"type": "number", "minimum": 0},
+        "ticks_per_s": {"type": "number", "minimum": 0}
+      }
+    },
+    "safety": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tripped"],
+      "properties": {
+        "tripped": {
+          "type": "array",
+          "items": {"enum": ["black_frame", "anchor_missing", "hp_critical", "stuck", "player_nearby", "pc_silent", "arduino_disconnected"]},
+          "uniqueItems": true,
+          "description": "Safety rules currently active. Any entry means the bot is paused or stopping."
+        },
+        "arduino_connected": {"type": "boolean"}
+      }
+    }
+  }
+}

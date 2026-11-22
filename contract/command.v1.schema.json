@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "moonlight-control/command.v1",
+  "title": "Command to the bot and its reply",
+  "description": "Sent over the bot's ZeroMQ REP socket. Every command gets exactly one reply.",
+  "$defs": {
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "id", "cmd"],
+      "properties": {
+        "schema_version": {"const": 1},
+        "id": {"type": "string", "minLength": 1, "maxLength": 64},
+        "cmd": {"enum": ["pause", "resume", "stop", "estop", "reload_config", "get_snapshot", "heartbeat"]},
+        "args": {"type": "object"}
+      }
+    },
+    "reply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "id", "ok"],
+      "properties": {
+        "schema_version": {"const": 1},
+        "id": {"type": "string"},
+        "ok": {"type": "boolean"},
+        "error": {"type": ["string", "null"]},
+        "snapshot": {"type": ["object", "null"]}
+      }
+    }
+  }
+}

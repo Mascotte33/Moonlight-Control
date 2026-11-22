@@ -1,0 +1,25 @@
+# Functional testing agent: tests behaviour against the issue and risk register, adds tests.
+name: Functional testing agent
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+  id-token: write
+jobs:
+  functional-test:
+    if: github.event.pull_request.draft == false && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - uses: astral-sh/setup-uv@v6
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_args: --model claude-opus-5-5 --allowedTools "Bash(uv *),Bash(curl *),Bash(git *),Read,Write,Edit,Glob,Grep"
+          prompt: |
+            Follow .claude/skills/functional-test/SKILL.md for PR #${{ github.event.pull_request.number }}.

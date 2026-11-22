@@ -1,0 +1,37 @@
+# Independent code-quality and safety review by a different model than the implementer.
+name: Independent review
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_args: --model claude-fable-5-2
+          prompt: |
+            You are the independent reviewer for PR #${{ github.event.pull_request.number }}.
+            You did not write this code and have no access to the author's reasoning.
+            Read CLAUDE.md (hard rules) and docs/plan.md (risk register), then review only the diff.
+
+            Check, in order:
+            1. Safety: no game input from agent/dashboard; every stop/pause/estop releases all inputs;
+               live_mode stays false in automation; binding only to 127.0.0.1 or the Tailscale IP.
+            2. Security: auth, secrets, injection, unsafe subprocess or file handling.
+            3. Correctness and failure handling against the risk register.
+            4. Tests: do they actually prove the behaviour? Any test weakened or skipped?
+            5. Code quality: clarity, duplication, dead code.
+
+            Post one review. List findings as BLOCKING or NON-BLOCKING with file:line and a fix.
+            End with exactly one line: `REVIEW: APPROVE` or `REVIEW: CHANGES-REQUESTED`.
+            Any BLOCKING finding means CHANGES-REQUESTED.
