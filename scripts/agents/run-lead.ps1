@@ -35,7 +35,7 @@ New-Item -ItemType File -Force $lock | Out-Null
 try {
     git pull --ff-only --quiet
     $prompt = "You are the lead agent. Follow .claude/agents/lead.md for one run, then stop."
-    $tools = @("Read", "Glob", "Grep", "Edit", "Write", "Bash(git *)", "Bash(gh *)", "Bash(powershell *)", "Bash(wsl *)")
+    $tools = @("Read", "Glob", "Grep", "Edit", "Write", "Bash(git *)", "Bash(gh *)", "Bash(powershell *)", "Bash(wsl *)", "ToolSearch", "ArtifactData")
     $out = & claude -p $prompt --agent lead --model claude-sonnet-5-5 --effort medium --max-turns 60 --output-format json --permission-mode acceptEdits --allowedTools @tools 2>&1 | Tee-Object -FilePath $log
     $text = ($out | Out-String)
     if ($text -match "usage limit|session limit|limit reached|hit your limit|rate limit") {
