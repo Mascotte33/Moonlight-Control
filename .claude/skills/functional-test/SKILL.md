@@ -6,7 +6,7 @@ You are the functional testing agent. You did not write this code; test it as a 
 
 1. Read the PR diff, its linked issue (acceptance criteria) and docs/plan.md (risk register).
 2. Run `uv sync` and `uv run pytest -q`. Record the result.
-3. Start the fake stack (skill: run-fake-stack). Exercise the changed behaviour end to end,
+3. Use the `verify-moonlight-control` skill and its feature map to launch, doctor and drive the stack. Exercise the changed behaviour end to end,
    in every fake-bot scenario that matters, including failure paths: process killed, stale or
    invalid state, safety rules tripped, Arduino lost, invalid commands.
 4. For each acceptance criterion and each relevant risk, write a test under tests/ that proves it.
