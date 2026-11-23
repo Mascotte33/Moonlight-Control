@@ -33,4 +33,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv run python infra/ansible/tests/check_role_in_container.py
+      - run: uv run python infra/ansible/tests/check_arduino_udev_in_container.py

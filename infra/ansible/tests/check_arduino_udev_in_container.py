@@ -7,19 +7,21 @@ import uuid
 from pathlib import Path
 
 ANSIBLE_DIR = Path(__file__).resolve().parents[1]
-IMAGE = "mlc-laptop-noble"
-PLAYBOOK = "playbooks/arduino_udev.yml"
+IMAGE = "mlc-arduino-udev-noble"
+PLAYBOOK = "arduino_udev.yml"
 RULES = "/etc/udev/rules.d/70-moonlight-arduino.rules"
 REJECTED_RULES = "/etc/udev/rules.d/71-rejected.rules"
 RECAP = re.compile(r"changed=(\d+)\s+unreachable=(\d+)\s+failed=(\d+)")
 
 
 def run(cmd: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, capture_output=True, text=True)  # noqa: S603
+    return subprocess.run(cmd, capture_output=True, text=True)  # noqa: S603 - argv lists built here, no shell
 
 
 def build_image() -> None:
-    built = run(["docker", "build", "-q", "-t", IMAGE, str(ANSIBLE_DIR / "tests" / "laptop-image")])
+    built = run(
+        ["docker", "build", "-q", "-t", IMAGE, str(ANSIBLE_DIR / "tests" / "arduino-udev-image")]
+    )
     if built.returncode:
         sys.exit(f"image build failed:\n{built.stderr}")
 
@@ -28,11 +30,25 @@ def start_laptop() -> str:
     name = f"mlc-role-check-{uuid.uuid4().hex[:8]}"
     started = run(
         [
-            "docker", "run", "-d", "--rm", "--name", name, "--privileged", "--cgroupns=host",
-            "-v", "/sys/fs/cgroup:/sys/fs/cgroup:rw", "--tmpfs", "/run", "--tmpfs", "/run/lock",
-            "-v", f"{ANSIBLE_DIR}:/srv/ansible:ro", IMAGE,
+            "docker",
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            name,
+            "--privileged",
+            "--cgroupns=host",
+            "-v",
+            "/sys/fs/cgroup:/sys/fs/cgroup:rw",
+            "--tmpfs",
+            "/run",
+            "--tmpfs",
+            "/run/lock",
+            "-v",
+            f"{ANSIBLE_DIR}:/srv/ansible:ro",
+            IMAGE,
         ]
-    )  # fmt: skip
+    )
     if started.returncode:
         sys.exit(f"container start failed:\n{started.stderr}")
     for _ in range(60):

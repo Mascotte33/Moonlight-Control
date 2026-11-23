@@ -6,7 +6,7 @@ import jinja2
 import pytest
 import yaml
 
-ANSIBLE = Path(__file__).resolve().parents[1] / "infra" / "ansible"
+ANSIBLE = Path(__file__).resolve().parents[1]
 ROLE = ANSIBLE / "roles" / "arduino_udev"
 BIN = Path(sys.executable).parent
 
@@ -16,7 +16,7 @@ def load(relative: str):
 
 
 def render(**overrides) -> list[str]:
-    env = jinja2.Environment(trim_blocks=True, undefined=jinja2.StrictUndefined, autoescape=False)  # noqa: S701
+    env = jinja2.Environment(trim_blocks=True, undefined=jinja2.StrictUndefined, autoescape=False)  # noqa: S701 - renders a udev rule, not HTML
     template = env.from_string((ROLE / "templates" / "moonlight-arduino.rules.j2").read_text())
     return template.render({**load("defaults/main.yml"), **overrides}).splitlines()
 
@@ -112,11 +112,11 @@ def test_modemmanager_is_turned_off_by_default():
             "--syntax-check",
             "-i",
             "localhost,",
-            "playbooks/arduino_udev.yml",
+            "arduino_udev.yml",
         ],
     ],
     ids=["ansible-lint", "syntax-check"],
 )
 def test_ansible_tree_passes(command):
-    done = subprocess.run(command, cwd=ANSIBLE, capture_output=True, text=True)  # noqa: S603
+    done = subprocess.run(command, cwd=ANSIBLE, capture_output=True, text=True)  # noqa: S603 - fixed argv, no shell
     assert done.returncode == 0, done.stdout + done.stderr
