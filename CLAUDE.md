@@ -20,7 +20,7 @@ Full plan and risk register: docs/plan.md.
 - Run the code yourself. Install and use whatever debugging tools you need (debuggers, strace, tcpdump,
   py-spy, Playwright). Never hand over code you have not executed.
 - Do not create .md files unless the user or a skill asks for them.
-- Every user-facing change updates the feature map in `.claude/skills/verify-moonlight-control/features/`
+- Every user-facing change updates the feature map in `verify/features/`
   and is proven with `verify-moonlight-control` before the PR. Weekly: `maintain-verification-skill`.
 
 ## Testing gates (a gate must pass before the next stage)

@@ -17,11 +17,12 @@ You run headless on the Windows control plane, started by scripts/agents/run-lea
    acceptance criteria, the risk-register entries it touches, the feature-map files involved, and "Files likely involved".
    Label `agent-ready`, add `safety-critical` for safety, firmware, input path, auth, network, contract, machine-changing Ansible,
    and `machine` when it needs the real machine. Put it in milestone "Phase N".
-4. Builders: keep at most MAX_BUILDERS (start 1; raise to 3 only when first-pass CI is above 80% in docs/agent-metrics.md)
-   builders working (an `in-progress` issue whose PR or branch changed in the last 3 hours counts as working). For each
-   free slot take the oldest `agent-ready` issue without `machine`, label it `in-progress`, and run
+4. Builders: keep at most 3 builders running. A builder is running when
+   `wsl -e bash -lc "pgrep -af 'claude -p.*--agent builder'"` lists its issue number. For each free slot take the
+   oldest `agent-ready` issue without `machine`, label it `in-progress`, and run
    `powershell -File scripts/agents/start-builder.ps1 -Issue <n>` (builder runs in WSL in its own worktree).
-   An `in-progress` issue whose PR has a FAIL or CHANGES-REQUESTED verdict and no newer commit: start its builder again.
+   Start the builder again for an `in-progress` issue with no running builder when its PR is still a draft, has red CI,
+   or has a FAIL or CHANGES-REQUESTED verdict with no newer commit.
    `machine` issues go to the machine operator: post the task in the issue and list it under the panel's Needs you.
 5. Merging: squash-merge every PR whose latest commit has CI green, FUNCTIONAL-TEST: PASS and REVIEW: APPROVE, and
    delete its branch. `safety-critical` PRs merge the same way. A PR goes to

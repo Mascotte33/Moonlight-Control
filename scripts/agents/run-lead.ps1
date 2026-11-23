@@ -5,21 +5,35 @@ New-Item -ItemType Directory -Force $state | Out-Null
 $lock = Join-Path $state "lead.lock"
 $nextFile = Join-Path $state "lead-next-run.txt"
 $log = Join-Path $state ("lead-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".log")
-$intervalHours = 4
+$seenFile = Join-Path $state "lead-seen.txt"
+$heartbeatHours = 4
 $now = Get-Date
+
+function Get-TeamFingerprint {
+    $issues = gh issue list --state open --limit 100 --json number,updatedAt,labels | Out-String
+    $prs = gh pr list --state open --limit 100 --json number,updatedAt,headRefOid,isDraft | Out-String
+    $builders = wsl.exe -e bash -lc "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]*' | sort" | Out-String
+    $sha = [Security.Cryptography.SHA256]::Create()
+    [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($issues + $prs + $builders)))
+}
 
 if (Test-Path $nextFile) {
     $next = [datetime]::Parse((Get-Content $nextFile -Raw).Trim())
     if ($now -lt $next) { exit 0 }
 }
 if ((Test-Path $lock) -and (($now - (Get-Item $lock).LastWriteTime).TotalHours -lt 3)) { exit 0 }
+Set-Location $repo
+if (Test-Path $seenFile) {
+    $seen = Get-Item $seenFile
+    $quiet = ($now - $seen.LastWriteTime).TotalHours -lt $heartbeatHours
+    if ($quiet -and ((Get-Content $seenFile -Raw).Trim() -eq (Get-TeamFingerprint))) { exit 0 }
+}
 New-Item -ItemType File -Force $lock | Out-Null
 
 try {
-    Set-Location $repo
     git pull --ff-only --quiet
     $prompt = "You are the lead agent. Follow .claude/agents/lead.md for one run, then stop."
-    $tools = @("Read", "Glob", "Grep", "Edit", "Write", "Bash(git *)", "Bash(gh *)", "Bash(powershell *)")
+    $tools = @("Read", "Glob", "Grep", "Edit", "Write", "Bash(git *)", "Bash(gh *)", "Bash(powershell *)", "Bash(wsl *)")
     $out = & claude -p $prompt --agent lead --model claude-sonnet-5-5 --effort medium --max-turns 60 --permission-mode acceptEdits --allowedTools @tools 2>&1 | Tee-Object -FilePath $log
     $text = ($out | Out-String)
     if ($text -match "usage limit|limit reached|hit your limit|rate limit") {
@@ -32,7 +46,8 @@ try {
         Add-Content $log "usage limit: next attempt $($reset.ToString('o'))"
     }
     else {
-        Set-Content $nextFile $now.AddHours($intervalHours).ToString("o")
+        Remove-Item $nextFile -Force -ErrorAction SilentlyContinue
+        Set-Content $seenFile (Get-TeamFingerprint)
     }
 }
 finally {
