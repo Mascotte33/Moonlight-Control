@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   review:
-    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.pull_requests[0]
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.pull_requests[0] && !endsWith(github.event.workflow_run.actor.login, '[bot]')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -25,14 +25,35 @@ jobs:
           fetch-depth: 0
       - id: gate
         run: scripts/ci/pr-gate.sh "$PR"
-      - if: steps.gate.outputs.draft == 'false'
+      - id: strong
+        if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.risk == 'high'
+        continue-on-error: true
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          claude_args: >-
-            --model ${{ steps.gate.outputs.risk == 'high' && 'claude-fable-5-2' || 'claude-sonnet-5-5' }}
-            --effort high
-            --max-turns 25
+          claude_args: --model claude-fable-5-2 --effort high --max-turns 25
+          prompt: |
+            You are the independent reviewer for PR #${{ env.PR }}. You did not write this code and have no access
+            to the author's reasoning. Read CLAUDE.md (hard rules, code rules) and the risk register in docs/plan.md.
+
+            Scope: ${{ steps.gate.outputs.since && format('only the commits since {0} (run git diff {0}..{1}), plus whether the findings in your previous review were fixed', steps.gate.outputs.since, steps.gate.outputs.head) || 'the whole PR diff' }}.
+
+            Check, in order:
+            1. Safety: no game input from agent/dashboard; every stop/pause/estop releases all inputs; live_mode
+               stays false in automation; binding only to 127.0.0.1 or the Tailscale IP.
+            2. Security: auth, secrets, injection, unsafe subprocess or file handling.
+            3. Correctness and failure handling against the risk register.
+            4. Tests: do they prove the behaviour? Any test weakened or skipped? Feature map updated?
+            5. Code rules: no comments, one functionality per file, no unsolicited .md files.
+
+            Post one review comment. List findings as BLOCKING or NON-BLOCKING with file:line and a fix.
+            End with exactly two lines: `REVIEW: APPROVE` or `REVIEW: CHANGES-REQUESTED`, then
+            `<!-- reviewed-sha: ${{ steps.gate.outputs.head }} -->`. Any BLOCKING finding means CHANGES-REQUESTED.
+      - if: steps.gate.outputs.draft == 'false' && (steps.gate.outputs.risk == 'low' || steps.strong.outcome == 'failure')
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: --model claude-sonnet-5-5 --effort high --max-turns 25
           prompt: |
             You are the independent reviewer for PR #${{ env.PR }}. You did not write this code and have no access
             to the author's reasoning. Read CLAUDE.md (hard rules, code rules) and the risk register in docs/plan.md.
