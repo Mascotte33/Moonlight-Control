@@ -8,6 +8,15 @@
   retries: 15
   delay: 1
 
+- name: Require tailscaled to answer
+  ansible.builtin.assert:
+    that:
+      - tailscale_status_before.stdout is regex('"BackendState"')
+    fail_msg: >-
+      tailscaled is not responding to `tailscale status --json` after 15 s:
+      {{ tailscale_status_before.stderr | default('') }}
+    quiet: true
+
 - name: Join with the tagged auth key from Ansible Vault
   when: (tailscale_status_before.stdout | from_json).BackendState != "Running"
   block:

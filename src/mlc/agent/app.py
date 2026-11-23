@@ -1,8 +1,3 @@
-"""Laptop agent (phase 3 skeleton): read-only health and state from the bot's state file.
-
-Control endpoints, WebSocket and auth arrive in phase 3.
-"""
-
 from __future__ import annotations
 
 import json

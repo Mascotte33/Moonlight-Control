@@ -170,6 +170,25 @@ def lab(tmp_path_factory):
         lab.stop()
 
 
+def test_an_unresponsive_tailscaled_stops_the_role_with_a_clear_message(lab):
+    shim = "/usr/local/bin/tailscale"
+    lab.on_laptop(
+        "sh",
+        "-c",
+        f"printf '#!/bin/sh\\necho failed to connect to local tailscaled >&2\\nexit 1\\n' > {shim}"
+        f" && chmod 755 {shim}",
+        check=True,
+    )
+    try:
+        result = lab.play(tailscale_authkey=lab.auth_key("tag:moonlight"))
+    finally:
+        lab.on_laptop("rm", "-f", shim, check=True)
+    assert result.returncode != 0
+    assert "tailscaled is not responding" in result.stdout
+    assert "failed to connect to local tailscaled" in result.stdout
+    assert "from_json" not in result.stdout
+
+
 def test_without_a_vault_key_the_role_stops_before_joining(lab):
     result = lab.play()
     assert result.returncode != 0
