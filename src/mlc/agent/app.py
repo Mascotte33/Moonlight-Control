@@ -1,6 +1,6 @@
 """Laptop agent (phase 3 skeleton): read-only health and state from the bot's state file.
 
-Control endpoints, WebSocket, auth and Tailscale-only binding arrive in phase 3.
+Control endpoints, WebSocket and auth arrive in phase 3.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
+from mlc.agent.bind import BindAddressError, allowed_bind_host
 from mlc.contract import ContractError, validate
 from mlc.sim.fake_bot import default_runtime_dir
 
@@ -49,7 +50,10 @@ def create_app(state_file: Path | None = None) -> FastAPI:
 def main() -> None:  # pragma: no cover
     import uvicorn
 
-    host = os.environ.get("MLC_BIND", "127.0.0.1")  # phase 3: Tailscale IP only
+    try:
+        host = allowed_bind_host(os.environ.get("MLC_BIND", "127.0.0.1"))
+    except BindAddressError as exc:
+        raise SystemExit(f"mlc-agent: {exc}") from exc
     state_file = os.environ.get("MLC_STATE_FILE")
     app = create_app(Path(state_file) if state_file else None)
     uvicorn.run(app, host=host, port=int(os.environ.get("MLC_PORT", "8787")))
