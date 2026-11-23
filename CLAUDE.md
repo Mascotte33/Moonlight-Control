@@ -73,6 +73,7 @@ https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy
 
 ## Self-improvement
 - Merged PRs get a metrics row from the `Retro data` workflow (branch `agent-data`, `metrics.jsonl`).
-- Only rows with findings get a lesson, written by `retro-writer`. Prevention: test > skill step > rule.
-- Weekly, the auditor runs `self-audit` and `maintain-verification-skill` and folds lessons into CLAUDE.md.
+- Only rows with findings get a lesson, written by `retro-writer` using the `retro` skill. Prevention: test > skill step > rule.
+- Weekly, the auditor runs `self-audit` and `maintain-verification-skill` and folds lessons into CLAUDE.md in one
+  `self-improvement` PR.
 - An improvement may never weaken a test, a hard rule or a safety check.

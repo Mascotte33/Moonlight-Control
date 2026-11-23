@@ -9,8 +9,9 @@ do not recount them.
 
 1. Read the PR's review and functional-test comments for the findings.
 2. For each finding ask: what rule, check or test would have caught this before the PR was opened?
-3. Apply the cheapest prevention that really would have: a test or lint rule > a skill step. Leave CLAUDE.md to
-   the weekly auditor; note the proposed rule in the lesson instead.
+3. Apply the cheapest prevention that really would have caught it, in this order:
+   a test or lint rule, then a step in a skill, then a rule in CLAUDE.md. A rule in CLAUDE.md is only proposed in the lesson; the weekly auditor
+   applies it. Targets to beat are in docs/agent-metrics.md.
 4. If the finding matches an existing lesson it is a repeat: strengthen that prevention and mark the lesson "repeat".
 5. Add the lesson to the top of docs/lessons.md (format in that file).
 6. Open a small PR labelled `self-improvement`. Never weaken a test, a hard rule or a safety check.
