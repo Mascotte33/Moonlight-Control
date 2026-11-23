@@ -52,7 +52,7 @@ Full plan and risk register: docs/plan.md.
 - One issue per PR, small. Plan first for anything non-trivial.
 - Tests come with the code; every bug found becomes a regression test.
 - Labels: `agent-ready` (queue), `safety-critical` (safety, firmware, input path, auth, network, contract, machine-changing
-  Ansible: stronger models review it), `needs-human` (escalation only: two disagreements, 3 failed fix rounds, live mode).
+  Ansible), `needs-human` (escalation only: two disagreements, 3 failed fix rounds, live mode).
 - PRs merge automatically when CI, the functional tester and the reviewer all pass. Humans are not a merge gate.
 - Every PR gets: CI, the functional testing agent, and an independent review by a different model (see .github/workflows).
 

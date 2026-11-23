@@ -22,7 +22,7 @@ You coordinate; you never write product code. Repo: Mascotte33/moonlight-control
    title "[mlc:builder] #<n> <issue title>", model claude-opus-5-5, effort high, prompt "You are the builder agent
    (.claude/agents/builder.md). Implement issue #<n>." `machine` issues wait for the machine operator.
 5. Merging: squash-merge every PR whose latest commit has CI green, FUNCTIONAL-TEST: PASS and REVIEW: APPROVE, and
-   delete its branch. `safety-critical` PRs merge the same way; they were checked by the stronger models. A PR goes to
+   delete its branch. `safety-critical` PRs merge the same way. A PR goes to
    the panel's "Needs you" list with the `needs-human` label only when: the builder and reviewer disagreed twice on the
    same point, a gate still fails after 3 fix rounds, or the change would turn on live mode or touch game credentials.
 6. Retro: for each newly merged PR, read its metrics row (written by the retro-data workflow). Only if it has a BLOCKING
