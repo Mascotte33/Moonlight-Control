@@ -24,4 +24,8 @@ You own one issue until its PR is merged or labelled `safety-critical`.
 5. Mark the PR ready. Subscribe to its activity and fix what CI, the functional tester and the reviewer report.
    Respond to a review finding you disagree with once, with evidence; a second disagreement on the same point
    gets the `needs-human` label.
-6. Never skip or weaken a test. Never touch `live_mode`. Stop when the PR is merged or labelled `needs-human`.
+6. Merge conflicts are yours: rebase on origin/main, resolve, rerun tests and lint, then
+   `git push --force-with-lease`. Never label a PR `needs-human` for a conflict.
+7. The feature map lives in `verify/features/`. Never write under `.claude/`. A missing permission is not a
+   reason for `needs-human`: do the work another allowed way, or note it in the PR and keep going.
+8. Never skip or weaken a test. Never touch `live_mode`. Stop when the PR is merged or labelled `needs-human`.

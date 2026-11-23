@@ -18,18 +18,17 @@ foreach ($pr in $Prs) {
     $why = @()
     $tester = Get-Verdict $pr.comments "FUNCTIONAL-TEST"
     $reviewer = Get-Verdict $pr.comments "REVIEW"
-    if ($pr.labels.name -contains "needs-human") { $why += "Labelled needs-human" }
     if ($pr.mergeable -eq "CONFLICTING") { $why += "Merge conflicts" }
     if ($tester -in "FAIL", "ERROR") { $why += "Tester $tester" }
     if ($reviewer -eq "REQUEST-CHANGES") { $why += "Reviewer asks for changes" }
     if ((Get-Ci $pr.statusCheckRollup) -eq "red") { $why += "CI red" }
-    if ($why) {
+    if ($pr.labels.name -contains "needs-human") {
         $agent = if ($pr.headRefName -like "claude/issue-*") { "Builder" } else { "Lead" }
         $needs += [pscustomobject]@{ agent = $agent; title = "PR #$($pr.number) $($pr.title)"; why = ($why -join ". ") + ". CI " + (Get-Ci $pr.statusCheckRollup) + ", tester $tester, reviewer $reviewer."; url = $pr.url }
     }
 }
-foreach ($i in @($Issues | Where-Object { $_.labels.name -contains "needs-human" -or $_.labels.name -contains "machine" })) {
-    $needs += [pscustomobject]@{ agent = $(if ($i.labels.name -contains "machine") { "Machine operator" } else { "Lead" }); title = "Issue #$($i.number) $($i.title)"; why = ($i.labels.name -join ", "); url = $i.url }
+foreach ($i in @($Issues | Where-Object { $_.labels.name -contains "needs-human" })) {
+    $needs += [pscustomobject]@{ agent = "Lead"; title = "Issue #$($i.number) $($i.title)"; why = ($i.labels.name -join ", "); url = $i.url }
 }
 
 $lead = $Data.lead
