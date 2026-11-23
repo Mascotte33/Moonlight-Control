@@ -1,0 +1,9 @@
+---
+- name: Reload udev rules
+  ansible.builtin.command: udevadm control --reload-rules
+  changed_when: true
+  notify: Retrigger USB serial devices
+
+- name: Retrigger USB serial devices
+  ansible.builtin.command: udevadm trigger --action=change --subsystem-match=usb --subsystem-match=tty
+  changed_when: true

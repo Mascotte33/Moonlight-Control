@@ -1,0 +1,14 @@
+---
+arduino_udev_rules_path: /etc/udev/rules.d/70-moonlight-arduino.rules
+arduino_udev_symlink: moonlight-arduino
+arduino_udev_group: dialout
+arduino_udev_mode: "0660"
+arduino_udev_leonardo_ids:
+  - vendor: "2341"
+    product: "8036"
+  - vendor: "2a03"
+    product: "8036"
+arduino_udev_modemmanager_ignore_vendors:
+  - "2341"
+  - "2a03"
+arduino_udev_modemmanager_off: true

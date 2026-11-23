@@ -1,0 +1,32 @@
+---
+- name: Install the Moonlight Arduino udev rule
+  ansible.builtin.template:
+    src: moonlight-arduino.rules.j2
+    dest: "{{ arduino_udev_rules_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: udevadm verify --resolve-names=never %s
+  notify: Reload udev rules
+
+- name: Read service states
+  ansible.builtin.service_facts:
+  when: arduino_udev_modemmanager_off
+
+- name: Stop, disable and mask ModemManager
+  ansible.builtin.systemd_service:
+    name: ModemManager.service
+    state: stopped
+    enabled: false
+    masked: true
+  when:
+    - arduino_udev_modemmanager_off
+    - arduino_udev_modemmanager_installed | bool
+
+- name: Mask ModemManager so a later install cannot start it
+  ansible.builtin.systemd_service:
+    name: ModemManager.service
+    masked: true
+  when:
+    - arduino_udev_modemmanager_off
+    - not arduino_udev_modemmanager_installed | bool

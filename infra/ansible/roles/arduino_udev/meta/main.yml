@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: arduino_udev
+  namespace: moonlight
+  author: Moonlight Control
+  description: Stable /dev symlink for the Moonlight Leonardo and ModemManager kept off it
+  license: proprietary
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []
