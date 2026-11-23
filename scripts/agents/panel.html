@@ -126,7 +126,7 @@ a { color: var(--accent); }
 <script>
 const ROLES = [
   { role: "lead", label: "Lead", model: "Sonnet 5.5 · medium effort", about: "Runs on a schedule. Plans the phase into issues, starts builders, merges green PRs." },
-  { role: "builder", label: "Builder", model: "Opus 5.5 · high effort", about: "Builds one issue on its own branch and drives its PR to green." },
+  { role: "builder", label: "Builder", model: "Opus 5.5 high on safety issues · Sonnet 5.5 high otherwise", about: "Builds one issue on its own branch and drives its PR to green." },
   { role: "tester", label: "Functional tester", model: "Sonnet 5.5 medium · Opus high on safety PRs", about: "After CI passes, tests the PR against its issue and adds tests." },
   { role: "reviewer", label: "Reviewer", model: "Sonnet 5.5 · high effort", about: "Independent code and safety review of every PR. Only comments." },
   { role: "operator", label: "Machine operator", model: "Opus 5.5 · high effort", about: "Does machine-labelled tasks on the Linux worker machines." },

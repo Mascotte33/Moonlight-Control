@@ -6,7 +6,7 @@ $lock = Join-Path $state "lead.lock"
 $nextFile = Join-Path $state "lead-next-run.txt"
 $log = Join-Path $state ("lead-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".log")
 $seenFile = Join-Path $state "lead-seen.txt"
-$heartbeatHours = 4
+$heartbeatHours = 24
 $now = Get-Date
 
 try { & (Join-Path $PSScriptRoot "ensure-agent-tasks.ps1") } catch { Add-Content (Join-Path $state "ensure.log") "$now $_" }
