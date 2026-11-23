@@ -96,6 +96,8 @@ $merged = @(gh pr list --state merged --limit 10 --json number,title,mergedAt,ur
 $milestones = @(gh api "repos/{owner}/{repo}/milestones?state=all" | ConvertFrom-Json)
 $builderInfo = Get-Builders
 $leadRuns = @(Get-LeadRuns)
+$tokenScript = "/mnt/" + $PSScriptRoot.Substring(0, 1).ToLower() + ($PSScriptRoot.Substring(2) -replace "\\", "/") + "/agent-tokens.py"
+$usage = (wsl.exe -e python3 $tokenScript 2>$null | Out-String | ConvertFrom-Json)
 
 function ConvertTo-PrCard($pr) {
     if (-not $pr) { return $null }
@@ -155,6 +157,7 @@ $data = [pscustomobject]@{
     prs      = @($prs | Where-Object { $builderPrs -notcontains $_.number } | ForEach-Object { ConvertTo-PrCard $_ })
     done     = @($merged | ForEach-Object { [pscustomobject]@{ number = $_.number; title = $_.title; url = $_.url; mergedAt = $_.mergedAt } })
     queue    = @($issues | Where-Object { $_.labels.name -contains "agent-ready" -and $_.labels.name -notcontains "in-progress" } | ForEach-Object { [pscustomobject]@{ number = $_.number; title = $_.title; url = $_.url } })
+    usage    = $usage
     spend    = [pscustomobject]@{
         leadToday     = Get-Total $leadRuns $today
         buildersToday = Get-Total $allBuilderRuns $today

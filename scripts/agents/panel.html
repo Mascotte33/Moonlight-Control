@@ -42,10 +42,13 @@ ul{margin:0;padding-left:18px}li{margin:2px 0}
   <span id="phase" class="muted"></span>
   <span id="spend" class="muted"></span>
   <span id="updated" class="muted"></span>
+  <button id="refresh" hidden>Refresh now</button>
 </header>
 <div id="needs"></div>
 <h2>Agents</h2>
 <div id="agents" class="grid"></div>
+<h2>Usage</h2>
+<div id="usage" class="tile"></div>
 <h2>Other open PRs</h2>
 <div id="prs" class="grid"></div>
 <div class="cols">
@@ -218,6 +221,7 @@ function render(d) {
     needs.append(t);
   }
 
+  renderUsage(d.usage || {});
   fill("agents", [leadTile(d.lead)].concat((d.builders || []).map(builderTile)), "");
   fill("prs", (d.prs || []).map(prTile), "None");
   list(document.getElementById("done"), d.done || [], p => { const li = el("li"); li.append(link(p.url, "#" + p.number + " " + p.title), el("span", "muted", " · merged " + ago(p.mergedAt))); return li; }, "Nothing merged yet");
@@ -231,6 +235,36 @@ function tick() {
   const stale = Date.now() - new Date(last.updated).getTime() > 180000;
   u.className = stale ? "stale" : "muted";
   u.textContent = "Data from " + ago(last.updated) + (stale ? " (the panel job is not running)" : "");
+}
+
+function renderUsage(u) {
+  const tbl = el("table");
+  const head = el("tr");
+  ["Agent", "Last task", "Total", "Runs"].forEach(h => head.append(el("td", "muted", h)));
+  tbl.append(head);
+  [["lead", "Lead"], ["builder", "Builders"], ["tester", "Tester"], ["reviewer", "Reviewer"]].forEach(([k, name]) => {
+    const r = u[k] || {};
+    const tok = r.tokens_total !== undefined;
+    const tr = el("tr");
+    tr.append(el("td", null, name),
+      el("td", null, tok ? (r.tokens_last ? tokens(r.tokens_last) + " tok" : "-") : (r.cost_last ? usd(r.cost_last) : "-")),
+      el("td", null, tok ? tokens(r.tokens_total) + " tok" : (r.cost_total !== undefined ? usd(r.cost_total) : "-")),
+      el("td", null, r.runs === undefined ? "-" : String(r.runs)));
+    tbl.append(tr);
+  });
+  const box = document.getElementById("usage");
+  box.replaceChildren(tbl, el("div", "muted", "Tester and reviewer show cost: GitHub logs no token counts."));
+}
+
+const refreshBtn = document.getElementById("refresh");
+if (location.protocol.startsWith("http")) {
+  refreshBtn.hidden = false;
+  refreshBtn.onclick = async () => {
+    refreshBtn.disabled = true; refreshBtn.textContent = "Refreshing...";
+    try { const r = await fetch("/refresh", { method: "POST" }); if (!r.ok) throw new Error(r.status); load(); refreshBtn.textContent = "Refresh now"; }
+    catch (e) { refreshBtn.textContent = "Refresh failed, retry"; }
+    refreshBtn.disabled = false;
+  };
 }
 
 window.renderPanel = render;
