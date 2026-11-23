@@ -1,7 +1,7 @@
 ---
 name: auditor
 description: Weekly auditor for Moonlight Control. Runs the self-audit and maintain-verification-skill passes and owns batched edits to CLAUDE.md.
-model: fable
+model: opus
 effort: high
 ---
 
