@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent team</title>
+<style>
+:root{--bg:#f4f4f2;--card:#fff;--line:#dcdcd8;--text:#1b1b1a;--muted:#62625e;--ok:#1d7a1d;--bad:#c03030;--warn:#a86a00;--warnbg:#fff6e0;--run:#2f5fd0;--chip:#ececea}
+@media (prefers-color-scheme:dark){:root{--bg:#141414;--card:#1e1e1e;--line:#2f2f2f;--text:#ececec;--muted:#a0a09c;--ok:#5ac85a;--bad:#ff6b6b;--warn:#f0b84a;--warnbg:#2a2210;--run:#7aa2ff;--chip:#2a2a2a}}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--run);text-decoration:none}a:hover{text-decoration:underline}
+header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;margin-bottom:12px}
+h1{font-size:20px;margin:0}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:20px 0 8px}
+.muted{color:var(--muted)}.stale{color:var(--bad);font-weight:600}
+.bar{height:6px;width:160px;background:var(--chip);border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle;margin-left:6px}
+.bar i{display:block;height:100%;background:var(--ok)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.tile.needs{border:2px solid var(--warn);background:var(--warnbg)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.role{font-weight:700}
+.name{font-weight:600}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--chip);font-size:12px;font-weight:600;white-space:nowrap}
+.chip.ok{color:var(--ok)}.chip.bad{color:var(--bad)}.chip.run{color:var(--run)}.chip.warn{color:var(--warn)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.activity{font:12px/1.4 ui-monospace,Consolas,monospace;background:var(--chip);border-radius:6px;padding:6px 8px;overflow-wrap:anywhere;max-height:5.8em;overflow:hidden}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--run);margin-right:6px;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.stats{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
+.stats b{color:var(--text);font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:12px}td{padding:3px 4px;border-top:1px solid var(--line);vertical-align:top}
+ul{margin:0;padding-left:18px}li{margin:2px 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.empty{color:var(--muted);font-style:italic}
+</style>
+</head>
+<body>
+<header>
+  <h1>Moonlight Control &middot; Agent team</h1>
+  <span id="phase" class="muted"></span>
+  <span id="spend" class="muted"></span>
+  <span id="updated" class="muted"></span>
+</header>
+<div id="needs"></div>
+<h2>Agents</h2>
+<div id="agents" class="grid"></div>
+<h2>Other open PRs</h2>
+<div id="prs" class="grid"></div>
+<div class="cols">
+  <div><h2>Done</h2><div id="done" class="tile"></div></div>
+  <div><h2>Queue</h2><div id="queue" class="tile"></div></div>
+</div>
+<script>
+let last = null;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  return e;
+}
+
+function link(href, text) {
+  const a = el("a", null, text);
+  a.href = href;
+  a.target = "_blank";
+  return a;
+}
+
+function ago(iso) {
+  if (!iso) return "";
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return "just now";
+  if (s < 5400) return Math.round(s / 60) + " min ago";
+  if (s < 172800) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " d ago";
+}
+
+function tokens(n) {
+  if (!n) return "0";
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+  if (n >= 1e3) return Math.round(n / 1e3) + "k";
+  return String(n);
+}
+
+function usd(n) { return "$" + (n || 0).toFixed(2); }
+
+function chip(text, tone) { return el("span", "chip " + (tone || ""), text); }
+
+function verdictTone(v) {
+  if (/PASS|APPROVE|green/i.test(v)) return "ok";
+  if (/FAIL|CHANGES|BLOCK|red/i.test(v)) return "bad";
+  if (/running/i.test(v)) return "run";
+  return "";
+}
+
+function prChips(pr) {
+  const c = el("div", "chips");
+  c.append(link(pr.url, "PR #" + pr.number + (pr.draft ? " (draft)" : "")));
+  c.append(chip("CI " + pr.ci, verdictTone(pr.ci)));
+  c.append(chip("Tester " + pr.tester, verdictTone(pr.tester)));
+  c.append(chip("Reviewer " + pr.reviewer, verdictTone(pr.reviewer)));
+  if (pr.needsYou) c.append(chip("needs you", "warn"));
+  return c;
+}
+
+function runStats(runs) {
+  const done = (runs || []).filter(r => r.costUsd !== null && r.costUsd !== undefined);
+  const s = el("div", "stats");
+  const cost = done.reduce((a, r) => a + r.costUsd, 0);
+  const tok = done.reduce((a, r) => a + (r.tokens || 0), 0);
+  s.append(stat("Runs", String((runs || []).length)), stat("Spent", usd(cost)), stat("Tokens", tokens(tok)));
+  return s;
+}
+
+function stat(label, value) {
+  const span = el("span", null, label + " ");
+  span.append(el("b", null, value));
+  return span;
+}
+
+function statusChip(state) {
+  if (state === "working") { const c = chip("", "run"); c.append(el("span", "dot"), "working"); return c; }
+  if (state === "waiting") return chip("waiting for usage limit", "warn");
+  if (state === "stopped") return chip("stopped", "");
+  return chip(state, "");
+}
+
+function leadTile(lead) {
+  const t = el("div", "tile");
+  const top = el("div", "top");
+  top.append(el("span", "role", "Lead"), statusChip(lead.state));
+  t.append(top);
+  t.append(el("div", "muted", "Plans issues, starts builders, merges green PRs"));
+  const runs = lead.runs || [];
+  const lastRun = runs[runs.length - 1];
+  if (lead.note) t.append(el("div", null, lead.note));
+  if (lastRun) {
+    t.append(el("div", "muted", "Last run " + ago(lastRun.endedAt) + (lastRun.turns ? " · " + lastRun.turns + " turns" : "")));
+    if (lastRun.summary) t.append(el("div", "activity", lastRun.summary));
+  }
+  t.append(runStats(runs));
+  if (runs.length) {
+    const tbl = el("table");
+    runs.slice().reverse().slice(0, 5).forEach(r => {
+      const tr = el("tr");
+      tr.append(el("td", null, ago(r.endedAt)), el("td", null, r.costUsd === null ? "-" : usd(r.costUsd)), el("td", null, r.tokens === null ? "-" : tokens(r.tokens) + " tok"), el("td", r.isError ? "chip bad" : null, r.isError ? "error" : ""));
+      tbl.append(tr);
+    });
+    t.append(tbl);
+  }
+  return t;
+}
+
+function builderTile(b) {
+  const t = el("div", "tile" + (b.pr && b.pr.needsYou ? " needs" : ""));
+  const top = el("div", "top");
+  top.append(el("span", "role", "Builder · #" + b.issue), statusChip(b.running ? "working" : "stopped"));
+  t.append(top);
+  t.append(link(b.url, b.title));
+  if (b.activity) {
+    t.append(el("div", "muted", "Last activity " + ago(b.activityAt) + (b.running && b.turns ? " · turn " + b.turns + " of 150" : "")));
+    t.append(el("div", "activity", b.activity));
+  } else {
+    t.append(el("div", "empty", "No log yet"));
+  }
+  if (b.pr) t.append(prChips(b.pr)); else t.append(el("div", "muted", "No PR yet"));
+  t.append(runStats(b.runs));
+  return t;
+}
+
+function prTile(pr) {
+  const t = el("div", "tile" + (pr.needsYou ? " needs" : ""));
+  t.append(link(pr.url, "#" + pr.number + " " + pr.title));
+  t.append(prChips(pr));
+  t.append(el("div", "muted", "Updated " + ago(pr.updated)));
+  return t;
+}
+
+function list(target, items, render, emptyText) {
+  target.innerHTML = "";
+  if (!items.length) { target.append(el("div", "empty", emptyText)); return; }
+  const ul = el("ul");
+  items.forEach(i => ul.append(render(i)));
+  target.append(ul);
+}
+
+function fill(id, nodes, emptyText) {
+  const box = document.getElementById(id);
+  box.replaceChildren(...nodes);
+  if (!nodes.length) box.append(el("div", "empty", emptyText));
+}
+
+function render(d) {
+  last = d;
+  const phase = document.getElementById("phase");
+  phase.replaceChildren();
+  if (d.phase) {
+    phase.append(d.phase.title + ": " + d.phase.done + " of " + d.phase.total + " issues done");
+    const bar = el("span", "bar"), fillBar = el("i");
+    fillBar.style.width = (d.phase.total ? 100 * d.phase.done / d.phase.total : 0) + "%";
+    bar.append(fillBar);
+    phase.append(bar);
+  }
+  const s = d.spend || {};
+  document.getElementById("spend").textContent = "Spent today " + usd(s.leadToday + s.buildersToday) + " (Lead " + usd(s.leadToday) + ", builders " + usd(s.buildersToday) + ") · 7 days " + usd(s.leadWeek + s.buildersWeek);
+
+  const needs = document.getElementById("needs");
+  needs.replaceChildren();
+  if ((d.needs || []).length) {
+    const t = el("div", "tile needs");
+    t.append(el("span", "role", "Needs you"));
+    const ul = el("ul");
+    d.needs.forEach(n => { const li = el("li"); li.append(link(n.url, n.kind + " #" + n.number + ": " + n.title)); ul.append(li); });
+    t.append(ul);
+    needs.append(t);
+  }
+
+  fill("agents", [leadTile(d.lead)].concat((d.builders || []).map(builderTile)), "");
+  fill("prs", (d.prs || []).map(prTile), "None");
+  list(document.getElementById("done"), d.done || [], p => { const li = el("li"); li.append(link(p.url, "#" + p.number + " " + p.title), el("span", "muted", " · merged " + ago(p.mergedAt))); return li; }, "Nothing merged yet");
+  list(document.getElementById("queue"), d.queue || [], i => { const li = el("li"); li.append(link(i.url, "#" + i.number + " " + i.title)); return li; }, "Queue is empty");
+  tick();
+}
+
+function tick() {
+  const u = document.getElementById("updated");
+  if (!last) { u.textContent = "Waiting for data..."; return; }
+  const stale = Date.now() - new Date(last.updated).getTime() > 180000;
+  u.className = stale ? "stale" : "muted";
+  u.textContent = "Data from " + ago(last.updated) + (stale ? " (the panel job is not running)" : "");
+}
+
+window.renderPanel = render;
+
+function load() {
+  const old = document.getElementById("data");
+  if (old) old.remove();
+  const s = document.createElement("script");
+  s.id = "data";
+  s.src = "panel-data.js?t=" + Date.now();
+  s.onerror = tick;
+  document.body.append(s);
+}
+
+load();
+setInterval(load, 30000);
+setInterval(tick, 5000);
+</script>
+</body>
+</html>

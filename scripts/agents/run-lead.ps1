@@ -34,9 +34,9 @@ try {
     git pull --ff-only --quiet
     $prompt = "You are the lead agent. Follow .claude/agents/lead.md for one run, then stop."
     $tools = @("Read", "Glob", "Grep", "Edit", "Write", "Bash(git *)", "Bash(gh *)", "Bash(powershell *)", "Bash(wsl *)")
-    $out = & claude -p $prompt --agent lead --model claude-sonnet-5-5 --effort medium --max-turns 60 --permission-mode acceptEdits --allowedTools @tools 2>&1 | Tee-Object -FilePath $log
+    $out = & claude -p $prompt --agent lead --model claude-sonnet-5-5 --effort medium --max-turns 60 --output-format json --permission-mode acceptEdits --allowedTools @tools 2>&1 | Tee-Object -FilePath $log
     $text = ($out | Out-String)
-    if ($text -match "usage limit|limit reached|hit your limit|rate limit") {
+    if ($text -match "usage limit|session limit|limit reached|hit your limit|rate limit") {
         $reset = $null
         if ($text -match "\|(\d{10})") {
             $reset = [DateTimeOffset]::FromUnixTimeSeconds([int64]$Matches[1]).LocalDateTime.AddMinutes(2)
