@@ -1,7 +1,7 @@
 param([int]$Port = 8765)
 $state = Join-Path $env:LOCALAPPDATA "moonlight-control"
 $writer = Join-Path $PSScriptRoot "write-panel.ps1"
-$types = @{ ".html" = "text/html; charset=utf-8"; ".js" = "text/javascript; charset=utf-8" }
+$types = @{ ".html" = "text/html; charset=utf-8"; ".js" = "text/javascript; charset=utf-8"; ".json" = "application/json; charset=utf-8" }
 $listener = New-Object Net.HttpListener
 $listener.Prefixes.Add("http://127.0.0.1:$Port/")
 $listener.Start()

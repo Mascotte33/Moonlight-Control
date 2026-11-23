@@ -74,7 +74,7 @@ function Get-Builders {
 
 function Get-LeadRuns {
     Get-ChildItem $state -Filter "lead-*.log" | Sort-Object LastWriteTime | ForEach-Object {
-        $line = Get-Content $_.FullName | Where-Object { $_ -match '^\s*\{"type":"result"' } | Select-Object -Last 1
+        $line = Get-Content $_.FullName | Where-Object { $_ -match '^\s*\{.*"type":"result"' } | Select-Object -Last 1
         if ($line) {
             try { ConvertTo-Run ($line | ConvertFrom-Json) $_.LastWriteTime } catch { }
         }
@@ -90,10 +90,11 @@ function Get-Total($runs, $since) {
     [math]::Round($sum, 2)
 }
 
-$issues = @(gh issue list --state open --limit 100 --json number,title,labels,url | ConvertFrom-Json)
-$prs = @(gh pr list --state open --limit 50 --json number,title,isDraft,headRefName,updatedAt,statusCheckRollup,comments,labels,url | ConvertFrom-Json)
-$merged = @(gh pr list --state merged --limit 10 --json number,title,mergedAt,url | ConvertFrom-Json)
-$milestones = @(gh api "repos/{owner}/{repo}/milestones?state=all" | ConvertFrom-Json)
+$issues = @(gh issue list --state open --limit 100 --json number,title,labels,url | ConvertFrom-Json | ForEach-Object { $_ })
+$prs = @(gh pr list --state open --limit 50 --json number,title,isDraft,headRefName,updatedAt,statusCheckRollup,comments,labels,url,mergeable | ConvertFrom-Json | ForEach-Object { $_ })
+$merged = @(gh pr list --state merged --limit 10 --json number,title,mergedAt,url | ConvertFrom-Json | ForEach-Object { $_ })
+$allIssues = @(gh issue list --state all --limit 300 --json number,title,state,milestone,url | ConvertFrom-Json | ForEach-Object { $_ })
+$milestones = @(gh api "repos/{owner}/{repo}/milestones?state=all" | ConvertFrom-Json | ForEach-Object { $_ })
 $builderInfo = Get-Builders
 $leadRuns = @(Get-LeadRuns)
 $tokenScript = "/mnt/" + $PSScriptRoot.Substring(0, 1).ToLower() + ($PSScriptRoot.Substring(2) -replace "\\", "/") + "/agent-tokens.py"
@@ -172,3 +173,8 @@ $tmp = Join-Path $state "panel-data.js.tmp"
 [IO.File]::WriteAllText($tmp, $js, $utf8)
 Move-Item -Force $tmp (Join-Path $state "panel-data.js")
 Copy-Item -Force (Join-Path $PSScriptRoot "panel.html") (Join-Path $state "panel.html")
+
+$status = & (Join-Path $PSScriptRoot "status-snapshot.ps1") -Data $data -Issues $issues -Prs $prs -Milestones $milestones -Usage $usage -AllIssues $allIssues -PlanPath (Join-Path $repo "docs/plan.md")
+$tmp = Join-Path $state "status.json.tmp"
+[IO.File]::WriteAllText($tmp, ($status | ConvertTo-Json -Depth 8 -Compress), $utf8)
+Move-Item -Force $tmp (Join-Path $state "status.json")

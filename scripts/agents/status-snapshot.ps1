@@ -1,0 +1,80 @@
+param($Data, $Issues, $Prs, $Milestones, $Usage, $AllIssues, $PlanPath, [int]$TotalPhases = 10)
+
+function Add-Usage($agent) {
+    $u = $Usage.($agent.role)
+    if ($u) { foreach ($p in $u.PSObject.Properties) { $agent[$p.Name] = $p.Value } }
+    [pscustomobject]$agent
+}
+
+$phase = $Milestones | Where-Object { $_.open_issues -gt 0 } | Sort-Object title | Select-Object -First 1
+$phaseView = $null
+if ($phase) {
+    $number = if ($phase.title -match '(\d+)') { [int]$Matches[1] } else { 0 }
+    $phaseView = [pscustomobject]@{ number = $number; name = $(if ($phase.description) { $phase.description } else { $phase.title }); done = $phase.closed_issues; total = $phase.closed_issues + $phase.open_issues }
+}
+$phasesDone = @($Milestones | Where-Object { $_.open_issues -eq 0 -and $_.closed_issues -gt 0 }).Count
+
+$needs = @()
+foreach ($pr in $Prs) {
+    $why = @()
+    $tester = Get-Verdict $pr.comments "FUNCTIONAL-TEST"
+    $reviewer = Get-Verdict $pr.comments "REVIEW"
+    if ($pr.labels.name -contains "needs-human") { $why += "Labelled needs-human" }
+    if ($pr.mergeable -eq "CONFLICTING") { $why += "Merge conflicts" }
+    if ($tester -in "FAIL", "ERROR") { $why += "Tester $tester" }
+    if ($reviewer -eq "REQUEST-CHANGES") { $why += "Reviewer asks for changes" }
+    if ((Get-Ci $pr.statusCheckRollup) -eq "red") { $why += "CI red" }
+    if ($why) {
+        $agent = if ($pr.headRefName -like "claude/issue-*") { "Builder" } else { "Lead" }
+        $needs += [pscustomobject]@{ agent = $agent; title = "PR #$($pr.number) $($pr.title)"; why = ($why -join ". ") + ". CI " + (Get-Ci $pr.statusCheckRollup) + ", tester $tester, reviewer $reviewer."; url = $pr.url }
+    }
+}
+foreach ($i in @($Issues | Where-Object { $_.labels.name -contains "needs-human" -or $_.labels.name -contains "machine" })) {
+    $needs += [pscustomobject]@{ agent = $(if ($i.labels.name -contains "machine") { "Machine operator" } else { "Lead" }); title = "Issue #$($i.number) $($i.title)"; why = ($i.labels.name -join ", "); url = $i.url }
+}
+
+$lead = $Data.lead
+$lastLead = @($lead.runs) | Select-Object -Last 1
+$leadState = switch ($lead.state) { "working" { "working" } "waiting" { "needs" } default { "idle" } }
+$leadTask = if ($lead.note) { $lead.note } elseif ($lastLead -and $lastLead.summary) { ($lastLead.summary -split "`n")[0] } else { "No run yet" }
+
+$running = @($Data.builders | Where-Object { $_.running })
+$builderPrs = @($Prs | Where-Object { $_.headRefName -like "claude/issue-*" } | ForEach-Object { "#$($_.number)" })
+$builderTask = if ($running) { ($running | ForEach-Object { "#$($_.issue) $($_.activity)" }) -join " | " } else { "None running. Open builder PRs: " + $(if ($builderPrs) { $builderPrs -join ", " } else { "none" }) }
+$builderAt = @($Data.builders | Where-Object { $_.activityAt } | ForEach-Object { $_.activityAt } | Sort-Object) | Select-Object -Last 1
+
+function Get-CiAgent($role, $tag, $workflow) {
+    $verdicts = @($Prs | ForEach-Object { $v = Get-Verdict $_.comments $tag; if ($v -ne "pending") { "#$($_.number) $v" } })
+    $last = gh run list --workflow $workflow --limit 20 --json conclusion,updatedAt,url | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.conclusion -in "success", "failure" } | Select-Object -First 1
+    $state = if ($last -and $last.conclusion -eq "failure") { "failed" } else { "idle" }
+    $task = if ($verdicts) { "Verdicts on open PRs: " + ($verdicts -join ", ") } else { "No verdicts on open PRs" }
+    if ($state -eq "failed") { $task = "Last run failed. " + $task }
+    Add-Usage @{ role = $role; state = $state; task = $task; url = $(if ($last) { $last.url } else { "" }); updated_at = $(if ($last) { $last.updatedAt } else { "" }) }
+}
+
+$current = if ($phaseView) { $phaseView.number } else { 0 }
+$phases = @(Get-Content $PlanPath | Where-Object { $_ -match '^\|\s*(\d+)\s*\|\s*([^|(:]+)' } | ForEach-Object {
+    $n = [int]$Matches[1]; $name = $Matches[2].Trim()
+    $tasks = @($AllIssues | Where-Object { $_.milestone -and $_.milestone.title -match "^Phase $($n)(\D|$)" } | Sort-Object number | ForEach-Object { [pscustomobject]@{ number = $_.number; title = $_.title; done = ($_.state -eq "CLOSED"); url = $_.url } })
+    $status = if ($n -lt $current -or ($tasks -and -not ($tasks | Where-Object { -not $_.done }))) { "done" } elseif ($n -eq $current) { "current" } else { "later" }
+    [pscustomobject]@{ number = $n; name = $name; status = $status; tasks = $tasks }
+})
+
+$machine = @($Issues | Where-Object { $_.labels.name -contains "machine" })
+
+[pscustomobject]@{
+    updated_at = (Get-Date).ToString("o")
+    phase      = $phaseView
+    overall    = [pscustomobject]@{ done = $phasesDone; total = $TotalPhases }
+    needs_you  = $needs
+    phases     = $phases
+    agents     = @(
+        (Add-Usage @{ role = "lead"; state = $leadState; task = $leadTask; updated_at = $(if ($lastLead) { $lastLead.endedAt } else { "" }) }),
+        (Add-Usage @{ role = "builder"; state = $(if ($running) { "working" } else { "idle" }); task = $builderTask; updated_at = $(if ($builderAt) { $builderAt } else { "" }) }),
+        (Get-CiAgent "tester" "FUNCTIONAL-TEST" "functional-test.yml"),
+        (Get-CiAgent "reviewer" "REVIEW" "review.yml"),
+        (Add-Usage @{ role = "operator"; state = $(if ($machine) { "needs" } else { "idle" }); task = $(if ($machine) { "$($machine.Count) machine issue(s) open" } else { "No machine issues open." }) }),
+        (Add-Usage @{ role = "auditor"; state = "off"; task = "Not scheduled yet" }),
+        (Add-Usage @{ role = "retro"; state = "off"; task = "No retro run yet" })
+    )
+}

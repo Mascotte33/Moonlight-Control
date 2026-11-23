@@ -1,288 +1,335 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent team</title>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Agent Team</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-:root{--bg:#f4f4f2;--card:#fff;--line:#dcdcd8;--text:#1b1b1a;--muted:#62625e;--ok:#1d7a1d;--bad:#c03030;--warn:#a86a00;--warnbg:#fff6e0;--run:#2f5fd0;--chip:#ececea}
-@media (prefers-color-scheme:dark){:root{--bg:#141414;--card:#1e1e1e;--line:#2f2f2f;--text:#ececec;--muted:#a0a09c;--ok:#5ac85a;--bad:#ff6b6b;--warn:#f0b84a;--warnbg:#2a2210;--run:#7aa2ff;--chip:#2a2a2a}}
-*{box-sizing:border-box}
-body{margin:0;padding:16px;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-a{color:var(--run);text-decoration:none}a:hover{text-decoration:underline}
-header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;margin-bottom:12px}
-h1{font-size:20px;margin:0}
-h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:20px 0 8px}
-.muted{color:var(--muted)}.stale{color:var(--bad);font-weight:600}
-.bar{height:6px;width:160px;background:var(--chip);border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle;margin-left:6px}
-.bar i{display:block;height:100%;background:var(--ok)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
-.tile.needs{border:2px solid var(--warn);background:var(--warnbg)}
-.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.role{font-weight:700}
-.name{font-weight:600}
-.chip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--chip);font-size:12px;font-weight:600;white-space:nowrap}
-.chip.ok{color:var(--ok)}.chip.bad{color:var(--bad)}.chip.run{color:var(--run)}.chip.warn{color:var(--warn)}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.activity{font:12px/1.4 ui-monospace,Consolas,monospace;background:var(--chip);border-radius:6px;padding:6px 8px;overflow-wrap:anywhere;max-height:5.8em;overflow:hidden}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--run);margin-right:6px;animation:pulse 1.6s infinite}
-@keyframes pulse{50%{opacity:.25}}
-.stats{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
-.stats b{color:var(--text);font-weight:600}
-table{border-collapse:collapse;width:100%;font-size:12px}td{padding:3px 4px;border-top:1px solid var(--line);vertical-align:top}
-ul{margin:0;padding-left:18px}li{margin:2px 0}
-.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
-.empty{color:var(--muted);font-style:italic}
+:root {
+  --bg: #f4f4f2; --panel: #ffffff; --line: #dcdcd8; --fg: #1b1b1a; --muted: #5c5c58;
+  --bar: #d8d8d4; --fill: #5c5c58; --accent: #2f5fd0;
+  --crit: #b42323; --crit-bg: rgba(180,35,35,0.08); --warn: #8a5a00; --warn-line: #d99a14; --warn-bg: rgba(217,154,20,0.10);
+  --good: #1d7a1d; --on-crit: #ffffff;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #161616; --panel: #1e1e1e; --line: #2e2e2e; --fg: #ececec; --muted: #a3a3a3;
+  --bar: #2e2e2e; --fill: #a3a3a3; --accent: #8fb0ff;
+  --crit: #ff8a8a; --crit-bg: rgba(208,59,59,0.14); --warn: #fab219; --warn-line: #fab219; --warn-bg: rgba(250,178,25,0.10);
+  --good: #3ccf3c; --on-crit: #0b0b0b; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #161616; --panel: #1e1e1e; --line: #2e2e2e; --fg: #ececec; --muted: #a3a3a3;
+  --bar: #2e2e2e; --fill: #a3a3a3; --accent: #8fb0ff;
+  --crit: #ff8a8a; --crit-bg: rgba(208,59,59,0.14); --warn: #fab219; --warn-line: #fab219; --warn-bg: rgba(250,178,25,0.10);
+  --good: #3ccf3c; --on-crit: #0b0b0b; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 14px; }
+.wrap { max-width: 1200px; margin: 0 auto; padding-block: 20px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
+h1 { margin: 0; font-size: 20px; text-wrap: balance; }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+button { font: inherit; min-height: 40px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.h2 { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.needs { border: 2px solid var(--warn-line); background: var(--warn-bg); }
+.needs.clear { border: 1px solid var(--line); background: var(--panel); }
+.needs ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.needs li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.needs li b { font-weight: 600; }
+.progress { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.pct { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bar { height: 8px; border-radius: 4px; background: var(--bar); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--fill); border-radius: 4px; }
+.team { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.agent .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.agent .name { font-weight: 700; }
+.chip { padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; white-space: nowrap; border: 1px solid var(--line); }
+.s-working { border-color: var(--fg); }
+.s-needs { background: var(--warn-line); border-color: var(--warn-line); color: #0b0b0b; }
+.s-failed { background: var(--crit); border-color: var(--crit); color: var(--on-crit); }
+.s-idle, .s-off { color: var(--muted); }
+.agent.needs-me { border: 2px solid var(--warn-line); }
+.agent.failed { border: 2px solid var(--crit); }
+.model { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.task { min-height: 2.6em; overflow-wrap: anywhere; }
+.row { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rm-label { font-size: 13px; fill: var(--fg); }
+.rm-empty, .rm-num { font-size: 11px; fill: var(--muted); }
+:root { --ok: #3fb950; --line-hot: #c8664f; }
+.notice { font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+@media (max-width: 640px) { .progress { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: no-preference) { .bar > i { transition: width .4s ease; } }
 </style>
-</head>
-<body>
-<header>
-  <h1>Moonlight Control &middot; Agent team</h1>
-  <span id="phase" class="muted"></span>
-  <span id="spend" class="muted"></span>
-  <span id="updated" class="muted"></span>
-  <button id="refresh" hidden>Refresh now</button>
-</header>
-<div id="needs"></div>
-<h2>Agents</h2>
-<div id="agents" class="grid"></div>
-<h2>Usage</h2>
-<div id="usage" class="tile"></div>
-<h2>Other open PRs</h2>
-<div id="prs" class="grid"></div>
-<div class="cols">
-  <div><h2>Done</h2><div id="done" class="tile"></div></div>
-  <div><h2>Queue</h2><div id="queue" class="tile"></div></div>
+
+<div class="wrap">
+  <header>
+    <h1>Moonlight Control · Agent team</h1>
+    <span class="muted small" id="fresh">Loading</span>
+    <span class="muted small" id="live-state"></span>
+    <button id="refresh">Refresh now</button>
+  </header>
+
+  <section class="card needs clear" id="needs" aria-live="polite">
+    <h2 class="h2">Needs you</h2>
+    <p class="muted" id="needs-empty" style="margin:0">Nothing needs you right now.</p>
+    <ul id="needs-list"></ul>
+  </section>
+
+  <section class="progress">
+    <div class="card">
+      <h2 class="h2">Current phase</h2>
+      <div class="pct" id="phase-pct">–</div>
+      <div class="bar" aria-hidden="true"><i id="phase-bar" style="width:0%"></i></div>
+      <div class="row"><span id="phase-name">No phase reported yet</span><span id="phase-count"></span></div>
+    </div>
+    <div class="card">
+      <h2 class="h2">Whole project</h2>
+      <div class="pct" id="all-pct">–</div>
+      <div class="bar" aria-hidden="true"><i id="all-bar" style="width:0%"></i></div>
+      <div class="row"><span id="all-name">Phases 0 to 9</span><span id="all-count"></span></div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Phases">
+    <h2 class="h2">Phases and tasks</h2>
+    <div id="roadmap"></div>
+  </section>
+
+  <section class="team" id="team" aria-label="Agents"></section>
+
+  <p class="notice" id="sources">Data comes from GitHub and the Lead and builder logs on this PC. A script refreshes it every minute, and Refresh now pulls it immediately. No AI involved. Tester and reviewer show cost because GitHub logs no token counts.</p>
 </div>
+
 <script>
-let last = null;
+const ROLES = [
+  { role: "lead", label: "Lead", model: "Sonnet 5.5" },
+  { role: "builder", label: "Builder", model: "Opus 5.5" },
+  { role: "tester", label: "Functional tester", model: "Sonnet 5.5 · Opus on safety PRs" },
+  { role: "reviewer", label: "Reviewer", model: "Sonnet 5.5 · high effort" },
+  { role: "operator", label: "Machine operator", model: "Opus 5.5" },
+  { role: "auditor", label: "Weekly auditor", model: "Opus 5.5 · Sun 08:00" },
+  { role: "retro", label: "Retro writer", model: "Haiku 5.5" },
+];
+const STATE = {
+  working: { word: "Working", glyph: "▶", cls: "s-working" },
+  needs: { word: "Needs you", glyph: "!", cls: "s-needs" },
+  failed: { word: "Failed", glyph: "✕", cls: "s-failed" },
+  idle: { word: "Idle", glyph: "○", cls: "s-idle" },
+  off: { word: "Not started", glyph: "–", cls: "s-off" },
+};
+const BUCKET = {
+  SESSION_STATUS_BUCKET_WORKING: "working",
+  SESSION_STATUS_BUCKET_BLOCKED: "needs",
+  SESSION_STATUS_BUCKET_REVIEW_READY: "needs",
+  SESSION_STATUS_BUCKET_FAILED: "failed",
+  SESSION_STATUS_BUCKET_COMPLETED: "idle",
+};
+const SERVER = "Claude Code Remote";
+const QUERY = { mine: true, limit: 50 };
+let snapshot = null;
+let live = [];
+let liveError = "";
+let liveAt = 0;
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined && text !== null) e.textContent = text;
-  return e;
-}
-
-function link(href, text) {
-  const a = el("a", null, text);
-  a.href = href;
-  a.target = "_blank";
-  return a;
-}
-
-function ago(iso) {
-  if (!iso) return "";
-  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 60) return "just now";
-  if (s < 5400) return Math.round(s / 60) + " min ago";
-  if (s < 172800) return Math.round(s / 3600) + " h ago";
-  return Math.round(s / 86400) + " d ago";
-}
-
-function tokens(n) {
-  if (!n) return "0";
-  if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
-  if (n >= 1e3) return Math.round(n / 1e3) + "k";
-  return String(n);
-}
-
-function usd(n) { return "$" + (n || 0).toFixed(2); }
-
-function chip(text, tone) { return el("span", "chip " + (tone || ""), text); }
-
-function verdictTone(v) {
-  if (/PASS|APPROVE|green/i.test(v)) return "ok";
-  if (/FAIL|CHANGES|BLOCK|red/i.test(v)) return "bad";
-  if (/running/i.test(v)) return "run";
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const ago = (iso) => {
+  const t = typeof iso === "number" ? iso : Date.parse(iso); if (!t) return "";
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 90) return s + " s ago"; if (s < 5400) return Math.round(s / 60) + " min ago";
+  if (s < 129600) return Math.round(s / 3600) + " h ago"; return Math.round(s / 86400) + " d ago";
+};
+const pct = (done, total) => total > 0 ? Math.round(100 * done / total) : 0;
+const num = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
+const runsText = (ag) => typeof ag.runs === "number" ? " · " + ag.runs + (ag.runs === 1 ? " run" : " runs") : "";
+const usageText = (ag) => {
+  if (typeof ag.tokensTotal === "number") return "Last task " + (typeof ag.tokensLast === "number" ? num(ag.tokensLast) : "–") + " tokens · Total " + num(ag.tokensTotal) + runsText(ag);
+  if (typeof ag.costTotal === "number") return "Last task $" + (typeof ag.costLast === "number" ? ag.costLast.toFixed(2) : "–") + " · Total $" + ag.costTotal.toFixed(2) + runsText(ag);
   return "";
+};
+
+function liveFor(role) {
+  return live.filter((s) => (s.title || "").startsWith("[mlc:" + role + "]") && s.session_status !== "SESSION_STATUS_ARCHIVED");
 }
 
-function prChips(pr) {
-  const c = el("div", "chips");
-  c.append(link(pr.url, "PR #" + pr.number + (pr.draft ? " (draft)" : "")));
-  c.append(chip("CI " + pr.ci, verdictTone(pr.ci)));
-  c.append(chip("Tester " + pr.tester, verdictTone(pr.tester)));
-  c.append(chip("Reviewer " + pr.reviewer, verdictTone(pr.reviewer)));
-  if (pr.needsYou) c.append(chip("needs you", "warn"));
-  return c;
-}
-
-function runStats(runs) {
-  const done = (runs || []).filter(r => r.costUsd !== null && r.costUsd !== undefined);
-  const s = el("div", "stats");
-  const cost = done.reduce((a, r) => a + r.costUsd, 0);
-  const tok = done.reduce((a, r) => a + (r.tokens || 0), 0);
-  s.append(stat("Runs", String((runs || []).length)), stat("Spent", usd(cost)), stat("Tokens", tokens(tok)));
-  return s;
-}
-
-function stat(label, value) {
-  const span = el("span", null, label + " ");
-  span.append(el("b", null, value));
-  return span;
-}
-
-function statusChip(state) {
-  if (state === "working") { const c = chip("", "run"); c.append(el("span", "dot"), "working"); return c; }
-  if (state === "waiting") return chip("waiting for usage limit", "warn");
-  if (state === "stopped") return chip("stopped", "");
-  return chip(state, "");
-}
-
-function leadTile(lead) {
-  const t = el("div", "tile");
-  const top = el("div", "top");
-  top.append(el("span", "role", "Lead"), statusChip(lead.state));
-  t.append(top);
-  t.append(el("div", "muted", "Plans issues, starts builders, merges green PRs"));
-  const runs = lead.runs || [];
-  const lastRun = runs[runs.length - 1];
-  if (lead.note) t.append(el("div", null, lead.note));
-  if (lastRun) {
-    t.append(el("div", "muted", "Last run " + ago(lastRun.endedAt) + (lastRun.turns ? " · " + lastRun.turns + " turns" : "")));
-    if (lastRun.summary) t.append(el("div", "activity", lastRun.summary));
+function agentsView() {
+  const fromSnap = (snapshot && Array.isArray(snapshot.agents)) ? snapshot.agents : [];
+  const out = [];
+  for (const r of ROLES) {
+    const snaps = fromSnap.filter((a) => a.role === r.role);
+    const sessions = liveFor(r.role);
+    const count = Math.max(1, snaps.length, r.role === "builder" ? sessions.length : 0);
+    for (let i = 0; i < count; i++) {
+      const s = snaps[i] || {};
+      const sess = sessions[i];
+      let state = s.state && STATE[s.state] ? s.state : "off";
+      if (sess && BUCKET[sess.status_bucket]) state = BUCKET[sess.status_bucket];
+      out.push({
+        label: count > 1 ? r.label + " " + (i + 1) : r.label,
+        model: s.model || r.model,
+        state,
+        task: (sess && sess.post_turn_summary && (sess.post_turn_summary.recent_action || sess.post_turn_summary.needs_action)) || s.task || "",
+        pct: typeof s.pct === "number" ? Math.max(0, Math.min(100, s.pct)) : null,
+        updated: (sess && sess.updated_at) || s.updated_at || "",
+        url: s.url || (sess ? "https://claude.ai/code/" + sess.id : ""),
+        tokensLast: s.tokens_last, tokensTotal: s.tokens_total, costLast: s.cost_last, costTotal: s.cost_total, runs: s.runs,
+      });
+    }
   }
-  t.append(runStats(runs));
-  if (runs.length) {
-    const tbl = el("table");
-    runs.slice().reverse().slice(0, 5).forEach(r => {
-      const tr = el("tr");
-      tr.append(el("td", null, ago(r.endedAt)), el("td", null, r.costUsd === null ? "-" : usd(r.costUsd)), el("td", null, r.tokens === null ? "-" : tokens(r.tokens) + " tok"), el("td", r.isError ? "chip bad" : null, r.isError ? "error" : ""));
-      tbl.append(tr);
+  return out;
+}
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+function renderRoadmap(phases) {
+  const box = document.getElementById("roadmap");
+  if (!phases || !phases.length) { box.textContent = "No phases found"; return; }
+  const W = 900, rowH = 56, top = 24, ox = 10, oy = top + (phases.length - 1) * rowH / 2, x0 = 170, x1 = W - 20;
+  const parts = [];
+  phases.forEach((p, i) => {
+    const y = top + i * rowH;
+    const color = p.status === "done" ? "var(--ok)" : p.status === "current" ? "var(--line-hot)" : "var(--bar)";
+    parts.push(`<path d="M${ox},${oy} C${ox + 90},${oy} ${x0 - 120},${y} ${x0},${y} S${x1 - 200},${y + 8} ${x1},${y}" fill="none" stroke="${color}" stroke-width="3"/>`);
+    parts.push(`<text x="${x0}" y="${y - 10}" class="rm-label">${p.number}. ${esc(p.name)}</text>`);
+    const n = p.tasks.length;
+    if (!n) parts.push(`<text x="${x1}" y="${y - 10}" text-anchor="end" class="rm-empty">${p.status === "done" ? "done, no tracked tasks" : "not planned yet"}</text>`);
+    p.tasks.forEach((t, k) => {
+      const x = x0 + 360 + (k + 0.5) * (x1 - x0 - 380) / n, ty = y + 4 * Math.sin(k * 1.7);
+      const fill = t.done ? "var(--ok)" : "var(--panel)", stroke = t.done ? "var(--ok)" : "var(--muted)";
+      const mark = t.done ? `<path d="M${x - 6},${ty} l4,4 l8,-9" fill="none" stroke="#10220f" stroke-width="2.5"/>` : "";
+      parts.push(`<a href="${esc(t.url)}" target="_blank" rel="noopener"><title>#${t.number} ${esc(t.title)}${t.done ? " (done)" : ""}</title><rect x="${x - 11}" y="${ty - 11}" width="22" height="22" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="2"/>${mark}<text x="${x}" y="${ty + 26}" text-anchor="middle" class="rm-num">#${t.number}</text></a>`);
     });
-    t.append(tbl);
-  }
-  return t;
-}
-
-function builderTile(b) {
-  const t = el("div", "tile" + (b.pr && b.pr.needsYou ? " needs" : ""));
-  const top = el("div", "top");
-  top.append(el("span", "role", "Builder · #" + b.issue), statusChip(b.running ? "working" : "stopped"));
-  t.append(top);
-  t.append(link(b.url, b.title));
-  if (b.activity) {
-    t.append(el("div", "muted", "Last activity " + ago(b.activityAt) + (b.running && b.turns ? " · turn " + b.turns + " of 150" : "")));
-    t.append(el("div", "activity", b.activity));
-  } else {
-    t.append(el("div", "empty", "No log yet"));
-  }
-  if (b.pr) t.append(prChips(b.pr)); else t.append(el("div", "muted", "No PR yet"));
-  t.append(runStats(b.runs));
-  return t;
-}
-
-function prTile(pr) {
-  const t = el("div", "tile" + (pr.needsYou ? " needs" : ""));
-  t.append(link(pr.url, "#" + pr.number + " " + pr.title));
-  t.append(prChips(pr));
-  t.append(el("div", "muted", "Updated " + ago(pr.updated)));
-  return t;
-}
-
-function list(target, items, render, emptyText) {
-  target.innerHTML = "";
-  if (!items.length) { target.append(el("div", "empty", emptyText)); return; }
-  const ul = el("ul");
-  items.forEach(i => ul.append(render(i)));
-  target.append(ul);
-}
-
-function fill(id, nodes, emptyText) {
-  const box = document.getElementById(id);
-  box.replaceChildren(...nodes);
-  if (!nodes.length) box.append(el("div", "empty", emptyText));
-}
-
-function render(d) {
-  last = d;
-  const phase = document.getElementById("phase");
-  phase.replaceChildren();
-  if (d.phase) {
-    phase.append(d.phase.title + ": " + d.phase.done + " of " + d.phase.total + " issues done");
-    const bar = el("span", "bar"), fillBar = el("i");
-    fillBar.style.width = (d.phase.total ? 100 * d.phase.done / d.phase.total : 0) + "%";
-    bar.append(fillBar);
-    phase.append(bar);
-  }
-  const s = d.spend || {};
-  document.getElementById("spend").textContent = "Spent today " + usd(s.leadToday + s.buildersToday) + " (Lead " + usd(s.leadToday) + ", builders " + usd(s.buildersToday) + ") · 7 days " + usd(s.leadWeek + s.buildersWeek);
-
-  const needs = document.getElementById("needs");
-  needs.replaceChildren();
-  if ((d.needs || []).length) {
-    const t = el("div", "tile needs");
-    t.append(el("span", "role", "Needs you"));
-    const ul = el("ul");
-    d.needs.forEach(n => { const li = el("li"); li.append(link(n.url, n.kind + " #" + n.number + ": " + n.title)); ul.append(li); });
-    t.append(ul);
-    needs.append(t);
-  }
-
-  renderUsage(d.usage || {});
-  fill("agents", [leadTile(d.lead)].concat((d.builders || []).map(builderTile)), "");
-  fill("prs", (d.prs || []).map(prTile), "None");
-  list(document.getElementById("done"), d.done || [], p => { const li = el("li"); li.append(link(p.url, "#" + p.number + " " + p.title), el("span", "muted", " · merged " + ago(p.mergedAt))); return li; }, "Nothing merged yet");
-  list(document.getElementById("queue"), d.queue || [], i => { const li = el("li"); li.append(link(i.url, "#" + i.number + " " + i.title)); return li; }, "Queue is empty");
-  tick();
-}
-
-function tick() {
-  const u = document.getElementById("updated");
-  if (!last) { u.textContent = "Waiting for data..."; return; }
-  const stale = Date.now() - new Date(last.updated).getTime() > 180000;
-  u.className = stale ? "stale" : "muted";
-  u.textContent = "Data from " + ago(last.updated) + (stale ? " (the panel job is not running)" : "");
-}
-
-function renderUsage(u) {
-  const tbl = el("table");
-  const head = el("tr");
-  ["Agent", "Last task", "Total", "Runs"].forEach(h => head.append(el("td", "muted", h)));
-  tbl.append(head);
-  [["lead", "Lead"], ["builder", "Builders"], ["tester", "Tester"], ["reviewer", "Reviewer"]].forEach(([k, name]) => {
-    const r = u[k] || {};
-    const tok = r.tokens_total !== undefined;
-    const tr = el("tr");
-    tr.append(el("td", null, name),
-      el("td", null, tok ? (r.tokens_last ? tokens(r.tokens_last) + " tok" : "-") : (r.cost_last ? usd(r.cost_last) : "-")),
-      el("td", null, tok ? tokens(r.tokens_total) + " tok" : (r.cost_total !== undefined ? usd(r.cost_total) : "-")),
-      el("td", null, r.runs === undefined ? "-" : String(r.runs)));
-    tbl.append(tr);
   });
-  const box = document.getElementById("usage");
-  box.replaceChildren(tbl, el("div", "muted", "Tester and reviewer show cost: GitHub logs no token counts."));
+  parts.push(`<circle cx="${ox}" cy="${oy}" r="5" fill="var(--fg)"/>`);
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${top + phases.length * rowH}" width="100%" role="img" aria-label="Phases with their tasks">${parts.join("")}</svg>`;
 }
 
-const refreshBtn = document.getElementById("refresh");
-if (location.protocol.startsWith("http")) {
-  refreshBtn.hidden = false;
-  refreshBtn.onclick = async () => {
-    refreshBtn.disabled = true; refreshBtn.textContent = "Refreshing...";
-    try { const r = await fetch("/refresh", { method: "POST" }); if (!r.ok) throw new Error(r.status); load(); refreshBtn.textContent = "Refresh now"; }
-    catch (e) { refreshBtn.textContent = "Refresh failed, retry"; }
-    refreshBtn.disabled = false;
-  };
+function render() {
+  renderRoadmap(snapshot && snapshot.phases);
+  document.getElementById("fresh").textContent = snapshot && snapshot.updated_at ? "Snapshot " + ago(snapshot.updated_at) : "No snapshot yet";
+  document.getElementById("live-state").textContent = loadError;
+
+  const phase = snapshot && snapshot.phase;
+  const p = phase ? pct(phase.done, phase.total) : null;
+  document.getElementById("phase-pct").textContent = p == null ? "–" : p + "%";
+  document.getElementById("phase-bar").style.width = (p || 0) + "%";
+  document.getElementById("phase-name").textContent = phase ? "Phase " + phase.number + " · " + phase.name : "No phase reported yet";
+  document.getElementById("phase-count").textContent = phase ? phase.done + " of " + phase.total + " tasks" : "";
+  const all = snapshot && snapshot.overall;
+  const a = all ? pct(all.done, all.total) : null;
+  document.getElementById("all-pct").textContent = a == null ? "–" : a + "%";
+  document.getElementById("all-bar").style.width = (a || 0) + "%";
+  document.getElementById("all-count").textContent = all ? all.done + " of " + all.total + " phases done" : "";
+
+  const agents = agentsView();
+  const needs = (snapshot && Array.isArray(snapshot.needs_you) ? snapshot.needs_you.slice() : []);
+  for (const ag of agents) if (ag.state === "needs" && !needs.some((n) => n.agent === ag.label)) needs.push({ agent: ag.label, title: ag.task || "Waiting for your answer in its session", url: ag.url });
+  const list = document.getElementById("needs-list");
+  list.replaceChildren();
+  for (const n of needs) {
+    const li = el("li");
+    li.append(el("b", null, n.agent || "Agent"), el("span", null, n.title || ""));
+    if (n.why) li.append(el("span", "muted small", n.why));
+    if (n.url) { const link = el("a", null, "Open"); link.href = n.url; link.target = "_blank"; link.rel = "noopener"; li.append(link); }
+    list.append(li);
+  }
+  document.getElementById("needs").classList.toggle("clear", needs.length === 0);
+  document.getElementById("needs-empty").hidden = needs.length > 0;
+
+  const team = document.getElementById("team");
+  team.replaceChildren();
+  for (const ag of agents) {
+    const st = STATE[ag.state];
+    const card = el("article", "card agent" + (ag.state === "needs" ? " needs-me" : ag.state === "failed" ? " failed" : ""));
+    const top = el("div", "top");
+    top.append(el("span", "name", ag.label), el("span", "chip " + st.cls, st.glyph + " " + st.word));
+    card.append(top, el("div", "model", ag.model));
+    card.append(el("div", "task" + (ag.task ? "" : " muted"), ag.task || (ag.state === "off" ? "Not deployed yet" : "No current task")));
+    if (ag.pct != null) {
+      const bar = el("div", "bar"); const fill = el("i"); fill.style.width = ag.pct + "%"; bar.append(fill);
+      bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-valuenow", String(ag.pct)); bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100"); bar.setAttribute("aria-label", ag.label + " task progress");
+      card.append(bar);
+    }
+    const row = el("div", "row");
+    row.append(el("span", null, ag.pct != null ? ag.pct + "% of task" : ""), el("span", null, ag.updated ? ago(ag.updated) : ""));
+    card.append(row);
+    const use = usageText(ag); if (use) card.append(el("div", "row usage", use));
+    if (ag.url) { const link = el("a", "small", "Open"); link.href = ag.url; link.target = "_blank"; link.rel = "noopener"; card.append(link); }
+    team.append(card);
+  }
 }
 
-window.renderPanel = render;
+const LIVE_ERRORS = {
+  server_not_connected: "add Claude Code Remote in claude.ai Settings, Connectors",
+  needs_reauth: "reconnect Claude Code Remote in claude.ai Settings, Connectors",
+  selection_required: "choose which Claude Code Remote connector to use",
+  not_in_manifest: "not allowed for this page",
+  blocked_by_policy: "blocked by your organization",
+  approval_required: "needs your approval",
+  not_granted: "connectors are off in this view",
+  capability_disabled: "connectors are off in this view",
+};
+const DENIALS = ["needs_reauth", "server_not_connected", "blocked_by_policy", "approval_required", "not_in_manifest", "selection_required", "not_granted", "capability_disabled"];
 
-function load() {
-  const old = document.getElementById("data");
-  if (old) old.remove();
-  const s = document.createElement("script");
-  s.id = "data";
-  s.src = "panel-data.js?t=" + Date.now();
-  s.onload = s.onerror = () => { tick(); setTimeout(load, fresh() ? 30000 : 3000); };
-  document.body.append(s);
+function sessionsFrom(payload) {
+  const p = payload && (payload.ccr || payload);
+  return Array.isArray(p && p.data) ? p.data : [];
 }
 
-function fresh() { return last && Date.now() - new Date(last.updated).getTime() < 120000; }
+function takeResult(result) {
+  live = sessionsFrom(result.payload);
+  liveError = "";
+  liveAt = (result.cache && result.cache.storedAt) || Date.now();
+  document.getElementById("allow").hidden = true;
+}
 
-load();
-setInterval(tick, 5000);
+function takeError(error) {
+  if (DENIALS.includes(error.code)) live = [];
+  liveError = LIVE_ERRORS[error.code] || error.message || error.code;
+  document.getElementById("allow").hidden = error.code !== "approval_required";
+}
+
+async function startLive() {
+  const mcp = await claude.use("mcp");
+  if (!mcp) { liveError = "connectors are off in this view"; render(); return; }
+  mcp.watchTool(SERVER, "list_sessions", QUERY, (ev) => {
+    if (ev.type === "data") takeResult(ev.result); else takeError(ev.error);
+    render();
+  }, { refetchInterval: 60000 });
+  document.getElementById("allow").addEventListener("click", async () => {
+    try { takeResult(await mcp.callTool(SERVER, "list_sessions", QUERY)); } catch (e) { takeError(e); }
+    render();
+  });
+}
+
+let loadError = "";
+
+async function loadStatus() {
+  try {
+    const r = await fetch("status.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("status " + r.status);
+    snapshot = await r.json();
+    loadError = "";
+  } catch (e) { loadError = "Could not load data: " + e.message; }
+  render();
+}
+
+function startSnapshot() {
+  loadStatus();
+  setInterval(loadStatus, 60000);
+  const btn = document.getElementById("refresh");
+  btn.addEventListener("click", async () => {
+    btn.disabled = true; btn.textContent = "Refreshing...";
+    try { const r = await fetch("/refresh", { method: "POST" }); if (!r.ok) throw new Error("status " + r.status); await loadStatus(); btn.textContent = "Refresh now"; }
+    catch (e) { btn.textContent = "Refresh failed, retry"; }
+    btn.disabled = false;
+  });
+}
+
+render();
+startSnapshot();
+
+setInterval(render, 30000);
 </script>
-</body>
-</html>
+
+</body></html>
