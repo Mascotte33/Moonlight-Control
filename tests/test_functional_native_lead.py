@@ -1,0 +1,61 @@
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+GIT = shutil.which("git")
+ALL_INTERFACES = ".".join(["0"] * 4)
+
+
+def tracked_text_files():
+    out = subprocess.run(  # noqa: S603 - fixed git argv
+        [GIT, "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout
+    for name in out.splitlines():
+        path = ROOT / name
+        if path.is_file() and path.suffix in {".md", ".py", ".yml", ".yaml", ".ps1", ".toml", ""}:
+            yield path
+
+
+def test_feature_map_and_verify_script_live_under_verify():
+    assert (ROOT / "verify" / "scripts" / "mlc-verify").is_file()
+    assert (ROOT / "verify" / "features").is_dir()
+    assert list((ROOT / "verify" / "features").glob("*.md"))
+
+
+def test_nothing_in_claude_dir_holds_feature_map_or_script():
+    assert not (ROOT / ".claude" / "skills" / "verify-moonlight-control" / "features").exists()
+    assert not (ROOT / ".claude" / "skills" / "verify-moonlight-control" / "scripts").exists()
+
+
+def test_no_reference_to_old_verify_paths():
+    pattern = re.compile(r"verify-moonlight-control/(features|scripts)")
+    for path in tracked_text_files():
+        if path.name == "test_functional_native_lead.py":
+            continue
+        assert not pattern.search(path.read_text(errors="ignore")), path
+
+
+def test_claude_md_points_to_verify_features():
+    assert "`verify/features/`" in (ROOT / "CLAUDE.md").read_text()
+
+
+def test_mlc_verify_is_executable_and_prints_usage():
+    script = ROOT / "verify" / "scripts" / "mlc-verify"
+    result = subprocess.run(  # noqa: S603 - our own script
+        [sys.executable, str(script)], capture_output=True, text=True
+    )
+    assert "mlc-verify launch" in (result.stdout + result.stderr)
+
+
+def test_lead_runner_scripts_exist_and_never_bind_network():
+    for name in ("install-lead-task.ps1", "run-lead.ps1", "start-builder.ps1"):
+        text = (ROOT / "scripts" / "agents" / name).read_text()
+        assert ALL_INTERFACES not in text
+
+
+def test_lead_runs_up_to_three_builders():
+    lead = (ROOT / ".claude" / "agents" / "lead.md").read_text()
+    assert re.search(r"\b3 builders\b|up to 3", lead)
