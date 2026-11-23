@@ -8,3 +8,4 @@ dist/
 .env
 *.vault-pass
 .verify-evidence/
+.collections/
