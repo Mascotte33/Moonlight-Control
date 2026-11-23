@@ -1,0 +1,20 @@
+---
+- name: Ensure LightDM is installed
+  ansible.builtin.apt:
+    name: lightdm
+    state: present
+
+- name: Install the LightDM autologin drop-in
+  ansible.builtin.template:
+    src: lightdm-base.conf.j2
+    dest: /etc/lightdm/lightdm.conf.d/99-mlc-base.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Remove keys in lightdm.conf that would override the drop-in
+  ansible.builtin.lineinfile:
+    path: /etc/lightdm/lightdm.conf
+    regexp: '^\s*{{ item }}\s*='
+    state: absent
+  loop: "{{ base_lightdm_seat_keys }}"

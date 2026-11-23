@@ -157,6 +157,18 @@ def serial(lines: list[str], evidence: str) -> None:
     print(f"evidence: {out}")
 
 
+def ansible(evidence: str) -> None:
+    out = EVIDENCE / time.strftime("ansible-%Y%m%d-%H%M%S") / evidence
+    out.mkdir(parents=True)
+    result = subprocess.run(  # noqa: S603
+        ["bash", str(REPO / "scripts" / "ci" / "ansible-converge.sh"), str(out)],  # noqa: S607
+        cwd=REPO,
+        check=False,
+    )
+    print(f"evidence: {out}")
+    sys.exit(result.returncode)
+
+
 def cleanup() -> None:
     if not CURRENT.exists():
         print("nothing to clean")
@@ -177,6 +189,7 @@ mlc-verify doctor                  read-only health of the current run
 mlc-verify http <path> <name>      GET from the agent, save evidence <name>.json
 mlc-verify cmd <command> <name>    send a command.v1 to the bot, save evidence
 mlc-verify serial <name> <line>... talk to a fresh firmware emulator, save transcript
+mlc-verify ansible <name>          converge the base role twice in a Mint-like container, verify
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 
 
@@ -190,6 +203,7 @@ def main(argv: list[str]) -> None:
         "http": lambda: http(rest[0], rest[1]),
         "cmd": lambda: cmd(rest[0], rest[1]),
         "serial": lambda: serial(rest[1:], rest[0]),
+        "ansible": lambda: ansible(rest[0]),
         "cleanup": cleanup,
     }
     if op not in actions:

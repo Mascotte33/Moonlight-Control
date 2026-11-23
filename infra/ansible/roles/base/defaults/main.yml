@@ -1,0 +1,13 @@
+---
+base_x11_session: cinnamon
+base_sleep_targets:
+  - sleep.target
+  - suspend.target
+  - hibernate.target
+  - hybrid-sleep.target
+  - suspend-then-hibernate.target
+base_lightdm_seat_keys:
+  - autologin-user
+  - autologin-user-timeout
+  - autologin-session
+  - user-session

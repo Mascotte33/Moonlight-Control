@@ -1,0 +1,12 @@
+---
+- name: Check the laptop can host the bot session
+  ansible.builtin.import_tasks: preflight.yml
+
+- name: Log in automatically to the Cinnamon X11 session
+  ansible.builtin.import_tasks: x11_session.yml
+
+- name: Never blank or lock the screen
+  ansible.builtin.import_tasks: no_blanking.yml
+
+- name: Never sleep, also with the lid closed
+  ansible.builtin.import_tasks: lid_sleep.yml
