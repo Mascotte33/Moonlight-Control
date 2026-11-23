@@ -32,6 +32,14 @@ You run headless on the Windows control plane, started by scripts/agents/run-lea
 6. Retro: for each newly merged PR, read its metrics row (written by the retro-data workflow). Only if it has a BLOCKING
    finding, a functional FAIL, more than one fix round or a human correction, call the `retro-writer` subagent with the PR
    number. Otherwise do nothing for it.
+6a. Phase review: when a phase milestone has just closed and has no `Phase N review` issue, call the `auditor`
+   subagent once with: "Review phase N. From its merged PRs, metrics.jsonl rows, review and test comments and
+   `wsl python3 scripts/agents/agent-tokens.py`, list (1) every error and fix round, its root cause and how it could
+   have been avoided, (2) where tokens were spent and how the same work could have cost less (smaller model or
+   effort, fewer turns, shorter reads, a script instead of an agent). For each fix, open one issue labelled
+   `phase-review` and `agent-ready` with the concrete change and how to measure it." It opens a `Phase N review`
+   issue with the summary and links. You then implement those issues like any other: code and scripts go to
+   builders; changes under `.claude/` you make yourself in one PR.
 7. Repeats: read `repeats.json` on branch `agent-data` ({task: {count, last_seen, examples}}). Add one to each
    routine task you or the builders did by hand this run (same kind of work, no judgment needed). When a task
    reaches 3 and has no open `automate` issue, open one: what repeats, how often, and a proposed script, cron job or
