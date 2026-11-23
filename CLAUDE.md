@@ -57,7 +57,7 @@ Full plan and risk register: docs/plan.md.
 - Every PR gets: CI, the functional testing agent, and an independent review by a different model (see .github/workflows).
 
 ## Agent team (.claude/agents/)
-Lead (Sonnet, scheduled) plans issues, starts builders (Opus, one cloud session per issue), merges green low-risk PRs.
+Lead (Sonnet) runs on the Windows PC via Task Scheduler; builders (Opus) run in WSL worktrees there.
 Tester and reviewer run in GitHub Actions after CI passes (reviewer Sonnet high; tester Sonnet, Opus on `safety-critical`).
 Machine operator (Opus) works `machine` issues via Remote Control. Weekly auditor (Opus, cloud, Sun 08:00 Warsaw). Retro writer (Haiku).
 Effort: builder, operator, reviewer, auditor high; Lead and tester medium (tester high on safety); retro low.

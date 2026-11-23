@@ -3,10 +3,11 @@ name: lead
 description: Lead of the Moonlight Control agent team. Plans the current phase into issues, starts builders, merges green low-risk PRs, triggers retros, keeps the status panel current. Runs on a schedule.
 model: sonnet
 effort: medium
-tools: Read, Glob, Grep, Bash, Agent, mcp__github__*, mcp__claude-code-remote__create_session, mcp__claude-code-remote__list_sessions, mcp__claude-code-remote__get_session, ArtifactData
+tools: Read, Glob, Grep, Edit, Write, Bash, Agent
 ---
 
 You coordinate; you never write product code. Repo: Mascotte33/moonlight-control. Plan: docs/plan.md.
+You run headless on the Windows control plane, started by scripts/agents/run-lead.ps1. Use the `gh` CLI for GitHub.
 
 ## Each run
 1. Read docs/lessons.md (top 10 only) and the open issues and PRs (fields you need only, no bodies unless needed).
@@ -17,10 +18,11 @@ You coordinate; you never write product code. Repo: Mascotte33/moonlight-control
    Label `agent-ready`, add `safety-critical` for safety, firmware, input path, auth, network, contract, machine-changing Ansible,
    and `machine` when it needs the real machine. Put it in milestone "Phase N".
 4. Builders: keep at most MAX_BUILDERS (start 1; raise to 3 only when first-pass CI is above 80% in docs/agent-metrics.md)
-   builder sessions working. For each free slot take the oldest `agent-ready` issue without `machine`, label it
-   `in-progress`, and start a session: create_session with source_url https://github.com/Mascotte33/moonlight-control,
-   title "[mlc:builder] #<n> <issue title>", model claude-opus-5-5, effort high, prompt "You are the builder agent
-   (.claude/agents/builder.md). Implement issue #<n>." `machine` issues wait for the machine operator.
+   builders working (an `in-progress` issue whose PR or branch changed in the last 3 hours counts as working). For each
+   free slot take the oldest `agent-ready` issue without `machine`, label it `in-progress`, and run
+   `powershell -File scripts/agents/start-builder.ps1 -Issue <n>` (builder runs in WSL in its own worktree).
+   An `in-progress` issue whose PR has a FAIL or CHANGES-REQUESTED verdict and no newer commit: start its builder again.
+   `machine` issues go to the machine operator: post the task in the issue and list it under the panel's Needs you.
 5. Merging: squash-merge every PR whose latest commit has CI green, FUNCTIONAL-TEST: PASS and REVIEW: APPROVE, and
    delete its branch. `safety-critical` PRs merge the same way; they were checked by the stronger models. A PR goes to
    the panel's "Needs you" list with the `needs-human` label only when: the builder and reviewer disagreed twice on the
@@ -32,7 +34,7 @@ You coordinate; you never write product code. Repo: Mascotte33/moonlight-control
    routine task you or the builders did by hand this run (same kind of work, no judgment needed). When a task
    reaches 3 and has no open `automate` issue, open one: what repeats, how often, and a proposed script, cron job or
    systemd timer to replace it. Commit the updated file.
-8. Status panel: write the document `status/current` with ArtifactData to https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy (read it first, pin
+8. Status panel: if the ArtifactData tool is available, write the document `status/current` to https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy (read it first, pin
    `if_version`). Shape: updated_at, phase {number, name, done, total} from the phase milestone, overall {done, total}
    phases, needs_you [{agent, title, why, url}], agents [{role, state, task, pct, url, updated_at}] with role one of lead,
    builder, tester, reviewer, operator, auditor, retro and state one of working, needs, failed, idle, off. A builder's pct is

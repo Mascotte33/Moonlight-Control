@@ -1,0 +1,6 @@
+$script = Join-Path $PSScriptRoot "run-lead.ps1"
+$action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`""
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 30)
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 3)
+Register-ScheduledTask -TaskName "Moonlight Control Lead" -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+Get-ScheduledTask -TaskName "Moonlight Control Lead" | Select-Object TaskName, State
