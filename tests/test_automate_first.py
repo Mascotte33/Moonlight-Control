@@ -36,4 +36,3 @@ def test_automate_label_is_created():
 def test_every_label_the_lead_uses_is_created():
     for label in ["agent-ready", "safety-critical", "needs-human", "automate"]:
         assert f"gh label create {label} " in LABELS
-
