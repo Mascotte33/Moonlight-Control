@@ -1,0 +1,19 @@
+---
+- name: Require at least one tag so node key expiry stays disabled
+  ansible.builtin.assert:
+    that:
+      - tailscale_tags | length > 0
+    fail_msg: tailscale_tags is empty; untagged nodes get a key that expires after about 180 days
+    quiet: true
+
+- name: Install Tailscale
+  ansible.builtin.import_tasks: install.yml
+
+- name: Join the tailnet
+  ansible.builtin.import_tasks: join.yml
+
+- name: Check node key expiry
+  ansible.builtin.import_tasks: key_expiry.yml
+
+- name: Bind the agent to the Tailscale IP
+  ansible.builtin.import_tasks: agent_bind.yml

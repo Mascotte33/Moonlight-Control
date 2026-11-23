@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: Moonlight Control
+  description: Tailscale on Moonlight laptops with key expiry disabled and Tailscale-only agent binds
+  license: proprietary
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []

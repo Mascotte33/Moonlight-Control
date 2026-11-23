@@ -1,0 +1,32 @@
+---
+- name: Read the node's Tailscale IPv4 address
+  ansible.builtin.command: tailscale ip -4
+  register: tailscale_ip
+  changed_when: false
+
+- name: Require an address in the Tailscale range 100.64.0.0/10
+  ansible.builtin.assert:
+    that:
+      - tailscale_ip.stdout is regex('^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}$')
+    fail_msg: "tailscale ip -4 returned {{ tailscale_ip.stdout }}, not a Tailscale address"
+    quiet: true
+
+- name: Create the Moonlight Control config directory
+  ansible.builtin.file:
+    path: "{{ tailscale_agent_env_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Bind the agent to the Tailscale IP only
+  ansible.builtin.copy:
+    dest: "{{ tailscale_agent_env_file }}"
+    content: "MLC_BIND={{ tailscale_ip.stdout }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Expose the Tailscale IP to later roles
+  ansible.builtin.set_fact:
+    tailscale_ipv4: "{{ tailscale_ip.stdout }}"

@@ -1,0 +1,56 @@
+---
+- name: Read the Tailscale backend state
+  ansible.builtin.command: tailscale status --json
+  register: tailscale_status_before
+  changed_when: false
+  failed_when: false
+  until: tailscale_status_before.stdout is regex('"BackendState"')
+  retries: 15
+  delay: 1
+
+- name: Join with the tagged auth key from Ansible Vault
+  when: (tailscale_status_before.stdout | from_json).BackendState != "Running"
+  block:
+    - name: Require the auth key
+      ansible.builtin.assert:
+        that:
+          - tailscale_authkey | length > 0
+        fail_msg: >-
+          Node is not joined and tailscale_authkey is empty; put a tagged auth key in
+          vault_tailscale_authkey (Ansible Vault)
+        quiet: true
+
+    - name: Create a private file for the auth key
+      ansible.builtin.tempfile:
+        state: file
+        suffix: .tskey
+      register: tailscale_authkey_file
+
+    - name: Write the auth key to the private file
+      ansible.builtin.copy:
+        content: "{{ tailscale_authkey }}"
+        dest: "{{ tailscale_authkey_file.path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Run tailscale up
+      ansible.builtin.command:
+        argv: "{{ tailscale_up_argv + tailscale_login_argv }}"
+      vars:
+        tailscale_up_argv:
+          - tailscale
+          - up
+          - --auth-key=file:{{ tailscale_authkey_file.path }}
+          - --hostname={{ tailscale_hostname }}
+          - --advertise-tags={{ tailscale_tags | join(',') }}
+        tailscale_login_argv: "{{ ['--login-server=' ~ tailscale_login_server] if tailscale_login_server else [] }}"
+      changed_when: true
+
+  always:
+    - name: Remove the auth key file
+      ansible.builtin.file:
+        path: "{{ tailscale_authkey_file.path }}"
+        state: absent
+      when: tailscale_authkey_file.path is defined

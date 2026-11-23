@@ -42,7 +42,7 @@ def agent_env(tmp_path, bind: str | None, port: int) -> dict:
     return env
 
 
-@pytest.mark.parametrize("bind", ["0.0.0.0", "::", "", "192.168.1.10", "localhost"])
+@pytest.mark.parametrize("bind", ["0.0.0.0", "::", "", "192.168.1.10", "localhost"])  # noqa: S104 refused inputs
 def test_agent_refuses_to_start_on_a_non_tailscale_bind(tmp_path, bind):
     port = free_port()
     result = subprocess.run(  # noqa: S603

@@ -1,0 +1,21 @@
+---
+- name: Read the node status after joining
+  ansible.builtin.command: tailscale status --json
+  register: tailscale_status
+  changed_when: false
+  until: (tailscale_status.stdout | from_json).BackendState == "Running"
+  retries: 15
+  delay: 1
+
+- name: Require a tagged node whose key never expires
+  ansible.builtin.assert:
+    that:
+      - tailscale_self.KeyExpiry is not defined
+      - tailscale_tags is subset(tailscale_self.Tags | default([]))
+    fail_msg: >-
+      Node key expiry is not disabled (KeyExpiry={{ tailscale_self.KeyExpiry | default('none') }},
+      Tags={{ tailscale_self.Tags | default([]) }}); join with an auth key tagged {{ tailscale_tags | join(',') }}
+      or disable key expiry for {{ tailscale_hostname }} in the admin console
+    quiet: true
+  vars:
+    tailscale_self: "{{ (tailscale_status.stdout | from_json).Self }}"

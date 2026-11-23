@@ -18,7 +18,7 @@ def test_surrounding_whitespace_is_ignored():
 @pytest.mark.parametrize(
     "value",
     [
-        "0.0.0.0",
+        "0.0.0.0",  # noqa: S104 refused input
         "::",
         "0",
         "",

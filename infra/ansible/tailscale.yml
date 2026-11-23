@@ -1,0 +1,6 @@
+---
+- name: Join Moonlight laptops to the tailnet
+  hosts: laptops
+  become: true
+  roles:
+    - role: tailscale
