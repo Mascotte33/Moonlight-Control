@@ -28,7 +28,15 @@ Full plan and risk register: docs/plan.md.
 - infra/ansible/ — laptop automation (phase 1+)
 
 ## Workflow
+- Start every session by reading docs/lessons.md. Do not repeat a recorded mistake.
 - One issue per PR, small. Plan first for anything non-trivial.
 - Tests come with the code; every bug found becomes a regression test.
 - Labels: `agent-ready` (queue), `needs-human` (safety, firmware, input path, auth, network, laptop-changing Ansible).
 - Every PR gets: CI, the functional testing agent, and an independent review by a different model (see .github/workflows).
+
+## Self-improvement
+- After every merged PR run the `retro` skill: log metrics, turn each finding into a lesson plus a
+  prevention (test > skill step > CLAUDE.md rule).
+- Weekly, run the `self-audit` skill: risk coverage, worst metric, instruction and skill health.
+- Improvements go through normal PRs labelled `self-improvement`, reviewed like any other code.
+- An improvement may never weaken a test, a hard rule or a safety check.
