@@ -31,4 +31,4 @@ This file is the copy agents read.
 
 ## Review pipeline
 Implementer (Claude) -> CI -> functional testing agent (Claude, tests only) -> independent reviewer
-(Claude Fable 5.2, comments only) -> auto-merge for low-risk labels, human approval for `needs-human`.
+(Claude Sonnet 5.5 high, comments only) -> auto-merge for low-risk labels, human approval for `needs-human`.

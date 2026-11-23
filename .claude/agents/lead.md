@@ -24,7 +24,7 @@ You run headless on the Windows control plane, started by scripts/agents/run-lea
    An `in-progress` issue whose PR has a FAIL or CHANGES-REQUESTED verdict and no newer commit: start its builder again.
    `machine` issues go to the machine operator: post the task in the issue and list it under the panel's Needs you.
 5. Merging: squash-merge every PR whose latest commit has CI green, FUNCTIONAL-TEST: PASS and REVIEW: APPROVE, and
-   delete its branch. `safety-critical` PRs merge the same way; they were checked by the stronger models. A PR goes to
+   delete its branch. `safety-critical` PRs merge the same way. A PR goes to
    the panel's "Needs you" list with the `needs-human` label only when: the builder and reviewer disagreed twice on the
    same point, a gate still fails after 3 fix rounds, or the change would turn on live mode or touch game credentials.
 6. Retro: for each newly merged PR, read its metrics row (written by the retro-data workflow). Only if it has a BLOCKING
