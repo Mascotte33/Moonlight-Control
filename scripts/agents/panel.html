@@ -54,6 +54,7 @@ a { color: var(--accent); }
 .model { font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .task { min-height: 2.6em; overflow-wrap: anywhere; }
 .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.usage { white-space: pre-line; flex-direction: column; gap: 2px; }
 :root { --ok: #2ea043; --hot: #d9704f; }
 #roadmap { display: flex; flex-direction: column; }
 .rm-row { display: grid; grid-template-columns: minmax(140px, 260px) 1fr 48px; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -263,7 +264,7 @@ function render() {
     const row = el("div", "row");
     row.append(el("span", null, ag.pct != null ? ag.pct + "% of task" : ""), el("span", null, ag.updated ? ago(ag.updated) : ""));
     card.append(row);
-    const use = usageText(ag); if (use) card.append(el("div", "row usage", use));
+    const use = usageText(ag); if (use) card.append(el("div", "row usage", use.split(" · ").join("\n")));
     if (ag.url) { const link = el("a", "small", "Open"); link.href = ag.url; link.target = "_blank"; link.rel = "noopener"; card.append(link); }
     team.append(card);
   }
