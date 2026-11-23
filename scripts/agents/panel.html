@@ -241,12 +241,13 @@ function load() {
   const s = document.createElement("script");
   s.id = "data";
   s.src = "panel-data.js?t=" + Date.now();
-  s.onerror = tick;
+  s.onload = s.onerror = () => { tick(); setTimeout(load, fresh() ? 30000 : 3000); };
   document.body.append(s);
 }
 
+function fresh() { return last && Date.now() - new Date(last.updated).getTime() < 120000; }
+
 load();
-setInterval(load, 30000);
 setInterval(tick, 5000);
 </script>
 </body>

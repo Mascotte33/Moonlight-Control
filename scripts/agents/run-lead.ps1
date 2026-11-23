@@ -9,6 +9,8 @@ $seenFile = Join-Path $state "lead-seen.txt"
 $heartbeatHours = 4
 $now = Get-Date
 
+try { & (Join-Path $PSScriptRoot "ensure-agent-tasks.ps1") } catch { Add-Content (Join-Path $state "ensure.log") "$now $_" }
+
 function Get-TeamFingerprint {
     $issues = gh issue list --state open --limit 100 --json number,updatedAt,labels | Out-String
     $prs = gh pr list --state open --limit 100 --json number,updatedAt,headRefOid,isDraft | Out-String
