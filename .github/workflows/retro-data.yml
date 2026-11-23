@@ -1,0 +1,28 @@
+name: Retro data
+on:
+  pull_request:
+    types: [closed]
+permissions:
+  contents: write
+  actions: read
+  pull-requests: read
+jobs:
+  collect:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/ci/pr-metrics.py "${{ github.event.pull_request.number }}" > /tmp/row.json
+      - run: |
+          git fetch origin agent-data || true
+          if git show-ref --quiet refs/remotes/origin/agent-data; then
+            git checkout -B agent-data origin/agent-data
+          else
+            git checkout --orphan agent-data && git rm -rfq .
+          fi
+          cat /tmp/row.json >> metrics.jsonl
+          git add metrics.jsonl
+          git -c user.name="retro-data" -c user.email="actions@users.noreply.github.com" commit -qm "metrics: PR #${{ github.event.pull_request.number }}"
+          git push origin agent-data

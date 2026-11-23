@@ -1,0 +1,33 @@
+# Moonlight Control verification map
+
+The maintained source for verifying user-facing behaviour. Read this index, then use the matching
+feature file as the recipe.
+
+## Baseline preconditions
+
+- `uv sync` has run; commands run from the repo root.
+- One run launched with `mlc-verify launch <scenario>`; `mlc-verify doctor` passes.
+- Never drive a run this verification did not launch.
+
+## Driving conventions
+
+- Start each recipe from a fresh launch unless it says otherwise.
+- Commands are literal. Wait on observable state (doctor, `/state`), never fixed sleeps longer than 1 s.
+
+## Proof and skip reporting
+
+- Capture the action and the resulting state, each as evidence files.
+- Record the feature ID and the entry point with each artifact.
+- An unreachable path is reported with the command tried and the unmet precondition.
+
+## Feature entry contract
+
+Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to it (user POV)`,
+`Driving it with mlc-verify`, `Gotchas`.
+
+## Features
+
+- [Agent health](./agent-health.md): bot status as the agent reports it (ok, stale, no bot, invalid).
+- [Bot state snapshot](./bot-state.md): the live state the dashboard will show.
+- [Bot commands and E-STOP](./bot-commands.md): pause, resume, stop, estop and safety blocking.
+- [Firmware serial protocol](./firmware-protocol.md): replies, release-all, watchdog.

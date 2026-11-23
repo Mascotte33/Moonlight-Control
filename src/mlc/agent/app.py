@@ -50,4 +50,6 @@ def main() -> None:  # pragma: no cover
     import uvicorn
 
     host = os.environ.get("MLC_BIND", "127.0.0.1")  # phase 3: Tailscale IP only
-    uvicorn.run(create_app(), host=host, port=int(os.environ.get("MLC_PORT", "8787")))
+    state_file = os.environ.get("MLC_STATE_FILE")
+    app = create_app(Path(state_file) if state_file else None)
+    uvicorn.run(app, host=host, port=int(os.environ.get("MLC_PORT", "8787")))
