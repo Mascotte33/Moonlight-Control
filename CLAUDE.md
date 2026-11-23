@@ -65,11 +65,9 @@ Session titles start with `[mlc:<role>]`. The Lead writes the status panel each 
 https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy
 
 ## Cost rules
-- Automate first: anything a script, cron job, systemd timer or small program can do cheaply is done
-  that way, not by an agent. Agents record each repeated task in `repeats.json` (branch `agent-data`);
-  at 3 repeats the Lead opens an `automate` issue to replace it with code.
+- Automate first: what a script, cron job or timer can do cheaply is never an agent's job. Repeated agent
+  tasks are counted in `repeats.json` (branch `agent-data`); at 3 the Lead opens an `automate` issue.
 - Read only what the task needs; never re-read a file you already have; search before opening.
-- Routine data work (metrics, labels, digests, nightly checks) is scripts, not agents.
 - AI jobs run only after CI is green, never on drafts, and are cancelled by a newer push.
 - Fix rounds review only the new commits. CI agents have a `--max-turns` cap.
 - CLAUDE.md changes at most once a week, by the auditor, so cached instructions stay valid.
