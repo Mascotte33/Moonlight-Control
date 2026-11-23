@@ -1,7 +1,7 @@
 # Moonlight Control — rules for agents
 
 Remote monitoring, control and automation for the Moonlight bot (separate repo).
-Bots run bare metal on Linux Mint 22.3 Cinnamon laptops (X11): 2 now, up to 20. The PC is Windows + WSL2.
+Bots run bare metal on Linux worker machines (X11, Arduino attached): 2 now, up to 20. Control plane: Windows PC.
 Full plan and risk register: docs/plan.md.
 
 ## Hard rules (never break)
@@ -43,15 +43,15 @@ Full plan and risk register: docs/plan.md.
 ## Layout
 - contract/ — JSON Schemas (state.v1, command.v1), the only coupling to Moonlight
 - src/mlc/sim/ — fake bot (scenarios: hunt, low_hp, stuck, black_frame, arduino_lost) and firmware emulator
-- src/mlc/agent/ — FastAPI agent for the laptop
+- src/mlc/agent/ — FastAPI agent for the machine
 - dashboard/ — React + Vite + TS (phase 4)
-- infra/ansible/ — laptop automation (phase 1+)
+- infra/ansible/ — machine automation (phase 1+)
 
 ## Workflow
 - Start every session by reading docs/lessons.md. Do not repeat a recorded mistake.
 - One issue per PR, small. Plan first for anything non-trivial.
 - Tests come with the code; every bug found becomes a regression test.
-- Labels: `agent-ready` (queue), `safety-critical` (safety, firmware, input path, auth, network, contract, laptop-changing
+- Labels: `agent-ready` (queue), `safety-critical` (safety, firmware, input path, auth, network, contract, machine-changing
   Ansible: stronger models review it), `needs-human` (escalation only: two disagreements, 3 failed fix rounds, live mode).
 - PRs merge automatically when CI, the functional tester and the reviewer all pass. Humans are not a merge gate.
 - Every PR gets: CI, the functional testing agent, and an independent review by a different model (see .github/workflows).
@@ -59,7 +59,7 @@ Full plan and risk register: docs/plan.md.
 ## Agent team (.claude/agents/)
 Lead (Sonnet, scheduled) plans issues, starts builders (Opus, one cloud session per issue), merges green low-risk PRs.
 Tester and reviewer run in GitHub Actions after CI passes (Sonnet; Opus/Fable on `safety-critical` PRs).
-Laptop operator (Opus) works `laptop` issues via Remote Control. Weekly auditor (Fable). Retro writer (Haiku).
+Machine operator (Opus) works `machine` issues via Remote Control. Weekly auditor (Fable). Retro writer (Haiku).
 Effort: builder, operator, reviewer, auditor high; Lead and tester medium (tester high on safety); retro low.
 Session titles start with `[mlc:<role>]`. The Lead writes the status panel each run:
 https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy

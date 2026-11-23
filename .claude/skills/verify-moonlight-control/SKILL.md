@@ -7,7 +7,7 @@ description: Drive Moonlight Control the way its users do (agent HTTP API, bot c
 
 Surfaces: the agent HTTP API (primary), the bot command socket (ZeroMQ REQ/REP, contract command.v1),
 and the Leonardo firmware serial protocol (emulated). The dashboard (phase 4) is not built yet; add a
-browser harness here when it lands. Everything runs against simulators: no game, laptop or Arduino.
+browser harness here when it lands. Everything runs against simulators: no game, machine or Arduino.
 
 All commands run from the repo root. The helper is `.claude/skills/verify-moonlight-control/scripts/mlc-verify`
 (executable, runs itself through `uv`). Below it is written as `mlc-verify`.

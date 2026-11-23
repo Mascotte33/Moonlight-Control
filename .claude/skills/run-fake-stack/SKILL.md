@@ -1,6 +1,6 @@
 ---
 name: run-fake-stack
-description: Start the fake bot and the agent locally and check they talk to each other. Use to demo or debug without the game or laptop.
+description: Start the fake bot and the agent locally and check they talk to each other. Use to demo or debug without the game or machine.
 ---
 1. `uv run mlc-fake-bot --scenario ${SCENARIO:-hunt} &` (scenarios: hunt, low_hp, stuck, black_frame, arduino_lost)
 2. `uv run mlc-agent &`

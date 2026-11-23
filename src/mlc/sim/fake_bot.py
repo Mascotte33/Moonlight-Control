@@ -1,6 +1,6 @@
 """Fake Moonlight bot: publishes contract-valid state snapshots and answers commands.
 
-Lets the agent, dashboard and tests run without the game, the laptop or the Arduino.
+Lets the agent, dashboard and tests run without the game, the machine or the Arduino.
 
   PUB  <state_endpoint>    full state snapshot (JSON) every 1/rate seconds
   REP  <command_endpoint>  command.v1 requests -> reply

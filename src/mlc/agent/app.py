@@ -1,4 +1,4 @@
-"""Laptop agent (phase 3 skeleton): read-only health and state from the bot's state file.
+"""Machine agent (phase 3 skeleton): read-only health and state from the bot's state file.
 
 Control endpoints, WebSocket, auth and Tailscale-only binding arrive in phase 3.
 """

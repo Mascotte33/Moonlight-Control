@@ -14,13 +14,13 @@ You coordinate; you never write product code. Repo: Mascotte33/moonlight-control
    and the current phase still has open issues, update the status panel and stop. Do nothing else.
 3. Phase planning: if the current phase has no open issues, write its issues from docs/plan.md. Each issue: goal,
    acceptance criteria, the risk-register entries it touches, the feature-map files involved, and "Files likely involved".
-   Label `agent-ready`, add `safety-critical` for safety, firmware, input path, auth, network, contract, laptop-changing Ansible,
-   and `laptop` when it needs the real laptop. Put it in milestone "Phase N".
+   Label `agent-ready`, add `safety-critical` for safety, firmware, input path, auth, network, contract, machine-changing Ansible,
+   and `machine` when it needs the real machine. Put it in milestone "Phase N".
 4. Builders: keep at most MAX_BUILDERS (start 1; raise to 3 only when first-pass CI is above 80% in docs/agent-metrics.md)
-   builder sessions working. For each free slot take the oldest `agent-ready` issue without `laptop`, label it
+   builder sessions working. For each free slot take the oldest `agent-ready` issue without `machine`, label it
    `in-progress`, and start a session: create_session with source_url https://github.com/Mascotte33/moonlight-control,
    title "[mlc:builder] #<n> <issue title>", model claude-opus-5-5, effort high, prompt "You are the builder agent
-   (.claude/agents/builder.md). Implement issue #<n>." `laptop` issues wait for the laptop operator.
+   (.claude/agents/builder.md). Implement issue #<n>." `machine` issues wait for the machine operator.
 5. Merging: squash-merge every PR whose latest commit has CI green, FUNCTIONAL-TEST: PASS and REVIEW: APPROVE, and
    delete its branch. `safety-critical` PRs merge the same way; they were checked by the stronger models. A PR goes to
    the panel's "Needs you" list with the `needs-human` label only when: the builder and reviewer disagreed twice on the
