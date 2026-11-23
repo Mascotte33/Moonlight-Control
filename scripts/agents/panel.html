@@ -45,10 +45,10 @@ a { color: var(--accent); }
 .agent .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .agent .name { font-weight: 700; }
 .chip { padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; white-space: nowrap; border: 1px solid var(--line); }
-.s-working { border-color: var(--fg); }
-.s-needs { background: var(--warn-line); border-color: var(--warn-line); color: #0b0b0b; }
-.s-failed { background: var(--crit); border-color: var(--crit); color: var(--on-crit); }
-.s-idle, .s-off { color: var(--muted); }
+.s-working { background: #d9704f; border-color: #d9704f; color: #1a0d08; }
+.s-needs, .s-failed { background: #e5534b; border-color: #e5534b; color: #fff; }
+.s-idle { background: #2ea043; border-color: #2ea043; color: #fff; }
+.s-off { color: var(--muted); }
 .agent.needs-me { border: 2px solid var(--warn-line); }
 .agent.failed { border: 2px solid var(--crit); }
 .model { font-family: var(--mono); font-size: 12px; color: var(--muted); }
@@ -132,10 +132,10 @@ const ROLES = [
   { role: "retro", label: "Retro writer", model: "Haiku 5.5" },
 ];
 const STATE = {
-  working: { word: "Working", glyph: "▶", cls: "s-working" },
-  needs: { word: "Needs you", glyph: "!", cls: "s-needs" },
-  failed: { word: "Failed", glyph: "✕", cls: "s-failed" },
-  idle: { word: "Idle", glyph: "○", cls: "s-idle" },
+  working: { word: "In progress", glyph: "▶", cls: "s-working" },
+  needs: { word: "Waiting for you", glyph: "!", cls: "s-needs" },
+  failed: { word: "Error", glyph: "✕", cls: "s-failed" },
+  idle: { word: "Ready", glyph: "✓", cls: "s-idle" },
   off: { word: "Not started", glyph: "–", cls: "s-off" },
 };
 const BUCKET = {
@@ -187,7 +187,7 @@ function agentsView() {
       out.push({
         label: count > 1 ? r.label + " " + (i + 1) : r.label,
         model: s.model || r.model,
-        state,
+        state, waitFor: s.wait_for || "",
         task: (sess && sess.post_turn_summary && (sess.post_turn_summary.recent_action || sess.post_turn_summary.needs_action)) || s.task || "",
         pct: typeof s.pct === "number" ? Math.max(0, Math.min(100, s.pct)) : null,
         updated: (sess && sess.updated_at) || s.updated_at || "",
@@ -252,7 +252,7 @@ function render() {
     const st = STATE[ag.state];
     const card = el("article", "card agent" + (ag.state === "needs" ? " needs-me" : ag.state === "failed" ? " failed" : ""));
     const top = el("div", "top");
-    top.append(el("span", "name", ag.label), el("span", "chip " + st.cls, st.glyph + " " + st.word));
+    top.append(el("span", "name", ag.label), el("span", "chip " + st.cls, st.glyph + " " + (ag.state === "needs" && ag.waitFor ? "Waiting for " + ag.waitFor : st.word)));
     card.append(top, el("div", "model", ag.model));
     card.append(el("div", "task" + (ag.task ? "" : " muted"), ag.task || (ag.state === "off" ? "Not deployed yet" : "No current task")));
     if (ag.pct != null) {

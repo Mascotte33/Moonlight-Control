@@ -68,7 +68,7 @@ $machine = @($Issues | Where-Object { $_.labels.name -contains "machine" })
     needs_you  = $needs
     phases     = $phases
     agents     = @(
-        (Add-Usage @{ role = "lead"; state = $leadState; task = $leadTask; updated_at = $(if ($lastLead) { $lastLead.endedAt } else { "" }) }),
+        (Add-Usage @{ role = "lead"; state = $leadState; wait_for = $(if ($lead.state -eq "waiting") { "usage limit" } else { "" }); task = $leadTask; updated_at = $(if ($lastLead) { $lastLead.endedAt } else { "" }) }),
         (Add-Usage @{ role = "builder"; state = $(if ($running) { "working" } else { "idle" }); task = $builderTask; updated_at = $(if ($builderAt) { $builderAt } else { "" }) }),
         (Get-CiAgent "tester" "FUNCTIONAL-TEST" "functional-test.yml"),
         (Get-CiAgent "reviewer" "REVIEW" "review.yml"),
