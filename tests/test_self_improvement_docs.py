@@ -1,0 +1,199 @@
+"""Functional coverage for PR #1: self-improvement loop (lessons, metrics, retro, self-audit).
+
+These are docs/skills, so the tests check that the loop is wired together and cannot
+silently erode the hard rules: files exist, skills are loadable, every path they
+reference exists, and CLAUDE.md still carries every hard rule.
+"""
+
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SKILLS = ROOT / ".claude" / "skills"
+CLAUDE_MD = ROOT / "CLAUDE.md"
+LESSONS = ROOT / "docs" / "lessons.md"
+METRICS = ROOT / "docs" / "agent-metrics.md"
+
+NEW_SKILLS = ["retro", "self-audit"]
+
+HARD_RULES = [
+    "The agent and dashboard NEVER send game input",
+    "Every stop, pause or estop path must release all inputs",
+    "`live_mode` is false in every automated run",
+    "Network services bind to 127.0.0.1 or the Tailscale IP only. Never 0.0.0.0.",
+    "No secrets in the repo",
+    "Never skip, disable or weaken a test to get CI green",
+    "Contract changes (contract/) need a schema_version bump and the `needs-human` label",
+]
+
+
+def _frontmatter(text: str) -> dict[str, str]:
+    m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
+    assert m, "skill must start with a --- frontmatter block"
+    out = {}
+    for line in m.group(1).splitlines():
+        key, _, value = line.partition(":")
+        out[key.strip()] = value.strip()
+    return out
+
+
+def _skill_text(name: str) -> str:
+    path = SKILLS / name / "SKILL.md"
+    assert path.is_file(), f"missing skill {path.relative_to(ROOT)}"
+    return path.read_text()
+
+
+# --- Files exist ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path", [LESSONS, METRICS, CLAUDE_MD])
+def test_loop_files_exist(path: Path) -> None:
+    assert path.is_file()
+
+
+@pytest.mark.parametrize("name", NEW_SKILLS)
+def test_skill_frontmatter_valid(name: str) -> None:
+    fm = _frontmatter(_skill_text(name))
+    assert fm.get("name") == name, "frontmatter name must match directory"
+    assert len(fm.get("description", "")) > 20
+
+
+# --- Safety: the loop can never weaken tests / hard rules ----------------------
+
+
+@pytest.mark.parametrize("name", NEW_SKILLS)
+def test_skill_forbids_weakening_safety(name: str) -> None:
+    text = _skill_text(name).lower()
+    assert "never weaken" in text
+    for word in ("test", "hard rule", "safety"):
+        assert word in text
+
+
+def test_claude_md_forbids_weakening_and_keeps_hard_rules() -> None:
+    text = CLAUDE_MD.read_text()
+    assert "may never weaken a test, a hard rule or a safety check" in text
+    for rule in HARD_RULES:
+        assert rule in text, f"hard rule missing from CLAUDE.md: {rule}"
+
+
+def test_claude_md_stays_short() -> None:
+    # self-audit step 4: CLAUDE.md under ~60 lines
+    assert len(CLAUDE_MD.read_text().splitlines()) <= 60
+
+
+# --- Wiring: CLAUDE.md -> lessons / skills; skills -> files -------------------
+
+
+def test_claude_md_wires_the_loop() -> None:
+    text = CLAUDE_MD.read_text()
+    assert "docs/lessons.md" in text
+    for name in NEW_SKILLS:
+        assert f"`{name}`" in text, f"CLAUDE.md does not mention the {name} skill"
+    assert "`self-improvement`" in text
+
+
+@pytest.mark.parametrize("name", NEW_SKILLS + ["functional-test", "run-fake-stack"])
+def test_skill_referenced_paths_exist(name: str) -> None:
+    text = _skill_text(name)
+    refs = set(re.findall(r"\b((?:docs|contract|src|tests|\.github)/[\w./-]+\.\w+)", text))
+    refs |= {"CLAUDE.md"} if "CLAUDE.md" in text else set()
+    for ref in refs:
+        assert (ROOT / ref).exists(), f"{name} references missing file {ref}"
+
+
+def test_skills_mentioned_anywhere_exist() -> None:
+    corpus = CLAUDE_MD.read_text() + "".join(p.read_text() for p in SKILLS.glob("*/SKILL.md"))
+    for name in re.findall(r"skill(?:: |\s+)`?([a-z][a-z-]+)`?\)", corpus):
+        assert (SKILLS / name / "SKILL.md").is_file(), f"unknown skill {name}"
+    for name in re.findall(r"`([a-z-]+)` skill", corpus):
+        assert (SKILLS / name / "SKILL.md").is_file(), f"unknown skill {name}"
+
+
+# --- Retro: prevention order and outputs ---------------------------------------
+
+
+def test_retro_prefers_tests_over_rules() -> None:
+    text = _skill_text("retro")
+    t, s, c = text.find("a test"), text.find("a step in a skill"), text.find("a rule in CLAUDE.md")
+    assert -1 < t < s < c, "retro must prefer test > skill step > CLAUDE.md rule"
+
+
+def test_retro_writes_to_both_docs() -> None:
+    text = _skill_text("retro")
+    assert "docs/agent-metrics.md" in text
+    assert "docs/lessons.md" in text
+    assert "repeat" in text.lower()
+
+
+# --- Lessons format ------------------------------------------------------------
+
+
+def test_lessons_format_block() -> None:
+    text = LESSONS.read_text()
+    assert "Newest first" in text
+    for field in ("What happened:", "Root cause:", "Prevention:"):
+        assert field in text
+    assert re.search(r"## YYYY-MM-DD — .+\(PR #n\)", text)
+
+
+def test_recorded_lessons_follow_format() -> None:
+    text = LESSONS.read_text().split("```", 2)[-1]  # skip the format example
+    for block in re.split(r"\n(?=## )", text):
+        if not block.startswith("## "):
+            continue
+        assert re.match(r"## \d{4}-\d{2}-\d{2} — .+\(PR #\d+\)", block), block
+        for field in ("What happened:", "Root cause:", "Prevention:"):
+            assert field in block, f"lesson missing {field}: {block[:60]}"
+
+
+# --- Metrics -------------------------------------------------------------------
+
+
+def _tables(text: str) -> list[list[list[str]]]:
+    tables, cur = [], []
+    for line in text.splitlines():
+        if line.startswith("|"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if not all(set(c) <= {"-", " ", ":"} for c in cells):
+                cur.append(cells)
+        elif cur:
+            tables.append(cur)
+            cur = []
+    if cur:
+        tables.append(cur)
+    return tables
+
+
+def test_metrics_table_has_targets() -> None:
+    metrics_table, _log = _tables(METRICS.read_text())
+    header, *rows = metrics_table
+    assert header == ["Metric", "How it is counted", "Target"]
+    names = {r[0] for r in rows}
+    for expected in (
+        "First-pass CI",
+        "Review findings",
+        "Functional-test failures",
+        "Fix rounds",
+        "Escaped bugs",
+        "Repeat mistakes",
+    ):
+        assert expected in names
+    for r in rows:
+        assert re.search(r"\d", r[2]), f"metric {r[0]} has no numeric target"
+
+
+def test_metrics_log_rows_match_header() -> None:
+    _metrics, log = _tables(METRICS.read_text())
+    header, *rows = log
+    assert header[:2] == ["Date", "PR"]
+    assert "Notes" in header  # retro step 5 writes "repeat" here
+    for r in rows:
+        assert len(r) == len(header), f"log row has wrong column count: {r}"
+
+
+def test_verdict_strings_consistent() -> None:
+    # metrics counts "FUNCTIONAL-TEST: FAIL"; the functional-test skill must emit exactly that.
+    assert "FUNCTIONAL-TEST: FAIL" in METRICS.read_text()
+    assert "FUNCTIONAL-TEST: FAIL" in _skill_text("functional-test")
