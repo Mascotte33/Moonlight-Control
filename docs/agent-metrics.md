@@ -1,6 +1,6 @@
 # Agent metrics
 
-Updated by the retro after every merged PR. The weekly self-audit picks the worst metric
+Rows are written automatically to `metrics.jsonl` on branch `agent-data` for every merged PR. The weekly self-audit picks the worst metric
 and writes one improvement issue for it, labelled `self-improvement`.
 
 | Metric | How it is counted | Target |
@@ -11,7 +11,4 @@ and writes one improvement issue for it, labelled `self-improvement`.
 | Fix rounds | Pushes after the first, per PR | ≤ 1 |
 | Escaped bugs | Bugs found after merge (nightly HIL, later PRs) | 0 |
 | Repeat mistakes | Findings matching an existing lesson | 0 |
-
-## Log
-| Date | PR | First-pass CI | Blocking findings | Functional FAIL | Fix rounds | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
+| Agent runs per PR | Reviewer and tester workflow runs per merged PR (usage proxy) | ≤ 3 |

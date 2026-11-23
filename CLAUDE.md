@@ -54,9 +54,22 @@ Full plan and risk register: docs/plan.md.
 - Labels: `agent-ready` (queue), `needs-human` (safety, firmware, input path, auth, network, laptop-changing Ansible).
 - Every PR gets: CI, the functional testing agent, and an independent review by a different model (see .github/workflows).
 
+## Agent team (.claude/agents/)
+Lead (Sonnet, scheduled) plans issues, starts builders (Opus, one cloud session per issue), merges green low-risk PRs.
+Tester and reviewer run in GitHub Actions after CI passes (Sonnet; Opus/Fable on `needs-human` PRs).
+Laptop operator (Opus) works `laptop` issues via Remote Control. Weekly auditor (Fable). Retro writer (Haiku).
+Session titles start with `[mlc:<role>]`. The Lead writes the status panel each run:
+https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy
+
+## Cost rules
+- Read only what the task needs; never re-read a file you already have; search before opening.
+- Routine data work (metrics, labels, digests, nightly checks) is scripts, not agents.
+- AI jobs run only after CI is green, never on drafts, and are cancelled by a newer push.
+- Fix rounds review only the new commits. CI agents have a `--max-turns` cap.
+- CLAUDE.md changes at most once a week, by the auditor, so cached instructions stay valid.
+
 ## Self-improvement
-- After every merged PR run the `retro` skill: log metrics, turn each finding into a lesson plus a
-  prevention (test > skill step > CLAUDE.md rule).
-- Weekly, run the `self-audit` skill: risk coverage, worst metric, instruction and skill health.
-- Improvements go through normal PRs labelled `self-improvement`, reviewed like any other code.
+- Merged PRs get a metrics row from the `Retro data` workflow (branch `agent-data`, `metrics.jsonl`).
+- Only rows with findings get a lesson, written by `retro-writer`. Prevention: test > skill step > rule.
+- Weekly, the auditor runs `self-audit` and `maintain-verification-skill` and folds lessons into CLAUDE.md.
 - An improvement may never weaken a test, a hard rule or a safety check.
