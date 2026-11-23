@@ -54,6 +54,7 @@ a { color: var(--accent); }
 .model { font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .task { min-height: 2.6em; overflow-wrap: anywhere; }
 .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.about { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
 .usage { white-space: pre-line; flex-direction: column; gap: 2px; }
 :root { --ok: #2ea043; --hot: #d9704f; }
 #roadmap { display: flex; flex-direction: column; }
@@ -124,13 +125,13 @@ a { color: var(--accent); }
 
 <script>
 const ROLES = [
-  { role: "lead", label: "Lead", model: "Sonnet 5.5" },
-  { role: "builder", label: "Builder", model: "Opus 5.5" },
-  { role: "tester", label: "Functional tester", model: "Sonnet 5.5 · Opus on safety PRs" },
-  { role: "reviewer", label: "Reviewer", model: "Sonnet 5.5 · high effort" },
-  { role: "operator", label: "Machine operator", model: "Opus 5.5" },
-  { role: "auditor", label: "Weekly auditor", model: "Opus 5.5 · Sun 08:00" },
-  { role: "retro", label: "Retro writer", model: "Haiku 5.5" },
+  { role: "lead", label: "Lead", model: "Sonnet 5.5", about: "Runs on a schedule. Plans the phase into issues, starts builders, merges green PRs." },
+  { role: "builder", label: "Builder", model: "Opus 5.5", about: "Builds one issue on its own branch and drives its PR to green." },
+  { role: "tester", label: "Functional tester", model: "Sonnet 5.5 · Opus on safety PRs", about: "After CI passes, tests the PR against its issue and adds tests." },
+  { role: "reviewer", label: "Reviewer", model: "Sonnet 5.5 · high effort", about: "Independent code and safety review of every PR. Only comments." },
+  { role: "operator", label: "Machine operator", model: "Opus 5.5", about: "Does machine-labelled tasks on the Linux worker machines." },
+  { role: "auditor", label: "Weekly auditor", model: "Opus 5.5 · Sun 08:00", about: "Weekly: audits the code and agents, updates CLAUDE.md." },
+  { role: "retro", label: "Retro writer", model: "Haiku 5.5", about: "Writes a lesson for a merged PR that had problems." },
 ];
 const STATE = {
   working: { word: "In progress", glyph: "▶", cls: "s-working" },
@@ -186,6 +187,7 @@ function agentsView() {
       let state = s.state && STATE[s.state] ? s.state : "off";
       if (sess && BUCKET[sess.status_bucket]) state = BUCKET[sess.status_bucket];
       out.push({
+        about: r.about,
         label: count > 1 ? r.label + " " + (i + 1) : r.label,
         model: s.model || r.model,
         state, waitFor: s.wait_for || "",
@@ -254,7 +256,7 @@ function render() {
     const card = el("article", "card agent" + (ag.state === "needs" ? " needs-me" : ag.state === "failed" ? " failed" : ""));
     const top = el("div", "top");
     top.append(el("span", "name", ag.label), el("span", "chip " + st.cls, st.glyph + " " + (ag.state === "needs" && ag.waitFor ? "Waiting for " + ag.waitFor : st.word)));
-    card.append(top, el("div", "model", ag.model));
+    card.append(top, el("div", "about", ag.about), el("div", "model", ag.model));
     card.append(el("div", "task" + (ag.task ? "" : " muted"), ag.task || (ag.state === "off" ? "Not deployed yet" : "No current task")));
     if (ag.pct != null) {
       const bar = el("div", "bar"); const fill = el("i"); fill.style.width = ag.pct + "%"; bar.append(fill);
