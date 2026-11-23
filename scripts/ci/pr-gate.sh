@@ -5,7 +5,7 @@ repo="$GITHUB_REPOSITORY"
 info=$(gh api "repos/$repo/pulls/$pr")
 draft=$(jq -r .draft <<<"$info")
 head=$(jq -r .head.sha <<<"$info")
-risk=$(jq -r 'if any(.labels[]; .name == "needs-human") then "high" else "low" end' <<<"$info")
+risk=$(jq -r 'if any(.labels[]; .name == "safety-critical") then "high" else "low" end' <<<"$info")
 files=$(gh api --paginate "repos/$repo/pulls/$pr/files" --jq '.[].filename')
 testable=false
 while IFS= read -r f; do

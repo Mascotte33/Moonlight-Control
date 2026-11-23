@@ -11,7 +11,7 @@ Full plan and risk register: docs/plan.md.
 - Network services bind to 127.0.0.1 or the Tailscale IP only. Never 0.0.0.0.
 - No secrets in the repo. Use Ansible Vault or repository secrets.
 - Never skip, disable or weaken a test to get CI green.
-- Contract changes (contract/) need a schema_version bump and the `needs-human` label.
+- Contract changes (contract/) need a schema_version bump and the `safety-critical` label.
 
 ## Code rules
 - No comments in code. Allowed only where code cannot say it: a `noqa`/type-ignore with its reason,
@@ -51,13 +51,16 @@ Full plan and risk register: docs/plan.md.
 - Start every session by reading docs/lessons.md. Do not repeat a recorded mistake.
 - One issue per PR, small. Plan first for anything non-trivial.
 - Tests come with the code; every bug found becomes a regression test.
-- Labels: `agent-ready` (queue), `needs-human` (safety, firmware, input path, auth, network, laptop-changing Ansible).
+- Labels: `agent-ready` (queue), `safety-critical` (safety, firmware, input path, auth, network, contract, laptop-changing
+  Ansible: stronger models review it), `needs-human` (escalation only: two disagreements, 3 failed fix rounds, live mode).
+- PRs merge automatically when CI, the functional tester and the reviewer all pass. Humans are not a merge gate.
 - Every PR gets: CI, the functional testing agent, and an independent review by a different model (see .github/workflows).
 
 ## Agent team (.claude/agents/)
 Lead (Sonnet, scheduled) plans issues, starts builders (Opus, one cloud session per issue), merges green low-risk PRs.
-Tester and reviewer run in GitHub Actions after CI passes (Sonnet; Opus/Fable on `needs-human` PRs).
+Tester and reviewer run in GitHub Actions after CI passes (Sonnet; Opus/Fable on `safety-critical` PRs).
 Laptop operator (Opus) works `laptop` issues via Remote Control. Weekly auditor (Fable). Retro writer (Haiku).
+Effort: builder, operator, reviewer, auditor high; Lead and tester medium (tester high on safety); retro low.
 Session titles start with `[mlc:<role>]`. The Lead writes the status panel each run:
 https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy
 

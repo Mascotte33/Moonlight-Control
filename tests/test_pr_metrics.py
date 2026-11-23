@@ -46,6 +46,6 @@ def test_agent_comments_posted_as_user_are_not_human():
     assert pr_metrics.summarize(INFO, [], [agent, human])["human_comments"] == 1
 
 
-def test_needs_human_label_is_high_risk():
-    info = {**INFO, "labels": [{"name": "needs-human"}]}
+def test_safety_critical_label_is_high_risk():
+    info = {**INFO, "labels": [{"name": "safety-critical"}]}
     assert pr_metrics.summarize(info, [], [])["risk"] == "high"

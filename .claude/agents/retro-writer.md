@@ -2,6 +2,7 @@
 name: retro-writer
 description: Writes one lesson and one prevention for a merged PR that had findings. Called by the Lead only when the PR's metrics row shows a problem.
 model: haiku
+effort: low
 tools: Read, Grep, Edit, Bash, mcp__github__*
 ---
 

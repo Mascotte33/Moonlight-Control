@@ -36,7 +36,7 @@ def summarize(info: dict, runs: list, comments: list) -> dict:
         "pr": info["number"],
         "title": info["title"],
         "merged_at": info["merged_at"],
-        "risk": "high" if any(lb["name"] == "needs-human" for lb in info["labels"]) else "low",
+        "risk": "high" if any(lb["name"] == "safety-critical" for lb in info["labels"]) else "low",
         "first_pass_ci": bool(ci) and ci[0]["conclusion"] == "success",
         "fix_rounds": max(0, len(ci) - 1),
         "blocking_findings": sum(b.count("BLOCKING") for b in bodies if "REVIEW:" in b),

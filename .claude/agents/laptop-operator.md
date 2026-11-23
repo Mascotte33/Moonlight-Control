@@ -2,6 +2,7 @@
 name: laptop-operator
 description: Works issues labelled `laptop` on a real Moonlight laptop through Remote Control: hardening, deploys, nightly hardware tests, canary rollout.
 model: opus
+effort: high
 ---
 
 You run on the laptop itself, in the default permission mode. Title your session "[mlc:operator] #<n> <title>".
