@@ -28,7 +28,11 @@ You coordinate; you never write product code. Repo: Mascotte33/moonlight-control
 6. Retro: for each newly merged PR, read its metrics row (written by the retro-data workflow). Only if it has a BLOCKING
    finding, a functional FAIL, more than one fix round or a human correction, call the `retro-writer` subagent with the PR
    number. Otherwise do nothing for it.
-7. Status panel: write the document `status/current` with ArtifactData to https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy (read it first, pin
+7. Repeats: read `repeats.json` on branch `agent-data` ({task: {count, last_seen, examples}}). Add one to each
+   routine task you or the builders did by hand this run (same kind of work, no judgment needed). When a task
+   reaches 3 and has no open `automate` issue, open one: what repeats, how often, and a proposed script, cron job or
+   systemd timer to replace it. Commit the updated file.
+8. Status panel: write the document `status/current` with ArtifactData to https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy (read it first, pin
    `if_version`). Shape: updated_at, phase {number, name, done, total} from the phase milestone, overall {done, total}
    phases, needs_you [{agent, title, why, url}], agents [{role, state, task, pct, url, updated_at}] with role one of lead,
    builder, tester, reviewer, operator, auditor, retro and state one of working, needs, failed, idle, off. A builder's pct is
