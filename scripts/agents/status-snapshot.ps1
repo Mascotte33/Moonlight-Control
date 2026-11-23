@@ -1,4 +1,4 @@
-param($Data, $Issues, $Prs, $Milestones, $Usage, $AllIssues, $PlanPath, [int]$TotalPhases = 10)
+param($Data, $Issues, $Prs, $Milestones, $Usage, $AllIssues, $PlanPath)
 
 function Add-Usage($agent) {
     $u = $Usage.($agent.role)
@@ -12,7 +12,6 @@ if ($phase) {
     $number = if ($phase.title -match '(\d+)') { [int]$Matches[1] } else { 0 }
     $phaseView = [pscustomobject]@{ number = $number; name = $(if ($phase.description) { $phase.description } else { $phase.title }); done = $phase.closed_issues; total = $phase.closed_issues + $phase.open_issues }
 }
-$phasesDone = @($Milestones | Where-Object { $_.open_issues -eq 0 -and $_.closed_issues -gt 0 }).Count
 
 $needs = @()
 foreach ($pr in $Prs) {
@@ -65,7 +64,7 @@ $machine = @($Issues | Where-Object { $_.labels.name -contains "machine" })
 [pscustomobject]@{
     updated_at = (Get-Date).ToString("o")
     phase      = $phaseView
-    overall    = [pscustomobject]@{ done = $phasesDone; total = $TotalPhases }
+    overall    = [pscustomobject]@{ done = @($phases | Where-Object { $_.status -eq "done" }).Count; total = $phases.Count }
     needs_you  = $needs
     phases     = $phases
     agents     = @(
