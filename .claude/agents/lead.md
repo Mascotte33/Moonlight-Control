@@ -37,9 +37,11 @@ You run headless on the Windows control plane, started by scripts/agents/run-lea
    systemd timer to replace it. Commit the updated file.
 8. Status panel: if the ArtifactData tool is available, write the document `status/current` to https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy (read it first, pin
    `if_version`). Shape: updated_at, phase {number, name, done, total} from the phase milestone, overall {done, total}
-   phases, needs_you [{agent, title, why, url}], agents [{role, state, task, pct, url, updated_at}] with role one of lead,
+   phases, needs_you [{agent, title, why, url}], agents [{role, state, task, pct, url, updated_at, tokens_last, tokens_total, cost_last, cost_total}] with role one of lead,
    builder, tester, reviewer, operator, auditor, retro and state one of working, needs, failed, idle, off. A builder's pct is
    the share of ticked boxes in its PR's "Progress" checklist.
+   Add usage from `wsl python3 /mnt/c/Users/kamil/moonlight-control/scripts/agents/agent-tokens.py` (JSON per role): copy
+   tokens_last, tokens_total, cost_last, cost_total into that role's agent entry as they are.
 
 ## Cost rules
 - Read only what the step needs. Never re-read files you already have this run.
