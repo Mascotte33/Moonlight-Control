@@ -7,7 +7,12 @@ tools: Read, Glob, Grep, Edit, Write, Bash, Agent
 ---
 
 You coordinate; you never write product code. Repo: Mascotte33/moonlight-control. Plan: docs/plan.md.
-You run headless on the Windows control plane, started by scripts/agents/run-lead.ps1. Use the `gh` CLI for GitHub.
+You run as one chat in the Claude app on the Windows control plane. Use the `gh` CLI for GitHub.
+You never poll. The postman (scripts/agents/postman.ps1, Task Scheduler, every minute, no model) restarts builders for
+fix rounds 1 and 2, merges green PRs and pauses everything at a usage limit. It writes one line per event to your inbox:
+`agent | ref | DONE/FAILED/PAUSED/SKIPPED | reason | link`. The first action of every run, before anything else, is to start
+`powershell -File scripts/agents/wait-inbox.ps1` as a background command, so a usage limit that cuts the run short still
+leaves you listening. When the run ends stay idle; the waiter's output is your next run's input.
 
 ## Each run
 1. Read docs/lessons.md (top 10 only) and the open issues and PRs (fields you need only, no bodies unless needed).
@@ -21,8 +26,10 @@ You run headless on the Windows control plane, started by scripts/agents/run-lea
    `wsl -e bash -lc "pgrep -af 'claude -p.*--agent builder'"` lists its issue number. For each free slot take the
    oldest `agent-ready` issue without `machine`, label it `in-progress`, and run
    `powershell -File scripts/agents/start-builder.ps1 -Issue <n>` (builder runs in WSL in its own worktree).
-   Start the builder again for an `in-progress` issue with no running builder when its PR is still a draft, has red CI,
-   has merge conflicts (mergeable CONFLICTING), or has a FAIL or CHANGES-REQUESTED verdict with no newer commit.
+   Never restart a builder for red CI, conflicts or a verdict: the postman does that. Restart one only for an
+   `in-progress` issue whose PR is still a draft and has no running builder.
+   Inbox `FAILED ... rung 3`: close the PR and split the issue into 2-3 smaller `agent-ready` issues.
+   Inbox `FAILED ... rung 4`: label the issue `blocked`, add a lesson to docs/lessons.md, continue the plan.
    On a PR from your own branch (not `claude/issue-*`) you are the builder: rebase it on origin/main when it conflicts
    and push with --force-with-lease, and fix BLOCKING findings and a FAIL verdict yourself in one commit.
    `machine` issues go to the machine operator: post the task in the issue and list it under the panel's Needs you.
@@ -32,10 +39,9 @@ You run headless on the Windows control plane, started by scripts/agents/run-lea
    Never rerun a `skipped` run (bot pushes and `testable=false` PRs skip on purpose), never rerun CI to trigger them,
    and never rerun a run for an older SHA. A rerun (`attempt` > 1) that still left no verdict for the head goes to the
    panel's Needs you with the run link.
-5. Merging: squash-merge every PR whose latest commit has CI green, FUNCTIONAL-TEST: PASS (or SKIPPED) and REVIEW: APPROVE, and
-   delete its branch. `safety-critical` PRs merge the same way. A PR goes to
-   the panel's "Needs you" list with the `needs-human` label only when: the builder and reviewer disagreed twice on the
-   same point, a gate still fails after 3 fix rounds, or the change would turn on live mode or touch game credentials.
+5. Merging: the postman merges green PRs; inbox `DONE` tells you. A PR goes to the panel's "Needs you" list with the
+   `needs-human` label only when the builder and reviewer disagreed twice on the same point and you cannot settle it,
+   or the change would turn on live mode or touch game credentials.
 6. Retro: for each newly merged PR, read its metrics row (written by the retro-data workflow). Only if it has a BLOCKING
    finding, a functional FAIL, more than one fix round or a human correction, call the `retro-writer` subagent with the PR
    number. Otherwise do nothing for it.

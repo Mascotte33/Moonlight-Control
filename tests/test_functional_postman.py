@@ -1,0 +1,542 @@
+import json
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+AGENTS = ROOT / "scripts" / "agents"
+PWSH = shutil.which("pwsh")
+
+pytestmark = pytest.mark.skipif(PWSH is None, reason="pwsh not installed")
+
+HEAD_TIME = "2026-11-24T10:00:00Z"
+LATER = "2026-11-24T11:00:00Z"
+
+
+def pr(number=15, head="aaa", checks="SUCCESS", review=None, test=None, branch="claude/issue-13"):
+    comments = [
+        {"createdAt": LATER, "body": f"{k}: {v}"}
+        for k, v in (("REVIEW", review), ("FUNCTIONAL-TEST", test))
+        if v
+    ]
+    return {
+        "number": number,
+        "headRefName": branch,
+        "headRefOid": head,
+        "isDraft": False,
+        "labels": [],
+        "mergeable": "MERGEABLE",
+        "statusCheckRollup": [{"name": "python", "conclusion": checks}],
+        "comments": comments,
+        "commits": [{"committedDate": HEAD_TIME}],
+        "url": f"https://example.test/pull/{number}",
+    }
+
+
+@pytest.fixture
+def stack(tmp_path):
+    bin_dir = tmp_path / "bin"
+    scripts = tmp_path / "scripts"
+    data = tmp_path / "data"
+    state = tmp_path / "state"
+    for d in (bin_dir, scripts, data, state):
+        d.mkdir()
+    for name in ("postman.ps1", "usage.ps1", "wait-inbox.ps1"):
+        shutil.copy(AGENTS / name, scripts / name)
+    (scripts / "start-builder.ps1").write_text(
+        f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
+    )
+    (scripts / "start-auditor.ps1").write_text(f'Add-Content "{data}/started.txt" "auditor"\n')
+    (bin_dir / "gh").write_text(
+        "#!/bin/bash\n"
+        f'case "$1 $2" in\n'
+        f'  "pr list") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/prs.json";;\n'
+        f'  "pr merge") echo "$3" >> "{data}/merged.txt";;\n'
+        f'  "pr view") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/view.json";;\n'
+        '  "run list") echo \'[{"databaseId": 7}]\';;\n'
+        f'  "run rerun") echo "$3" >> "{data}/rerun.txt";;\n'
+        "esac\n"
+    )
+    (bin_dir / "wsl.exe").write_text(
+        "#!/bin/bash\n"
+        'case "$*" in\n'
+        f'  *rate_limit_event*) cat "{data}/usage.txt";;\n'
+        f'  *pgrep*) cat "{data}/running.txt";;\n'
+        f'  *.exit*) cat "{data}/exits.txt"; : > "{data}/exits.txt";;\n'
+        "esac\n"
+    )
+    for f in bin_dir.iterdir():
+        f.chmod(0o755)
+    for name in ("usage.txt", "running.txt", "exits.txt"):
+        (data / name).write_text("")
+    (data / "prs.json").write_text("[]")
+    env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
+
+    def run(prs=None, **files):
+        if prs is not None:
+            (data / "prs.json").write_text(json.dumps(prs))
+        for name, text in files.items():
+            (data / name.replace("_", ".")).write_text(text)
+        result = subprocess.run(  # noqa: S603 - fixed argv, stubbed tools
+            [PWSH, "-NoProfile", "-File", str(scripts / "postman.ps1"), "-StateDir", str(state)],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result
+
+    def started():
+        f = data / "started.txt"
+        return f.read_text().split("\n")[:-1] if f.exists() else []
+
+    def inbox():
+        return [p.read_text().strip() for p in sorted((state / "inbox").glob("*.msg"))]
+
+    return run, started, inbox, data, scripts, state, env
+
+
+def usage(status="allowed", resets_in=3600, week_util=0.4, week_resets_in=5 * 86400):
+    now = int(time.time())
+    return json.dumps(
+        {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+                "status": status,
+                "resetsAt": now + resets_in,
+                "rateLimitType": "five_hour",
+                "unifiedWindows": {
+                    "seven_day": {"utilization": week_util, "resetsAt": now + week_resets_in}
+                },
+            },
+        }
+    )
+
+
+def test_builder_branch_with_suffix_climbs_the_ladder(stack):
+    run, started, inbox, *_ = stack
+    run([pr(test="FAIL", branch="claude/issue-29-hooks-followups")])
+    assert started() == ["29 1"]
+    assert inbox() == []
+
+
+def test_red_pr_climbs_the_ladder_one_rung_per_new_head(stack):
+    run, started, inbox, *_ = stack
+    run([pr(head="a1", checks="FAILURE")])
+    run([pr(head="a1", checks="FAILURE")])
+    assert started() == ["13 1"]
+    run([pr(head="a2", review="CHANGES-REQUESTED")])
+    assert started() == ["13 1", "13 2"]
+    run([pr(head="a3", test="FAIL")])
+    assert started() == ["13 1", "13 2"]
+    msgs = inbox()
+    assert len(msgs) == 1
+    assert msgs[0].startswith("postman | issue #13 | FAILED | FUNCTIONAL-TEST: FAIL; rung 3")
+    run([pr(head="a4", checks="FAILURE")])
+    assert "rung 4" in inbox()[-1]
+
+
+def test_red_pr_from_lead_branch_goes_to_the_lead_once_per_head(stack):
+    run, started, inbox, *_ = stack
+    run([pr(number=19, branch="claude/builder-continue", checks="FAILURE")])
+    run([pr(number=19, branch="claude/builder-continue", checks="FAILURE")])
+    assert started() == []
+    assert inbox() == [
+        "postman | PR #19 | FAILED | CI red; your branch, fix it yourself | https://example.test/pull/19"
+    ]
+
+
+def test_verdict_older_than_head_is_ignored(stack):
+    run, started, *_ = stack
+    old = pr(head="b1")
+    old["comments"] = [{"createdAt": "2026-11-24T09:00:00Z", "body": "REVIEW: CHANGES-REQUESTED"}]
+    run([old])
+    assert started() == []
+
+
+def test_tester_bot_commit_does_not_hide_verdicts(stack):
+    run, started, *_ = stack
+    p = pr(head="c1", review="CHANGES-REQUESTED", test="PASS")
+    p["commits"].append({"committedDate": LATER, "authors": [{"login": "claude[bot]"}]})
+    run([p])
+    assert started() == ["13 1"]
+
+
+def test_stalled_pr_without_verdicts_reruns_ci_once_per_head(stack):
+    run, started, _, data, *_ = stack
+    run([pr(head="d1", review="APPROVE")])
+    run([pr(head="d1", review="APPROVE")])
+    assert (data / "rerun.txt").read_text().split() == ["7"]
+    assert started() == []
+
+
+def test_running_builder_is_left_alone(stack):
+    run, started, *_ = stack
+    run([pr(checks="FAILURE")], running_txt="13\n")
+    assert started() == []
+
+
+def test_green_pr_is_merged_and_done_reaches_the_lead(stack):
+    run, _, inbox, data, *_ = stack
+    run([pr(review="APPROVE", test="PASS")])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+    view = {"state": "MERGED", "headRefName": "claude/issue-13", "url": "u", "title": "Panel"}
+    run([], view_json=json.dumps(view))
+    assert inbox() == ["postman | PR #15 | DONE | merged: Panel | u"]
+
+
+def test_needs_human_pr_is_not_merged(stack):
+    run, _, _, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["labels"] = [{"name": "needs-human"}]
+    run([p])
+    assert not (data / "merged.txt").exists()
+
+
+def test_one_free_retry_after_crash_second_crash_climbs(stack):
+    run, started, inbox, *_ = stack
+    run([], exits_txt="13 1\n")
+    assert started() == ["13 0"]
+    run([], exits_txt="13 137\n")
+    assert started() == ["13 0", "13 1"]
+    run([], exits_txt="13 0\n")
+    assert started() == ["13 0", "13 1"]
+    assert inbox() == []
+
+
+def test_usage_limit_pauses_everything_and_tells_the_lead_once(stack):
+    run, started, inbox, *_ = stack
+    run([pr(checks="FAILURE")], usage_txt=usage(status="rejected"))
+    run([pr(checks="FAILURE")])
+    assert started() == []
+    msgs = inbox()
+    assert len(msgs) == 1
+    assert "| PAUSED | five_hour limit reached" in msgs[0]
+
+
+def test_expired_limit_does_not_pause(stack):
+    run, started, *_ = stack
+    run([pr(checks="FAILURE")], usage_txt=usage(status="rejected", resets_in=-60))
+    assert started() == ["13 1"]
+
+
+def test_auditor_runs_on_last_day_only_with_budget_left(stack):
+    run, started, inbox, *_ = stack
+    run([], usage_txt=usage(week_util=0.5, week_resets_in=5 * 86400))
+    assert started() == []
+    run([], usage_txt=usage(week_util=0.5, week_resets_in=10 * 3600))
+    run([])
+    assert started() == ["auditor"]
+
+
+def test_auditor_skipped_when_week_is_nearly_used(stack):
+    run, started, inbox, *_ = stack
+    run([], usage_txt=usage(week_util=0.85, week_resets_in=10 * 3600))
+    assert started() == []
+    assert "| auditor | SKIPPED | weekly usage 85" in inbox()[0]
+
+
+def test_wait_inbox_prints_messages_in_order_and_files_them(stack):
+    _, _, _, _, scripts, state, env = stack
+    inbox = state / "inbox"
+    inbox.mkdir()
+    (inbox / "2-b.msg").write_text("second")
+    (inbox / "1-a.msg").write_text("first")
+    result = subprocess.run(  # noqa: S603 - fixed argv
+        [PWSH, "-NoProfile", "-File", str(scripts / "wait-inbox.ps1"), "-StateDir", str(state)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.stdout.split() == ["first", "second"]
+    assert list(inbox.glob("*.msg")) == []
+    assert len(list((inbox / "done").glob("*.msg"))) == 2
+
+
+def test_wait_inbox_holds_messages_while_paused(stack):
+    _, _, _, _, scripts, state, env = stack
+    inbox = state / "inbox"
+    inbox.mkdir()
+    (inbox / "1-a.msg").write_text("first")
+    paused = {"pausedUntil": int(time.time()) + 3600}
+    (state / "postman.json").write_text(json.dumps(paused))
+    argv = [PWSH, "-NoProfile", "-File", str(scripts / "wait-inbox.ps1"), "-StateDir", str(state)]
+    with pytest.raises(subprocess.TimeoutExpired):
+        subprocess.run(argv + ["-PollSeconds", "1"], env=env, capture_output=True, timeout=8)  # noqa: S603
+    assert [p.name for p in inbox.glob("*.msg")] == ["1-a.msg"]
+
+
+def test_github_outage_sends_no_false_failures(stack):
+    run, _, inbox, data, scripts, state, env = stack
+    run([pr(review="APPROVE")])
+    (data / "gh-down").write_text("")
+    result = subprocess.run(  # noqa: S603 - fixed argv, stubbed tools
+        [PWSH, "-NoProfile", "-File", str(scripts / "postman.ps1"), "-StateDir", str(state)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 1
+    (data / "gh-down").unlink()
+    run([pr(review="APPROVE")])
+    assert inbox() == []
+
+
+def test_pending_checks_do_not_merge(stack):
+    run, started, inbox, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["statusCheckRollup"].append({"name": "ansible", "conclusion": ""})
+    run([p])
+    assert not (data / "merged.txt").exists()
+    assert started() == []
+    assert inbox() == []
+
+
+def test_approved_pr_with_failed_functional_test_is_not_merged(stack):
+    run, started, _, data, *_ = stack
+    run([pr(review="APPROVE", test="FAIL")])
+    assert not (data / "merged.txt").exists()
+    assert started() == ["13 1"]
+
+
+def test_skipped_functional_test_with_approve_merges(stack):
+    run, _, _, data, *_ = stack
+    run([pr(review="APPROVE", test="SKIPPED")])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+
+
+def test_draft_pr_is_neither_merged_nor_fixed(stack):
+    run, started, inbox, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["isDraft"] = True
+    run([p])
+    q = pr(number=16, branch="claude/issue-14", checks="FAILURE")
+    q["isDraft"] = True
+    run([q])
+    assert not (data / "merged.txt").exists()
+    assert started() == []
+    assert inbox() == []
+
+
+def test_closed_unmerged_pr_reaches_the_lead_as_failed_and_resets_the_ladder(stack):
+    run, started, inbox, *_ = stack
+    run([pr(head="c1", checks="FAILURE")])
+    assert started() == ["13 1"]
+    view = {"state": "CLOSED", "headRefName": "claude/issue-13", "url": "u", "title": "Panel"}
+    run([], view_json=json.dumps(view))
+    assert inbox() == ["postman | PR #15 | FAILED | closed: Panel | u"]
+    run([pr(number=20, head="d1", checks="FAILURE")])
+    assert started() == ["13 1", "13 1"]
+
+
+def test_safety_critical_green_pr_merges_like_any_other(stack):
+    run, _, _, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["labels"] = [{"name": "safety-critical"}]
+    run([p])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+
+
+def test_verdict_on_an_earlier_head_does_not_merge_a_later_backdated_head(stack):
+    run, _, _, data, *_ = stack
+    p = pr(head="f" * 40, review="APPROVE", test="PASS")
+    p["commits"] = [
+        {"oid": "e" * 40, "committedDate": "2026-11-24T09:00:00Z"},
+        {"oid": "f" * 40, "committedDate": HEAD_TIME},
+    ]
+    p["comments"] = [
+        {"createdAt": LATER, "body": f"REVIEW: APPROVE\n<!-- reviewed-sha: {'e' * 40} -->"},
+        {"createdAt": LATER, "body": f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {'e' * 40} -->"},
+    ]
+    run([p])
+    assert not (data / "merged.txt").exists()
+
+
+def test_green_pr_that_now_conflicts_gets_a_rebase_round(stack):
+    run, started, _, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["mergeable"] = "CONFLICTING"
+    run([p])
+    assert not (data / "merged.txt").exists()
+    assert started() == ["13 1"]
+
+
+def test_open_pr_that_drops_off_the_list_is_not_reported_failed(stack):
+    run, _, inbox, *_ = stack
+    run([pr(number=15)])
+    view = {"state": "OPEN", "headRefName": "claude/issue-13", "url": "u", "title": "Panel"}
+    run([], view_json=json.dumps(view))
+    assert inbox() == []
+
+
+def human(oid, at=HEAD_TIME):
+    return {
+        "oid": oid,
+        "committedDate": at,
+        "authors": [{"login": "Mascotte33"}, {"login": "claude"}],
+    }
+
+
+def bot_commit(oid, at=LATER):
+    return {
+        "oid": oid,
+        "committedDate": at,
+        "authors": [{"login": "github-actions[bot]"}, {"login": "claude"}],
+    }
+
+
+def verdicts(review_sha, test_sha, at="2026-11-24T12:00:00Z"):
+    return [
+        {"createdAt": at, "body": f"REVIEW: APPROVE\n<!-- reviewed-sha: {review_sha} -->"},
+        {"createdAt": at, "body": f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {test_sha} -->"},
+    ]
+
+
+def test_verdicts_bound_to_the_current_head_merge(stack):
+    run, _, _, data, *_ = stack
+    h = "a" * 40
+    p = pr(head=h)
+    p["commits"] = [human(h)]
+    p["comments"] = verdicts(h, h)
+    run([p])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+
+
+def test_review_of_human_head_and_pass_on_tester_commit_merge(stack):
+    run, _, _, data, *_ = stack
+    h, t = "a" * 40, "b" * 40
+    p = pr(head=t)
+    p["commits"] = [human(h), bot_commit(t)]
+    p["comments"] = verdicts(h, t)
+    run([p])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+
+
+def test_human_commit_after_tester_commit_needs_new_verdicts(stack):
+    run, _, _, data, *_ = stack
+    h, t, h2 = "a" * 40, "b" * 40, "c" * 40
+    p = pr(head=h2)
+    p["commits"] = [human(h), bot_commit(t), human(h2, at="2026-11-24T11:30:00Z")]
+    p["comments"] = verdicts(h, t, at="2026-11-24T12:00:00Z")
+    run([p])
+    assert not (data / "merged.txt").exists()
+
+
+def test_stalled_rerun_waits_thirty_minutes_after_the_head(stack):
+    run, _, _, data, *_ = stack
+    p = pr(head="r1", review="APPROVE")
+    p["commits"] = [
+        human("r1", at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 600)))
+    ]
+    run([p])
+    assert not (data / "rerun.txt").exists()
+
+
+def test_stalled_rerun_happens_again_for_a_new_head(stack):
+    run, _, _, data, *_ = stack
+    run([pr(head="r1", review="APPROVE")])
+    run([pr(head="r2", review="APPROVE")])
+    assert (data / "rerun.txt").read_text().split() == ["7", "7"]
+
+
+def test_red_or_fully_judged_prs_are_not_rerun(stack):
+    run, _, _, data, *_ = stack
+    run([pr(head="r1", checks="FAILURE")])
+    held = pr(number=16, head="r2", branch="claude/issue-14", review="APPROVE", test="PASS")
+    held["labels"] = [{"name": "needs-human"}]
+    run([held])
+    pending = pr(number=17, head="r3", branch="claude/issue-15")
+    pending["statusCheckRollup"].append({"name": "ansible", "conclusion": ""})
+    run([pending])
+    assert not (data / "rerun.txt").exists()
+    assert not (data / "merged.txt").exists()
+
+
+def test_conflict_on_leads_own_branch_goes_to_the_inbox(stack):
+    run, started, inbox, data, *_ = stack
+    p = pr(branch="claude/postman", review="APPROVE", test="PASS")
+    p["mergeable"] = "CONFLICTING"
+    run([p])
+    assert not (data / "merged.txt").exists()
+    assert started() == []
+    assert inbox() == [
+        "postman | PR #15 | FAILED | merge conflict; your branch, fix it yourself | https://example.test/pull/15"
+    ]
+
+
+def test_closed_suffix_branch_pr_resets_the_issue_ladder(stack):
+    run, started, inbox, *_ = stack
+    branch = "claude/issue-29-hooks-followups"
+    run([pr(number=32, head="h1", checks="FAILURE", branch=branch)])
+    assert started() == ["29 1"]
+    view = {"state": "CLOSED", "headRefName": branch, "url": "u", "title": "Hooks"}
+    run([], view_json=json.dumps(view))
+    assert inbox() == ["postman | PR #32 | FAILED | closed: Hooks | u"]
+    run([pr(number=33, head="h2", checks="FAILURE", branch=branch)])
+    assert started() == ["29 1", "29 1"]
+
+
+@pytest.mark.parametrize(
+    ("branch", "expected_start", "lead_message"),
+    [
+        ("claude/issue-290", ["290 1"], False),
+        ("claude/issue-29_x", ["29 1"], False),
+        ("claude/issues-29", [], True),
+        ("feature/claude/issue-29", [], True),
+        ("claude/issue-", [], True),
+    ],
+)
+def test_builder_branch_pattern_boundaries(stack, branch, expected_start, lead_message):
+    run, started, inbox, *_ = stack
+    run([pr(checks="FAILURE", branch=branch)])
+    assert started() == expected_start
+    assert bool(inbox()) == lead_message
+
+
+def test_wait_inbox_delivers_when_postman_state_is_corrupt(stack):
+    _, _, _, _, scripts, state, env = stack
+    inbox = state / "inbox"
+    inbox.mkdir()
+    (inbox / "1-a.msg").write_text("first")
+    (state / "postman.json").write_text('{"issues":{')
+    argv = [PWSH, "-NoProfile", "-File", str(scripts / "wait-inbox.ps1"), "-StateDir", str(state)]
+    out = subprocess.run(  # noqa: S603 - fixed argv
+        [*argv, "-PollSeconds", "1"], env=env, capture_output=True, text=True, timeout=30
+    )
+    assert out.stdout.split() == ["first"]
+
+
+def test_wait_inbox_releases_messages_when_the_pause_ends(stack):
+    _, _, _, _, scripts, state, env = stack
+    inbox = state / "inbox"
+    inbox.mkdir()
+    (inbox / "1-a.msg").write_text("held")
+    (state / "postman.json").write_text(json.dumps({"pausedUntil": int(time.time()) + 3}))
+    argv = [PWSH, "-NoProfile", "-File", str(scripts / "wait-inbox.ps1"), "-StateDir", str(state)]
+    started = time.time()
+    out = subprocess.run(  # noqa: S603 - fixed argv
+        [*argv, "-PollSeconds", "1"], env=env, capture_output=True, text=True, timeout=30
+    )
+    assert out.stdout.split() == ["held"]
+    assert time.time() - started >= 2
+    assert list(inbox.glob("*.msg")) == []
+
+
+def test_wait_inbox_ignores_a_pause_that_already_ended(stack):
+    _, _, _, _, scripts, state, env = stack
+    inbox = state / "inbox"
+    inbox.mkdir()
+    (inbox / "1-a.msg").write_text("now")
+    (state / "postman.json").write_text(json.dumps({"pausedUntil": 1, "issues": {}}))
+    argv = [PWSH, "-NoProfile", "-File", str(scripts / "wait-inbox.ps1"), "-StateDir", str(state)]
+    out = subprocess.run(  # noqa: S603 - fixed argv
+        [*argv, "-PollSeconds", "1"], env=env, capture_output=True, text=True, timeout=30
+    )
+    assert out.stdout.split() == ["now"]

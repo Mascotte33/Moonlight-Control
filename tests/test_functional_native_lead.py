@@ -51,7 +51,13 @@ def test_mlc_verify_is_executable_and_prints_usage():
 
 
 def test_lead_runner_scripts_exist_and_never_bind_network():
-    for name in ("install-lead-task.ps1", "run-lead.ps1", "start-builder.ps1"):
+    for name in (
+        "install-postman-task.ps1",
+        "postman.ps1",
+        "start-builder.ps1",
+        "start-auditor.ps1",
+        "wait-inbox.ps1",
+    ):
         text = (ROOT / "scripts" / "agents" / name).read_text()
         assert ALL_INTERFACES not in text
 
