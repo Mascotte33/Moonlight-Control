@@ -11,6 +11,11 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-11-24 — Stop hook ran its checks from the session cwd, not the repo root (PR #22)
+- What happened: From a subdirectory the stop hook ran ruff and pytest in that folder, so a green tree blocked the builder; a fix round was needed to add cd to the repo root.
+- Root cause: The hook commands assumed the session cwd was the repo root, and no test started the hook from a subdirectory until the reviewer asked for one.
+- Prevention: test added (tests/test_functional_builder_hooks.py: test_stop_hook_runs_checks_from_repo_root_when_started_in_subdirectory, which asserts every check runs from the resolved repo root).
+
 ## 2026-11-24 — Effort cap changed in code but not in panel label text (PR #21)
 - What happened: Functional test FAILED on PR #21 because scripts/agents/panel.html still advertised "Opus high" for the tester; CI went red and a fix round was needed.
 - Root cause: The cap was checked only where effort is set (frontmatter, CLI flags), so a user-facing label that describes the same setting was never checked; the label test was added only in the fix round.
