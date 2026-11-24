@@ -13,11 +13,14 @@ a malformed probe and `X` (release all). It never sends game input.
   unlocked X11 session exists (bot not blind).
 - `hil-firmware-smoke` `X`→`OK`, `P`→`PONG`, `Q`→`ERR`, `X`→`OK`; any failure stops the run and still sends
   a final `X`.
+- `hil-release-on-exit` every exit path (normal, exception, Ctrl-C, SIGTERM) sends `X` before the port
+  closes; the interrupt is re-raised after the release, so the run still fails.
 - `hil-loopback-only` the smoke refuses an agent URL that is not 127.0.0.1.
 - `hil-logs` evidence `hil-smoke.json`, agent log and journal are uploaded as `nightly-hil-logs` on failure
   or cancellation (timeout included); an empty upload fails the step.
-- `hil-report-required` a missing or empty `hil-smoke.json` fails the run (step `Require smoke report`,
-  runs on every path), so a serial open error cannot pass silently.
+- `hil-report-required` a missing, empty or malformed `hil-smoke.json` (`{}`, `[]`, missing `ok`,
+  `released`, `checks` or `firmware`, or no checks) fails the run (step `Require smoke report`: `test -s`
+  then `python -m mlc.hil.report_check`, runs on every path), so a serial open error cannot pass silently.
 - `hil-pinned-actions` every `uses:` is pinned to a full 40-character commit SHA; the tag is kept as a
   trailing comment for Dependabot.
 
@@ -41,11 +44,20 @@ Preconditions:
 - **Workflow lint.** `uv run actionlint .github/workflows/nightly-hil.yml` exits 0.
 - **Missing report fails.** After `hil-loopback` (no report written), the `Require smoke report` command
   `test -s <out>/hil-smoke.json` exits 1; after `hil-smoke` it exits 0.
+- **Empty report fails.** `uv run python -m mlc.hil.report_check <file>` exits 0 on the `hil-smoke`
+  report and 1 on a file holding `{}` or `[]` (which `test -s` alone lets through).
+- **Release on signal.** Open a pty with nothing answering, start
+  `MLC_LIVE_MODE=false uv run mlc-hil-smoke --port <pty> --agent <run agent> --out <dir> --timeout 5
+  --skip-session-checks`, wait for the first `X` on the master side, then send SIGTERM (or SIGINT). The
+  master reads `X\nX\n`: the second `X` is the release sent after the signal. Exit is 1 with
+  `TerminatedError: signal 15` (130 with `KeyboardInterrupt` for SIGINT).
 - **Pinned actions.** `grep -E 'uses: ' .github/workflows/nightly-hil.yml` shows only `@<40 hex>` refs.
 
 ## Gotchas
 
 - `--skip-session-checks` is for emulator runs only; the workflow never passes it and a test pins that.
+- After a signal the release `X` still waits up to `--timeout` (default 2 s) for `OK`; keep it well under
+  the runner's cancel grace period so the release is not cut off by SIGKILL.
 - The port is opened at 115200: 1200 baud resets a Leonardo into its bootloader.
 - Held-key state is not visible over serial; a passing `X`→`OK` proves the firmware accepted release-all,
   while the release logic itself is proven by `tests/test_fake_arduino.py`, which the workflow also runs.
