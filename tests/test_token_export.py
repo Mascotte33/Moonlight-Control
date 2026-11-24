@@ -307,3 +307,18 @@ def test_failed_log_fetch_is_not_cached_as_a_run_without_an_agent(tmp_path, monk
     with contextlib.suppress(Exception):
         export.collect(rows, Failing(), set(), skipped, 0)
     assert skipped == set()
+
+
+def test_run_whose_log_failed_once_is_exported_by_the_next_collect():
+    class Flaky(FakeTokens):
+        def finished_runs(self, workflow):
+            return [{"databaseId": 1, "createdAt": "2026-11-24T00:00:00Z"}]
+
+        def run_log(self, run_id):
+            self.logs_read.append(run_id)
+            return None if len(self.logs_read) == 1 else "agent ran"
+
+    fake, skipped = Flaky(), set()
+    assert export.collect(rows, fake, set(), skipped, 0) == []
+    assert skipped == set()
+    assert [row["run_id"] for row in export.collect(rows, fake, set(), skipped, 0)] == ["ci-1"]

@@ -80,7 +80,10 @@ def collect(rows_module, tokens_module, known, skipped, now):
             run_id = f"ci-{run['databaseId']}"
             if run_id in known or run_id in skipped:
                 continue
-            facts = tokens_module.run_log_facts(tokens_module.run_log(run["databaseId"]))
+            log = tokens_module.run_log(run["databaseId"])
+            if log is None:
+                continue
+            facts = tokens_module.run_log_facts(log)
             if facts["turns"] is None:
                 skipped.add(run_id)
                 continue

@@ -86,11 +86,12 @@ def builder_by_issue():
 
 
 def run_log(run_id):
-    return subprocess.run(  # noqa: S603 fixed gh argv, no shell
+    done = subprocess.run(  # noqa: S603 fixed gh argv, no shell
         ["gh", "run", "view", str(run_id), "-R", REPO, "--log"],  # noqa: S607 gh resolved from PATH by design
         capture_output=True,
         text=True,
-    ).stdout
+    )
+    return done.stdout if done.returncode == 0 else None
 
 
 def run_log_facts(log):
@@ -107,7 +108,7 @@ def run_log_facts(log):
 
 
 def run_cost(run_id):
-    log = run_log(run_id)
+    log = run_log(run_id) or ""
     costs = [float(c) for c in re.findall(r'"total_cost_usd":\s*([0-9.]+)', log)]
     return round(max(costs), 4) if costs else 0.0
 
