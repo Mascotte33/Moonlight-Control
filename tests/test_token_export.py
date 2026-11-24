@@ -1,4 +1,3 @@
-import contextlib
 import importlib.util
 import json
 import subprocess
@@ -304,8 +303,7 @@ def test_failed_log_fetch_is_not_cached_as_a_run_without_an_agent(tmp_path, monk
             return [{"databaseId": 7, "createdAt": "2026-11-24T00:00:00Z"}]
 
     skipped = set()
-    with contextlib.suppress(Exception):
-        export.collect(rows, Failing(), set(), skipped, 0)
+    assert export.collect(rows, Failing(), set(), skipped, 0) == []
     assert skipped == set()
 
 

@@ -30,3 +30,5 @@ Preconditions:
 - Sessions quiet for under an hour are treated as unfinished and skipped until the next run.
 - Tester and reviewer rows have `null` tokens: CI logs only report turns.
 - CI runs that report no turns are remembered in `skipped-ci-runs.json` next to the clone and not re-fetched.
+- A CI run whose log fetch fails is not recorded and is retried on the next export.
+- `tokens-export.log` lines carry `exit=<code>`, and the scheduled task exits with that code.

@@ -6,3 +6,4 @@ $ErrorActionPreference = "Continue"
 $out = wsl.exe -e python3 $wslScript 2>&1 | Out-String
 $code = $LASTEXITCODE
 Add-Content (Join-Path $state "tokens-export.log") ("{0} exit={1} {2}" -f (Get-Date -Format "o"), $code, $out.Trim())
+exit $code

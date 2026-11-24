@@ -80,7 +80,7 @@ def builder_by_issue():
     for path in glob.glob(BUILDER_GLOB):
         issue = re.search(r"mlc-builder-(\d+)", path)
         if issue:
-            tokens, _ = session_tokens(path)
+            tokens = session_usage(path)["tokens"]
             by_issue[issue[1]] = by_issue.get(issue[1], 0) + tokens
     return by_issue
 
