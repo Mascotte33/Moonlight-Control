@@ -114,3 +114,32 @@ def test_missing_worktree_never_starts_claude(tmp_path):
     code, started = run_failing(tmp_path, 11, "exit 0", False)
     assert code != 0
     assert not started
+
+
+@pytest.mark.parametrize("claude_code", [0, 3])
+def test_exit_file_and_exit_code_carry_the_builder_result(tmp_path, claude_code):
+    home = tmp_path / "home"
+    (home / "moonlight-control").mkdir(parents=True)
+    (home / "mlc-builder-12").mkdir()
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    for name, body in {"git": "exit 0", "claude": f"exit {claude_code}"}.items():
+        f = bindir / name
+        f.write_text("#!/bin/bash\n" + body + "\n")
+        f.chmod(0o755)
+    cmd = render(tmp_path, 12).replace("~/", f"{home}/").replace("cd ~", f"cd {home}")
+    result = subprocess.run(  # noqa: S603 - fixed args, test harness
+        ["bash", "-c", cmd],  # noqa: S607 - bash from PATH
+        env={**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(home)},
+        check=False,
+    )
+    assert result.returncode == claude_code
+    assert (home / "mlc-builder-12.exit").read_text().strip() == str(claude_code)
+
+
+def test_failed_setup_still_writes_a_nonzero_exit_file(tmp_path):
+    code, started = run_failing(tmp_path, 13, "exit 1", True)
+    exit_file = tmp_path / "home" / "mlc-builder-13.exit"
+    assert code != 0
+    assert not started
+    assert exit_file.read_text().strip() not in ("", "0")

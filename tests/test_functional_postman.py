@@ -469,3 +469,74 @@ def test_conflict_on_leads_own_branch_goes_to_the_inbox(stack):
     assert inbox() == [
         "postman | PR #15 | FAILED | merge conflict; your branch, fix it yourself | https://example.test/pull/15"
     ]
+
+
+def test_closed_suffix_branch_pr_resets_the_issue_ladder(stack):
+    run, started, inbox, *_ = stack
+    branch = "claude/issue-29-hooks-followups"
+    run([pr(number=32, head="h1", checks="FAILURE", branch=branch)])
+    assert started() == ["29 1"]
+    view = {"state": "CLOSED", "headRefName": branch, "url": "u", "title": "Hooks"}
+    run([], view_json=json.dumps(view))
+    assert inbox() == ["postman | PR #32 | FAILED | closed: Hooks | u"]
+    run([pr(number=33, head="h2", checks="FAILURE", branch=branch)])
+    assert started() == ["29 1", "29 1"]
+
+
+@pytest.mark.parametrize(
+    ("branch", "expected_start", "lead_message"),
+    [
+        ("claude/issue-290", ["290 1"], False),
+        ("claude/issue-29_x", ["29 1"], False),
+        ("claude/issues-29", [], True),
+        ("feature/claude/issue-29", [], True),
+        ("claude/issue-", [], True),
+    ],
+)
+def test_builder_branch_pattern_boundaries(stack, branch, expected_start, lead_message):
+    run, started, inbox, *_ = stack
+    run([pr(checks="FAILURE", branch=branch)])
+    assert started() == expected_start
+    assert bool(inbox()) == lead_message
+
+
+def test_wait_inbox_delivers_when_postman_state_is_corrupt(stack):
+    _, _, _, _, scripts, state, env = stack
+    inbox = state / "inbox"
+    inbox.mkdir()
+    (inbox / "1-a.msg").write_text("first")
+    (state / "postman.json").write_text('{"issues":{')
+    argv = [PWSH, "-NoProfile", "-File", str(scripts / "wait-inbox.ps1"), "-StateDir", str(state)]
+    out = subprocess.run(  # noqa: S603 - fixed argv
+        [*argv, "-PollSeconds", "1"], env=env, capture_output=True, text=True, timeout=30
+    )
+    assert out.stdout.split() == ["first"]
+
+
+def test_wait_inbox_releases_messages_when_the_pause_ends(stack):
+    _, _, _, _, scripts, state, env = stack
+    inbox = state / "inbox"
+    inbox.mkdir()
+    (inbox / "1-a.msg").write_text("held")
+    (state / "postman.json").write_text(json.dumps({"pausedUntil": int(time.time()) + 3}))
+    argv = [PWSH, "-NoProfile", "-File", str(scripts / "wait-inbox.ps1"), "-StateDir", str(state)]
+    started = time.time()
+    out = subprocess.run(  # noqa: S603 - fixed argv
+        [*argv, "-PollSeconds", "1"], env=env, capture_output=True, text=True, timeout=30
+    )
+    assert out.stdout.split() == ["held"]
+    assert time.time() - started >= 2
+    assert list(inbox.glob("*.msg")) == []
+
+
+def test_wait_inbox_ignores_a_pause_that_already_ended(stack):
+    _, _, _, _, scripts, state, env = stack
+    inbox = state / "inbox"
+    inbox.mkdir()
+    (inbox / "1-a.msg").write_text("now")
+    (state / "postman.json").write_text(json.dumps({"pausedUntil": 1, "issues": {}}))
+    argv = [PWSH, "-NoProfile", "-File", str(scripts / "wait-inbox.ps1"), "-StateDir", str(state)]
+    out = subprocess.run(  # noqa: S603 - fixed argv
+        [*argv, "-PollSeconds", "1"], env=env, capture_output=True, text=True, timeout=30
+    )
+    assert out.stdout.split() == ["now"]
