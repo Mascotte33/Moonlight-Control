@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 command -v uv >/dev/null || exit 0
+[ -n "$GITHUB_ACTIONS" ] && exit 0
 git fetch -q origin main 2>/dev/null
 changed=$( { git diff --name-only origin/main...HEAD; git diff --name-only HEAD; } 2>/dev/null | grep -E '\.py$|^pyproject\.toml$' )
 [ -z "$changed" ] && exit 0
