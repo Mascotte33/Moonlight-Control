@@ -28,4 +28,7 @@ You own one issue until its PR is merged or labelled `safety-critical`.
    `git push --force-with-lease`. Never label a PR `needs-human` for a conflict.
 7. The feature map lives in `verify/features/`. Never write under `.claude/`. A missing permission is not a
    reason for `needs-human`: do the work another allowed way, or note it in the PR and keep going.
-8. Never skip or weaken a test. Never touch `live_mode`. Stop when the PR is merged or labelled `needs-human`.
+8. Keep tool output small: `uv run pytest -q` (add `-x --tb=short` when fixing), `gh` always with `--json` and only
+   the fields you need, `gh run view --log-failed | tail -n 80` for CI, `git diff --stat` before a full diff. Never
+   re-read a file you already have; read line ranges of big files.
+9. Never skip or weaken a test. Never touch `live_mode`. Stop when the PR is merged or labelled `needs-human`.
