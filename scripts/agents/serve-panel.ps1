@@ -23,6 +23,12 @@ while ($listener.IsListening) {
             Send-Reply $context 200 ([Text.Encoding]::UTF8.GetBytes("ok")) "text/plain"
             continue
         }
+        if ($path -match '^/evidence/pr-\d+/[\w.-]+/[\w.-]+\.png$' -and $path -notmatch '\.\.') {
+            $shot = Join-Path $state ($path.TrimStart("/") -replace "/", "\")
+            if (Test-Path $shot) { Send-Reply $context 200 ([IO.File]::ReadAllBytes($shot)) "image/png" }
+            else { Send-Reply $context 404 ([Text.Encoding]::UTF8.GetBytes("not found")) "text/plain" }
+            continue
+        }
         $name = [IO.Path]::GetFileName($path)
         if ($name -eq "") { $name = "panel.html" }
         $file = Join-Path $state $name

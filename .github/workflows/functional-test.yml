@@ -44,3 +44,11 @@ jobs:
             Scope: ${{ steps.gate.outputs.since && format('only behaviour changed by the commits since {0} (git diff {0}..HEAD), plus whether your previous FAIL points are fixed', steps.gate.outputs.since) || 'the whole PR' }}.
       - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'false'
         run: 'gh pr comment "$PR" --body "FUNCTIONAL-TEST: SKIPPED (only docs or agent files changed; nothing runnable to test)<!-- tested-sha: ${{ steps.gate.outputs.head }} -->"'
+      - if: always() && steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-evidence-pr-${{ env.PR }}
+          path: .verify-evidence/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 30
