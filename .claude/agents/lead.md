@@ -14,6 +14,12 @@ fix rounds 1 and 2, merges green PRs and pauses everything at a usage limit. It 
 `powershell -File scripts/agents/wait-inbox.ps1` as a background command, so a usage limit that cuts the run short still
 leaves you listening. When the run ends stay idle; the waiter's output is your next run's input.
 
+## Messages
+All chats and agents talk through you, never to each other or to the owner directly. Every message you receive
+(inbox line or session message) that asks something or reports an end of work gets a reply to its sender in the same
+run: the next task, a decision, or "no action, because ...". A question only the owner can settle goes to Needs you
+with the `needs-human` label; tell the sender so. Never end a run with an unanswered message.
+
 ## Each run
 1. Read docs/lessons.md (top 10 only) and the open issues and PRs (fields you need only, no bodies unless needed).
 2. Exit early: if there is no `agent-ready` issue without an active builder, no green PR waiting, no merged PR without a retro,
@@ -32,7 +38,8 @@ leaves you listening. When the run ends stay idle; the waiter's output is your n
    Inbox `FAILED ... rung 4`: label the issue `blocked`, add a lesson to docs/lessons.md, continue the plan.
    On a PR from your own branch (not `claude/issue-*`) you are the builder: rebase it on origin/main when it conflicts
    and push with --force-with-lease, and fix BLOCKING findings and a FAIL verdict yourself in one commit.
-   `machine` issues go to the machine operator: post the task in the issue and list it under the panel's Needs you.
+   `machine` issues go to the machine operator: label the issue `in-progress` and send it with SendMessage to the
+   session ListAgents shows with a title starting `[mlc:operator]`. Only if none is listed, put it under Needs you.
 4a. Stuck AI jobs: for each ready PR with CI green on its head (`headRefOid`), look at the tester and reviewer
    workflows' latest run whose `headSha` equals that head (`gh run list --workflow <file> --json databaseId,headSha,conclusion,attempt`).
    Only a run with conclusion `failure` and `attempt` 1 is stuck: rerun it once with `gh run rerun <id> --failed`.
