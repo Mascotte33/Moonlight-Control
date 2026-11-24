@@ -78,3 +78,39 @@ def test_continue_still_passes_agent_and_safety_flags(tmp_path):
     flags = ("--agent builder", "--max-turns 60", "--permission-mode acceptEdits", "--allowedTools")
     for flag in flags:
         assert flag in invoked
+
+
+def run_failing(tmp_path, issue, git_body, make_worktree):
+    home = tmp_path / "home"
+    (home / "moonlight-control").mkdir(parents=True)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    for name, body in {
+        "git": git_body,
+        "claude": f'echo "CLAUDE $*" >> {tmp_path}/claude.txt',
+    }.items():
+        f = bindir / name
+        f.write_text("#!/bin/bash\n" + body + "\n")
+        f.chmod(0o755)
+    if make_worktree:
+        (home / f"mlc-builder-{issue}").mkdir()
+    cmd = render(tmp_path, issue)
+    cmd = cmd.replace("~/", f"{home}/").replace("cd ~", f"cd {home}")
+    result = subprocess.run(  # noqa: S603 - fixed args, test harness
+        ["bash", "-c", cmd],  # noqa: S607 - bash from PATH
+        env={**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(home)},
+        check=False,
+    )
+    return result.returncode, (tmp_path / "claude.txt").exists()
+
+
+def test_failed_fetch_never_starts_claude(tmp_path):
+    code, started = run_failing(tmp_path, 10, "exit 1", True)
+    assert code != 0
+    assert not started
+
+
+def test_missing_worktree_never_starts_claude(tmp_path):
+    code, started = run_failing(tmp_path, 11, "exit 0", False)
+    assert code != 0
+    assert not started
