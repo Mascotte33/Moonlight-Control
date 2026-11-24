@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash scripts/hooks/lint-edited.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/scripts/hooks/lint-edited.sh"
           }
         ]
       }
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash scripts/hooks/stop-check.sh",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/scripts/hooks/stop-check.sh",
             "timeout": 600
           }
         ]

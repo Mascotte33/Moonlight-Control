@@ -225,7 +225,8 @@ def test_settings_wire_both_hooks_to_existing_scripts():
     assert post["matcher"] == "Edit|Write"
     stop = cfg["hooks"]["Stop"][0]["hooks"][0]
     for h in (post["hooks"][0], stop):
-        script = h["command"].split()[-1]
+        script = h["command"].split()[-1].replace('"$CLAUDE_PROJECT_DIR"/', "")
+        assert h["command"].startswith('bash "$CLAUDE_PROJECT_DIR"/')
         assert (ROOT / script).is_file()
     assert "|| true" not in LINT.read_text() + STOP.read_text()
 
