@@ -9,7 +9,7 @@ if [ "$active" = "True" ]; then
   exit 0
 fi
 git fetch -q origin main 2>/dev/null
-changed=$( { git diff --name-only origin/main...HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard --full-name; } 2>/dev/null | grep -E '\.py$|^pyproject\.toml$|^uv\.lock$' )
+changed=$( { git diff --name-only origin/main...HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard --full-name -- :/; } 2>/dev/null | grep -E '\.py$|^pyproject\.toml$|^uv\.lock$' )
 [ -z "$changed" ] && exit 0
 skip=()
 udevadm verify --help >/dev/null 2>&1 || skip=(-k "not udevadm_verify")

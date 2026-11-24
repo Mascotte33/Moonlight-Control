@@ -158,6 +158,24 @@ def test_stop_hook_detects_untracked_python_files(tmp_path):
     assert _run(STOP, tmp_path, _env(tmp_path, "exit 1\n"), cwd=work).returncode == 2
 
 
+@pytest.mark.parametrize("untracked", ["uv.lock", "other/new.py"])
+def test_stop_hook_detects_untracked_root_relative_paths_from_subdirectory(tmp_path, untracked):
+    work = _repo(tmp_path, False)
+    (work / "sub").mkdir()
+    (work / untracked).parent.mkdir(exist_ok=True)
+    (work / untracked).write_text("x=1\n")
+    r = _run(STOP, tmp_path, _env(tmp_path, "exit 1\n"), cwd=work / "sub")
+    assert r.returncode == 2
+
+
+def test_stop_hook_ignores_untracked_non_python_from_subdirectory(tmp_path):
+    work = _repo(tmp_path, False)
+    (work / "sub").mkdir()
+    (work / "notes.txt").write_text("x")
+    r = _run(STOP, tmp_path, _env(tmp_path, "exit 1\n"), cwd=work / "sub")
+    assert r.returncode == 0
+
+
 def test_stop_hook_detects_uv_lock_change(tmp_path):
     work = _repo(tmp_path, False)
     (work / "uv.lock").write_text("v1\n")
