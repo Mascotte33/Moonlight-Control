@@ -5,7 +5,6 @@ New-Item -ItemType Directory -Force $state | Out-Null
 $lock = Join-Path $state "lead.lock"
 $nextFile = Join-Path $state "lead-next-run.txt"
 $log = Join-Path $state ("lead-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".log")
-$aliveFile = Join-Path $state "lead-chat-alive.txt"
 $now = Get-Date
 
 try { & (Join-Path $PSScriptRoot "ensure-agent-tasks.ps1") } catch { Add-Content (Join-Path $state "ensure.log") "$now $_" }
@@ -16,14 +15,15 @@ if (Test-Path $nextFile) {
 }
 if ((Test-Path $lock) -and (($now - (Get-Item $lock).LastWriteTime).TotalHours -lt 3)) { exit 0 }
 Set-Location $repo
-if ((Test-Path $aliveFile) -and (($now - (Get-Item $aliveFile).LastWriteTime).TotalMinutes -lt 15)) { exit 0 }
 $gate = Join-Path $PSScriptRoot "lead-gate.ps1"
-if ((& $gate check | Select-Object -Last 1) -eq "UNCHANGED") { exit 0 }
+$gateOut = @(& $gate check)
+if ($gateOut[0] -eq "UNCHANGED") { exit 0 }
+$changes = ($gateOut | Select-Object -Skip 1 | Select-Object -First 40) -join "; "
 New-Item -ItemType File -Force $lock | Out-Null
 
 try {
     git pull --ff-only --quiet
-    $prompt = "You are the lead agent. Follow .claude/agents/lead.md for one run, then stop."
+    $prompt = "You are the lead agent. Follow .claude/agents/lead.md for one run, then stop. Woken because the team changed since your last run: $changes"
     $tools = @("Read", "Glob", "Grep", "Edit", "Write", "Bash(git *)", "Bash(gh *)", "Bash(powershell *)", "Bash(wsl *)", "ToolSearch", "ArtifactData")
     $out = & claude -p $prompt --agent lead --model claude-sonnet-5-5 --effort medium --max-turns 60 --output-format json --permission-mode acceptEdits --allowedTools @tools 2>&1 | Tee-Object -FilePath $log
     $text = ($out | Out-String)
