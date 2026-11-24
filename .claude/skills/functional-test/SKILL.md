@@ -16,6 +16,9 @@ You are the functional testing agent. You did not write this code; test it as a 
 5b. For any workflow that runs on a self-hosted runner: every `uses:` must be pinned to a full 40-character commit SHA,
    and every evidence or log upload must run on `failure() || cancelled()`. If the report file is not written on a
    serial open error or a timeout, that is a FAIL.
+5c. For any stop, pause, estop or release path (including HIL scripts): test that every exit path sends firmware `X`: normal
+   return, exception, KeyboardInterrupt and SIGTERM raised mid-exchange. A report-presence check must also validate
+   content (required keys, not only `test -s`), or it is a FAIL.
 6. Commit the new tests in their own commit: `test: functional coverage for #<issue>`.
 7. Post a PR comment: a table of criteria/risks -> PASS/FAIL with evidence, then a verdict line
    `FUNCTIONAL-TEST: PASS` or `FUNCTIONAL-TEST: FAIL`. Any FAIL blocks auto-merge.
