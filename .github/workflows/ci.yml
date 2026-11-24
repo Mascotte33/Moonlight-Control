@@ -28,3 +28,9 @@ jobs:
       - run: uv run ansible-galaxy collection install -r requirements.yml
       - run: uv run ansible-lint
       - run: uv run pytest -q tests
+  ansible-role:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run python infra/ansible/tests/check_arduino_udev_in_container.py

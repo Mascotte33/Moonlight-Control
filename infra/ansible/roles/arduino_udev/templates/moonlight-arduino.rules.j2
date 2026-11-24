@@ -1,0 +1,8 @@
+ACTION=="remove", GOTO="moonlight_arduino_end"
+{% for vendor in arduino_udev_modemmanager_ignore_vendors %}
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="{{ vendor }}", ENV{ID_MM_DEVICE_IGNORE}="1"
+{% endfor %}
+{% for device in arduino_udev_leonardo_ids %}
+SUBSYSTEM=="tty", ATTRS{idVendor}=="{{ device.vendor }}", ATTRS{idProduct}=="{{ device.product }}", SYMLINK+="{{ arduino_udev_symlink }}", GROUP="{{ arduino_udev_group }}", MODE="{{ arduino_udev_mode }}"
+{% endfor %}
+LABEL="moonlight_arduino_end"

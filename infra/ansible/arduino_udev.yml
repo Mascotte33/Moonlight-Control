@@ -1,0 +1,6 @@
+---
+- name: Moonlight Leonardo udev rule and ModemManager off
+  hosts: "{{ target | default('laptops') }}"
+  become: true
+  roles:
+    - role: arduino_udev

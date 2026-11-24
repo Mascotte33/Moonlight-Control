@@ -1,0 +1,3 @@
+---
+arduino_udev_modemmanager_installed: >-
+  {{ ansible_facts.services.get('ModemManager.service', {}).get('status', 'not-found') != 'not-found' }}
