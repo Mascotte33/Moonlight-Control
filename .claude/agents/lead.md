@@ -32,7 +32,7 @@ You run headless on the Windows control plane, started by scripts/agents/run-lea
    Never rerun a `skipped` run (bot pushes and `testable=false` PRs skip on purpose), never rerun CI to trigger them,
    and never rerun a run for an older SHA. A rerun (`attempt` > 1) that still left no verdict for the head goes to the
    panel's Needs you with the run link.
-5. Merging: squash-merge every PR whose latest commit has CI green, FUNCTIONAL-TEST: PASS and REVIEW: APPROVE, and
+5. Merging: squash-merge every PR whose latest commit has CI green, FUNCTIONAL-TEST: PASS (or SKIPPED) and REVIEW: APPROVE, and
    delete its branch. `safety-critical` PRs merge the same way. A PR goes to
    the panel's "Needs you" list with the `needs-human` label only when: the builder and reviewer disagreed twice on the
    same point, a gate still fails after 3 fix rounds, or the change would turn on live mode or touch game credentials.
