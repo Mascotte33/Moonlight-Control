@@ -40,7 +40,7 @@ Effort is medium at most (retro low). Session titles start with `[mlc:<role>]`.
 Status panel: https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy
 
 ## Cost
-- A script or timer beats an agent; a task repeated 3 times (`repeats.json`, branch `agent-data`) becomes an
+- Automate first: a script or timer beats an agent; a task repeated at 3 (`repeats.json`, branch `agent-data`) becomes an
   `automate` issue.
 - Read only what the task needs, once. AI jobs run only on green CI, never on drafts; a newer push cancels
   them; fix rounds review only new commits; CI agents have `--max-turns`.
