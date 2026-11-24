@@ -2,5 +2,8 @@
 - name: Prepare Moonlight laptops
   ansible.builtin.import_playbook: base.yml
 
+- name: Moonlight Leonardo udev rule and ModemManager off
+  ansible.builtin.import_playbook: arduino_udev.yml
+
 - name: Join Moonlight laptops to the tailnet
   ansible.builtin.import_playbook: tailscale.yml
