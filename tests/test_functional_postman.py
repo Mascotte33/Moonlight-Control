@@ -57,7 +57,7 @@ def stack(tmp_path):
         f'  "pr list") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/prs.json";;\n'
         f'  "pr merge") echo "$3" >> "{data}/merged.txt";;\n'
         f'  "pr view") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/view.json";;\n'
-        "  \"run list\") echo '[{\"databaseId\": 7}]';;\n"
+        '  "run list") echo \'[{"databaseId": 7}]\';;\n'
         f'  "run rerun") echo "$3" >> "{data}/rerun.txt";;\n'
         "esac\n"
     )
