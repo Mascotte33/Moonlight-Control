@@ -13,6 +13,9 @@ You are the functional testing agent. You did not write this code; test it as a 
    Only add or change files under tests/ (and fixtures). Never edit application code.
 5. Check the hard rules in CLAUDE.md hold (no input from agent, release-all on stop, live_mode off,
    no 0.0.0.0 binding, no secrets).
+5b. For any workflow that runs on a self-hosted runner: every `uses:` must be pinned to a full 40-character commit SHA,
+   and every evidence or log upload must run on `failure() || cancelled()`. If the report file is not written on a
+   serial open error or a timeout, that is a FAIL.
 6. Commit the new tests in their own commit: `test: functional coverage for #<issue>`.
 7. Post a PR comment: a table of criteria/risks -> PASS/FAIL with evidence, then a verdict line
    `FUNCTIONAL-TEST: PASS` or `FUNCTIONAL-TEST: FAIL`. Any FAIL blocks auto-merge.
