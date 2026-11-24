@@ -10,6 +10,7 @@ function Send-Reply($context, [int]$status, [byte[]]$body, $type) {
     $context.Response.StatusCode = $status
     if ($type) { $context.Response.ContentType = $type }
     $context.Response.Headers["Cache-Control"] = "no-store"
+    $context.Response.Headers["X-Content-Type-Options"] = "nosniff"
     $context.Response.OutputStream.Write($body, 0, $body.Length)
     $context.Response.Close()
 }

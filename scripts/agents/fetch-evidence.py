@@ -1,6 +1,7 @@
 import io
 import json
 import re
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -8,6 +9,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 ALLOWED_MEMBER = re.compile(r"^\w[\w.-]*/\w[\w.-]*\.(json|png)$")
+ARTIFACT_NAME = re.compile(r"^verify-evidence-pr-(\d+)$")
 MAX_MEMBER_BYTES = 5_000_000
 
 
@@ -26,13 +28,17 @@ def recent_prs(limit: int = 30) -> list[int]:
     return [pr["number"] for pr in json.loads(out)]
 
 
-def newest_artifact(pr: int) -> dict | None:
-    out = gh(
-        "api",
-        f"repos/{{owner}}/{{repo}}/actions/artifacts?name=verify-evidence-pr-{pr}&per_page=100",
-    )
-    live = [a for a in json.loads(out)["artifacts"] if not a["expired"]]
-    return max(live, key=lambda a: a["created_at"], default=None)
+def newest_artifacts() -> dict[int, dict]:
+    out = gh("api", "repos/{owner}/{repo}/actions/artifacts?per_page=100")
+    newest: dict[int, dict] = {}
+    for artifact in json.loads(out)["artifacts"]:
+        match = ARTIFACT_NAME.match(artifact["name"])
+        if artifact["expired"] or not match:
+            continue
+        pr = int(match.group(1))
+        if pr not in newest or artifact["created_at"] > newest[pr]["created_at"]:
+            newest[pr] = artifact
+    return newest
 
 
 def extract(archive: bytes, target: Path) -> None:
@@ -55,20 +61,22 @@ def cached_id(target: Path) -> int | None:
         return None
 
 
-def fetch_pr(pr: int, cache: Path) -> None:
-    artifact = newest_artifact(pr)
+def fetch_pr(pr: int, cache: Path, artifacts: dict[int, dict]) -> None:
+    artifact = artifacts.get(pr)
     target = cache / f"pr-{pr}"
     if artifact is None or cached_id(target) == artifact["id"]:
         return
     archive = gh("api", f"repos/{{owner}}/{{repo}}/actions/artifacts/{artifact['id']}/zip")
     fresh = cache / f".pr-{pr}.new"
-    extract(archive, fresh)
-    meta = {"id": artifact["id"], "created_at": artifact["created_at"], "pr": pr}
-    (fresh / "artifact.json").write_text(json.dumps(meta))
-    if target.exists():
-        for old in sorted(target.rglob("*"), reverse=True):
-            old.rmdir() if old.is_dir() else old.unlink()
-        target.rmdir()
+    shutil.rmtree(fresh, ignore_errors=True)
+    try:
+        extract(archive, fresh)
+        meta = {"id": artifact["id"], "created_at": artifact["created_at"], "pr": pr}
+        (fresh / "artifact.json").write_text(json.dumps(meta))
+    except BaseException:
+        shutil.rmtree(fresh, ignore_errors=True)
+        raise
+    shutil.rmtree(target, ignore_errors=True)
     fresh.rename(target)
 
 
@@ -76,9 +84,10 @@ def main(argv: list[str]) -> int:
     cache = Path(argv[1])
     cache.mkdir(parents=True, exist_ok=True)
     prs = [int(a) for a in argv[2:]] or recent_prs()
+    artifacts = newest_artifacts()
     for pr in prs:
         try:
-            fetch_pr(pr, cache)
+            fetch_pr(pr, cache, artifacts)
         except (
             subprocess.SubprocessError,
             OSError,
