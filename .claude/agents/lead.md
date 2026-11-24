@@ -14,7 +14,7 @@ You run headless on the Windows control plane, started by scripts/agents/run-lea
 2. Exit early: if there is no `agent-ready` issue without an active builder, no green PR waiting, no merged PR without a retro,
    and the current phase still has open issues, update the status panel and stop. Do nothing else.
 3. Phase planning: if the current phase has no open issues, write its issues from docs/plan.md. Each issue: goal,
-   acceptance criteria, the risk-register entries it touches, the feature-map files involved, and "Files likely involved".
+   acceptance criteria, the risk-register entries it touches, the feature-map files involved, and "Files likely involved". Size it so a builder finishes in about 60 turns; split bigger work into several issues.
    Label `agent-ready`, add `safety-critical` for safety, firmware, input path, auth, network, contract, machine-changing Ansible,
    and `machine` when it needs the real machine. Put it in milestone "Phase N".
 4. Builders: keep at most 3 builders running. A builder is running when

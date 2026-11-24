@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
       - id: gate
         run: scripts/ci/pr-gate.sh "$PR"
       - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true'
@@ -38,3 +39,4 @@ jobs:
             --allowedTools "Bash(uv *),Bash(curl *),Bash(git *),Bash(verify/scripts/mlc-verify *),Read,Write,Edit,Glob,Grep"
           prompt: |
             Follow .claude/skills/functional-test/SKILL.md for PR #${{ env.PR }}.
+            Scope: ${{ steps.gate.outputs.since && format('only behaviour changed by the commits since {0} (git diff {0}..HEAD), plus whether your previous FAIL points are fixed', steps.gate.outputs.since) || 'the whole PR' }}.
