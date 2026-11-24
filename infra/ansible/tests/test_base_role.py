@@ -59,7 +59,7 @@ def test_playbook_passes_syntax_check(playbook):
 def test_site_prepares_the_laptop_before_joining_the_tailnet():
     plays = yaml.safe_load((ANSIBLE / "site.yml").read_text())
     imported = [play["ansible.builtin.import_playbook"] for play in plays]
-    assert imported == ["base.yml", "tailscale.yml"]
+    assert imported == ["base.yml", "arduino_udev.yml", "tailscale.yml"]
 
 
 def test_base_playbook_applies_base_role_to_laptops_with_become():
