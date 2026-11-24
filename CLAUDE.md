@@ -4,14 +4,14 @@ Monitors, controls and automates the Moonlight bot (separate repo). Bots run on 
 2 now, up to 20; control plane is a Windows PC. Plan and risk register: docs/plan.md.
 contract/ (state.v1, command.v1 schemas) is the only coupling to Moonlight.
 
-## Hard rules
-- Agent and dashboard never send game input; all actions go through the bot's command socket.
-- Every stop, pause or estop releases all inputs (firmware `X`), with a test.
-- `live_mode` is false in every automated run; only the human enables it, from the dashboard.
-- Services bind to 127.0.0.1 or the Tailscale IP, never 0.0.0.0.
-- No secrets in the repo (Ansible Vault or repository secrets).
-- Never skip, disable or weaken a test.
-- contract/ changes bump schema_version and get the `safety-critical` label.
+## Hard rules (never break)
+- The agent and dashboard NEVER send game input. All actions go through the bot's command socket.
+- Every stop, pause or estop path must release all inputs (firmware `X`). Test it.
+- `live_mode` is false in every automated run. Only the human turns it on, from the dashboard.
+- Network services bind to 127.0.0.1 or the Tailscale IP only. Never 0.0.0.0.
+- No secrets in the repo. Use Ansible Vault or repository secrets.
+- Never skip, disable or weaken a test to get CI green.
+- Contract changes (contract/) need a schema_version bump and the `safety-critical` label.
 
 ## Code
 - No comments, except a `noqa`/type-ignore reason or a non-obvious external fact (protocol, hardware timing).
@@ -48,6 +48,5 @@ Status panel: https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy
 
 ## Self-improvement
 Merged PRs get a metrics row (`metrics.jsonl`, branch `agent-data`). Rows with findings get one lesson from
-`retro-writer` (prevention: test > skill step > rule). Weekly the auditor runs `self-audit` and
-`maintain-verification-skill` and folds lessons into CLAUDE.md in one `self-improvement` PR. No improvement
-may weaken a test, hard rule or safety check.
+`retro-writer` using the `retro` skill (prevention: test > skill step > rule). Weekly the auditor runs `self-audit` and
+`maintain-verification-skill` and folds lessons into CLAUDE.md in one `self-improvement` PR. An improvement may never weaken a test, a hard rule or a safety check.
