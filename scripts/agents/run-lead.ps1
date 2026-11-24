@@ -5,19 +5,9 @@ New-Item -ItemType Directory -Force $state | Out-Null
 $lock = Join-Path $state "lead.lock"
 $nextFile = Join-Path $state "lead-next-run.txt"
 $log = Join-Path $state ("lead-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".log")
-$seenFile = Join-Path $state "lead-seen.txt"
-$heartbeatHours = 24
 $now = Get-Date
 
 try { & (Join-Path $PSScriptRoot "ensure-agent-tasks.ps1") } catch { Add-Content (Join-Path $state "ensure.log") "$now $_" }
-
-function Get-TeamFingerprint {
-    $issues = gh issue list --state open --limit 100 --json number,updatedAt,labels | Out-String
-    $prs = gh pr list --state open --limit 100 --json number,updatedAt,headRefOid,isDraft | Out-String
-    $builders = wsl.exe -e bash -lc "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]*' | sort" | Out-String
-    $sha = [Security.Cryptography.SHA256]::Create()
-    [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($issues + $prs + $builders)))
-}
 
 if (Test-Path $nextFile) {
     $next = [datetime]::Parse((Get-Content $nextFile -Raw).Trim())
@@ -25,16 +15,15 @@ if (Test-Path $nextFile) {
 }
 if ((Test-Path $lock) -and (($now - (Get-Item $lock).LastWriteTime).TotalHours -lt 3)) { exit 0 }
 Set-Location $repo
-if (Test-Path $seenFile) {
-    $seen = Get-Item $seenFile
-    $quiet = ($now - $seen.LastWriteTime).TotalHours -lt $heartbeatHours
-    if ($quiet -and ((Get-Content $seenFile -Raw).Trim() -eq (Get-TeamFingerprint))) { exit 0 }
-}
+$gate = Join-Path $PSScriptRoot "lead-gate.ps1"
+$gateOut = @(& $gate check)
+if ($gateOut[0] -eq "UNCHANGED") { exit 0 }
+$changes = ($gateOut | Select-Object -Skip 1 | Select-Object -First 40) -join "; "
 New-Item -ItemType File -Force $lock | Out-Null
 
 try {
     git pull --ff-only --quiet
-    $prompt = "You are the lead agent. Follow .claude/agents/lead.md for one run, then stop."
+    $prompt = "You are the lead agent. Follow .claude/agents/lead.md for one run, then stop. Woken because the team changed since your last run: $changes"
     $tools = @("Read", "Glob", "Grep", "Edit", "Write", "Bash(git *)", "Bash(gh *)", "Bash(powershell *)", "Bash(wsl *)", "ToolSearch", "ArtifactData")
     $out = & claude -p $prompt --agent lead --model claude-sonnet-5-5 --effort medium --max-turns 60 --output-format json --permission-mode acceptEdits --allowedTools @tools 2>&1 | Tee-Object -FilePath $log
     $text = ($out | Out-String)
@@ -52,7 +41,7 @@ try {
     }
     else {
         Remove-Item $nextFile -Force -ErrorAction SilentlyContinue
-        Set-Content $seenFile (Get-TeamFingerprint)
+        & $gate save | Out-Null
     }
 }
 finally {
