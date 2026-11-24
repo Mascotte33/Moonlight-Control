@@ -4,9 +4,12 @@ command -v uv >/dev/null || exit 0
 input=""
 [ -t 0 ] || input=$(cat)
 active=$(printf '%s' "$input" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("stop_hook_active", False))' 2>/dev/null)
-[ "$active" = "True" ] && exit 0
+if [ "$active" = "True" ]; then
+  echo "stop-check skipped: stop_hook_active" >&2
+  exit 0
+fi
 git fetch -q origin main 2>/dev/null
-changed=$( { git diff --name-only origin/main...HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } 2>/dev/null | grep -E '\.py$|^pyproject\.toml$|^uv\.lock$' )
+changed=$( { git diff --name-only origin/main...HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard --full-name; } 2>/dev/null | grep -E '\.py$|^pyproject\.toml$|^uv\.lock$' )
 [ -z "$changed" ] && exit 0
 skip=()
 udevadm verify --help >/dev/null 2>&1 || skip=(-k "not udevadm_verify")

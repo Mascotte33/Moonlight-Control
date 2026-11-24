@@ -175,6 +175,7 @@ def test_stop_hook_honours_stop_hook_active(tmp_path, flag, code):
         cwd=work,
     )
     assert r.returncode == code
+    assert ("stop_hook_active" in r.stderr) == (flag == "true")
 
 
 def test_stop_hook_detects_staged_python_changes(tmp_path):
