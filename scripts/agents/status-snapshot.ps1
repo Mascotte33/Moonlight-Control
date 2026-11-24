@@ -20,7 +20,7 @@ foreach ($pr in $Prs) {
     $reviewer = Get-Verdict $pr.comments "REVIEW"
     if ($pr.mergeable -eq "CONFLICTING") { $why += "Merge conflicts" }
     if ($tester -in "FAIL", "ERROR") { $why += "Tester $tester" }
-    if ($reviewer -eq "REQUEST-CHANGES") { $why += "Reviewer asks for changes" }
+    if ($reviewer -in "REQUEST-CHANGES", "CHANGES-REQUESTED") { $why += "Reviewer asks for changes" }
     if ((Get-Ci $pr.statusCheckRollup) -eq "red") { $why += "CI red" }
     if ($pr.labels.name -contains "needs-human") {
         $agent = if ($pr.headRefName -like "claude/issue-*") { "Builder" } else { "Lead" }

@@ -38,7 +38,10 @@ try {
     $tools = @("Read", "Glob", "Grep", "Edit", "Write", "Bash(git *)", "Bash(gh *)", "Bash(powershell *)", "Bash(wsl *)", "ToolSearch", "ArtifactData")
     $out = & claude -p $prompt --agent lead --model claude-sonnet-5-5 --effort medium --max-turns 60 --output-format json --permission-mode acceptEdits --allowedTools @tools 2>&1 | Tee-Object -FilePath $log
     $text = ($out | Out-String)
-    if ($text -match "usage limit|session limit|limit reached|hit your limit|rate limit") {
+    $result = $null
+    try { $result = ($out | Where-Object { $_ -match '^\s*\{.*"type":"result"' } | Select-Object -Last 1) | ConvertFrom-Json } catch { }
+    $failed = (-not $result) -or $result.is_error
+    if ($failed -and $text -match "usage limit|session limit|limit reached|hit your limit|rate limit") {
         $reset = $null
         if ($text -match "\|(\d{10})") {
             $reset = [DateTimeOffset]::FromUnixTimeSeconds([int64]$Matches[1]).LocalDateTime.AddMinutes(2)

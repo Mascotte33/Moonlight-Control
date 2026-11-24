@@ -23,7 +23,8 @@ You run headless on the Windows control plane, started by scripts/agents/run-lea
    `powershell -File scripts/agents/start-builder.ps1 -Issue <n>` (builder runs in WSL in its own worktree).
    Start the builder again for an `in-progress` issue with no running builder when its PR is still a draft, has red CI,
    has merge conflicts (mergeable CONFLICTING), or has a FAIL or CHANGES-REQUESTED verdict with no newer commit.
-   Conflicts on a PR from your own branch: rebase it on origin/main yourself and push with --force-with-lease.
+   On a PR from your own branch (not `claude/issue-*`) you are the builder: rebase it on origin/main when it conflicts
+   and push with --force-with-lease, and fix BLOCKING findings and a FAIL verdict yourself in one commit.
    `machine` issues go to the machine operator: post the task in the issue and list it under the panel's Needs you.
 5. Merging: squash-merge every PR whose latest commit has CI green, FUNCTIONAL-TEST: PASS and REVIEW: APPROVE, and
    delete its branch. `safety-critical` PRs merge the same way. A PR goes to
