@@ -1,0 +1,6 @@
+---
+- name: Prepare Moonlight laptops
+  hosts: laptops
+  become: true
+  roles:
+    - role: base

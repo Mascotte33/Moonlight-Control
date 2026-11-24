@@ -32,3 +32,4 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Bot commands and E-STOP](./bot-commands.md): pause, resume, stop, estop and safety blocking.
 - [Firmware serial protocol](./firmware-protocol.md): replies, release-all, watchdog.
 - [Weekly progress GIF](./progress-gif.md): the scheduled recording of the fake stack.
+- [Machine base role](./infra-base.md): X11 autologin, no blanking or lock, no lid sleep, idempotent.

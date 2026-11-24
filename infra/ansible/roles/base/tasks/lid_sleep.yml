@@ -1,0 +1,23 @@
+---
+- name: Create the logind drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/logind.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Ignore the lid switch and idle in logind
+  ansible.builtin.copy:
+    src: logind-lid.conf
+    dest: /etc/systemd/logind.conf.d/99-mlc-lid.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload logind
+
+- name: Mask every sleep target
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    masked: true
+  loop: "{{ base_sleep_targets }}"

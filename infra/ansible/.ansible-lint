@@ -1,4 +1,5 @@
 ---
 profile: production
+strict: true
 exclude_paths:
   - .collections/

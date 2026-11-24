@@ -1,0 +1,59 @@
+---
+- name: Ensure the dconf tools are installed
+  ansible.builtin.apt:
+    name: dconf-cli
+    state: present
+
+- name: Create the system dconf directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /etc/dconf/profile
+    - /etc/dconf/db/local.d/locks
+
+- name: Layer the system dconf database under every user
+  ansible.builtin.copy:
+    src: dconf-profile-user
+    dest: /etc/dconf/profile/user
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Update dconf databases
+
+- name: Set Cinnamon idle, lock and power keys
+  ansible.builtin.copy:
+    src: dconf-no-blanking
+    dest: /etc/dconf/db/local.d/00-mlc-no-blanking
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Update dconf databases
+
+- name: Lock those keys so users cannot turn them back on
+  ansible.builtin.copy:
+    src: dconf-no-blanking-locks
+    dest: /etc/dconf/db/local.d/locks/00-mlc-no-blanking
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Update dconf databases
+
+- name: Create the Xorg snippet directory
+  ansible.builtin.file:
+    path: /etc/X11/xorg.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Turn off X server blanking and display power saving
+  ansible.builtin.copy:
+    src: xorg-no-blanking.conf
+    dest: /etc/X11/xorg.conf.d/10-mlc-no-blanking.conf
+    owner: root
+    group: root
+    mode: "0644"

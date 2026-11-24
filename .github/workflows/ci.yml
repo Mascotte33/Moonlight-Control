@@ -17,7 +17,7 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest -q
   ansible:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: infra/ansible
@@ -28,6 +28,13 @@ jobs:
       - run: uv run ansible-galaxy collection install -r requirements.yml
       - run: uv run ansible-lint
       - run: uv run pytest -q tests
+      - run: bash scripts/ci/ansible-converge.sh "$RUNNER_TEMP/ansible-converge"
+        working-directory: .
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ansible-converge
+          path: ${{ runner.temp }}/ansible-converge
   ansible-role:
     runs-on: ubuntu-24.04
     steps:

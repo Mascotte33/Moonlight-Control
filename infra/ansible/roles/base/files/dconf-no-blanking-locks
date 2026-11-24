@@ -1,0 +1,14 @@
+/org/cinnamon/desktop/session/idle-delay
+/org/cinnamon/desktop/screensaver/idle-activation-enabled
+/org/cinnamon/desktop/screensaver/lock-enabled
+/org/cinnamon/settings-daemon/plugins/power/sleep-display-ac
+/org/cinnamon/settings-daemon/plugins/power/sleep-display-battery
+/org/cinnamon/settings-daemon/plugins/power/sleep-inactive-ac-timeout
+/org/cinnamon/settings-daemon/plugins/power/sleep-inactive-battery-timeout
+/org/cinnamon/settings-daemon/plugins/power/sleep-inactive-ac-type
+/org/cinnamon/settings-daemon/plugins/power/sleep-inactive-battery-type
+/org/cinnamon/settings-daemon/plugins/power/lid-close-ac-action
+/org/cinnamon/settings-daemon/plugins/power/lid-close-battery-action
+/org/cinnamon/settings-daemon/plugins/power/idle-dim-ac
+/org/cinnamon/settings-daemon/plugins/power/idle-dim-battery
+/org/cinnamon/settings-daemon/plugins/power/lock-on-suspend

@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  role_name: base
+  author: moonlight-control
+  description: Keep a Moonlight laptop awake, unlocked and logged in to Cinnamon on X11
+  license: proprietary
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []

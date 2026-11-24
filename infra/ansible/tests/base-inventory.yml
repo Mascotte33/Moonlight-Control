@@ -1,0 +1,8 @@
+---
+laptops:
+  hosts:
+    mint-sim:
+      ansible_connection: community.docker.docker
+      ansible_host: mlc-ansible-target
+      ansible_python_interpreter: /usr/bin/python3
+      base_autologin_user: moonlight

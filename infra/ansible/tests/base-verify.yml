@@ -1,0 +1,119 @@
+---
+- name: Verify a converged laptop stays awake, unlocked and on X11
+  hosts: laptops
+  become: true
+  gather_facts: false
+  vars_files:
+    - ../roles/base/defaults/main.yml
+  vars:
+    verify_lightdm_text: "{{ verify_lightdm.stdout ~ '\n' ~ verify_lightdm.stderr ~ '\n' }}"
+    verify_gsettings:
+      - { schema: org.cinnamon.desktop.session, key: idle-delay, value: uint32 0 }
+      - { schema: org.cinnamon.desktop.screensaver, key: idle-activation-enabled, value: "false" }
+      - { schema: org.cinnamon.desktop.screensaver, key: lock-enabled, value: "false" }
+      - { schema: org.cinnamon.settings-daemon.plugins.power, key: sleep-display-ac, value: "0" }
+      - { schema: org.cinnamon.settings-daemon.plugins.power, key: sleep-display-battery, value: "0" }
+      - { schema: org.cinnamon.settings-daemon.plugins.power, key: sleep-inactive-ac-timeout, value: "0" }
+      - { schema: org.cinnamon.settings-daemon.plugins.power, key: sleep-inactive-battery-timeout, value: "0" }
+      - { schema: org.cinnamon.settings-daemon.plugins.power, key: sleep-inactive-ac-type, value: "'nothing'" }
+      - { schema: org.cinnamon.settings-daemon.plugins.power, key: sleep-inactive-battery-type, value: "'nothing'" }
+      - { schema: org.cinnamon.settings-daemon.plugins.power, key: lid-close-ac-action, value: "'nothing'" }
+      - { schema: org.cinnamon.settings-daemon.plugins.power, key: lid-close-battery-action, value: "'nothing'" }
+      - { schema: org.cinnamon.settings-daemon.plugins.power, key: idle-dim-ac, value: "false" }
+      - { schema: org.cinnamon.settings-daemon.plugins.power, key: idle-dim-battery, value: "false" }
+      - { schema: org.cinnamon.settings-daemon.plugins.power, key: lock-on-suspend, value: "false" }
+  tasks:
+    - name: Read each Cinnamon key as the bot user
+      ansible.builtin.command: gsettings get {{ item.schema }} {{ item.key }}
+      become: true
+      become_user: "{{ base_autologin_user }}"
+      loop: "{{ verify_gsettings }}"
+      register: verify_values
+      changed_when: false
+
+    - name: Assert each Cinnamon key has the awake value
+      ansible.builtin.assert:
+        that: item.stdout == item.item.value
+        fail_msg: "{{ item.item.schema }} {{ item.item.key }} is {{ item.stdout }}, want {{ item.item.value }}"
+        quiet: true
+      loop: "{{ verify_values.results }}"
+      loop_control:
+        label: "{{ item.item.key }}={{ item.stdout }}"
+
+    - name: Check whether the user can change each key
+      ansible.builtin.command: gsettings writable {{ item.schema }} {{ item.key }}
+      become: true
+      become_user: "{{ base_autologin_user }}"
+      loop: "{{ verify_gsettings }}"
+      register: verify_writable
+      changed_when: false
+
+    - name: Assert every key is locked
+      ansible.builtin.assert:
+        that: item.stdout == 'false'
+        fail_msg: "{{ item.item.key }} is still writable by the user"
+        quiet: true
+      loop: "{{ verify_writable.results }}"
+      loop_control:
+        label: "{{ item.item.key }} writable={{ item.stdout }}"
+
+    - name: Read the LightDM configuration LightDM will use
+      ansible.builtin.command: lightdm --show-config
+      register: verify_lightdm
+      changed_when: false
+
+    - name: Assert LightDM autologs the bot user into the X11 session
+      ansible.builtin.assert:
+        that:
+          - verify_lightdm_text is search('autologin-user=' ~ base_autologin_user ~ '\n')
+          - verify_lightdm_text is search('autologin-session=cinnamon\n')
+          - verify_lightdm_text is search('user-session=cinnamon\n')
+          - verify_lightdm_text is search('autologin-user-timeout=0\n')
+          - verify_lightdm_text is not search('wayland')
+          - verify_lightdm_text is not search('someone-else')
+        fail_msg: "{{ verify_lightdm_text }}"
+
+    - name: Read the lid policy logind is running with
+      ansible.builtin.command: >-
+        busctl get-property org.freedesktop.login1 /org/freedesktop/login1
+        org.freedesktop.login1.Manager {{ item }}
+      loop:
+        - HandleLidSwitch
+        - HandleLidSwitchExternalPower
+        - HandleLidSwitchDocked
+        - IdleAction
+      register: verify_logind
+      changed_when: false
+
+    - name: Assert logind ignores the lid and idle
+      ansible.builtin.assert:
+        that: item.stdout == 's "ignore"'
+        quiet: true
+      loop: "{{ verify_logind.results }}"
+      loop_control:
+        label: "{{ item.item }}={{ item.stdout }}"
+
+    - name: Read the state of every sleep target
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+      loop: "{{ base_sleep_targets }}"
+      register: verify_targets
+
+    - name: Assert every sleep target is masked
+      ansible.builtin.assert:
+        that: item.status.UnitFileState == 'masked'
+        quiet: true
+      loop: "{{ verify_targets.results }}"
+      loop_control:
+        label: "{{ item.item }}={{ item.status.UnitFileState }}"
+
+    - name: Read the X server blanking snippet
+      ansible.builtin.slurp:
+        src: /etc/X11/xorg.conf.d/10-mlc-no-blanking.conf
+      register: verify_xorg
+
+    - name: Assert the X server never blanks
+      ansible.builtin.assert:
+        that: (verify_xorg.content | b64decode) is search('Option "' ~ item ~ '" "0"')
+        quiet: true
+      loop: [BlankTime, StandbyTime, SuspendTime, OffTime]

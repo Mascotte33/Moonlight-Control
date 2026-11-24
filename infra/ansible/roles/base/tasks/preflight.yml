@@ -1,0 +1,25 @@
+---
+- name: Require a non-root autologin user
+  ansible.builtin.assert:
+    that:
+      - base_autologin_user is defined
+      - base_autologin_user | length > 0
+      - base_autologin_user != 'root'
+    fail_msg: Set base_autologin_user to the account that runs the bot (not root).
+
+- name: Require the autologin user to exist
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ base_autologin_user }}"
+
+- name: Look up the X11 session file
+  ansible.builtin.stat:
+    path: /usr/share/xsessions/{{ base_x11_session }}.desktop
+  register: base_x11_session_file
+
+- name: Require the X11 session to be installed
+  ansible.builtin.assert:
+    that:
+      - base_x11_session_file.stat.exists
+      - "'wayland' not in base_x11_session"
+    fail_msg: "{{ base_x11_session }} is not an installed X11 session; mss cannot capture Wayland."
