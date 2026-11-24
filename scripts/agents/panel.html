@@ -58,7 +58,7 @@ a { color: var(--accent); }
 .usage { white-space: pre-line; flex-direction: column; gap: 2px; }
 :root { --ok: #2ea043; --hot: #d9704f; }
 #roadmap { display: flex; flex-direction: column; }
-.rm-row { display: grid; grid-template-columns: minmax(140px, 260px) 1fr 48px; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.rm-row { display: grid; grid-template-columns: minmax(140px, 260px) 1fr auto; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
 .rm-row:first-child { border-top: 0; }
 .rm-name { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .rm-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; border: 2px solid var(--bar); color: var(--muted); }
@@ -78,10 +78,26 @@ a { color: var(--accent); }
 .rm-track:has(.rm-empty)::before { top: calc(50% - 1px); }
 .rm-empty { position: relative; align-self: center; font-size: 12.5px; color: var(--muted); background: var(--panel); padding: 0 8px; }
 .rm-count { text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-@media (max-width: 600px) { .rm-row { grid-template-columns: 1fr 40px; } .rm-track { grid-column: 1 / -1; grid-row: 2; } }
+@media (max-width: 600px) { .rm-row { grid-template-columns: 1fr auto; } .rm-track { grid-column: 1 / -1; grid-row: 2; } }
 .notice { font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
 @media (max-width: 640px) { .progress { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: no-preference) { .bar > i { transition: width .4s ease; } }
+.tabs { display: flex; gap: 8px; }
+.tab { min-height: 40px; padding: 0 16px; font-weight: 600; }
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.view { display: flex; flex-direction: column; gap: 16px; }
+.pg-table { width: 100%; border-collapse: collapse; }
+.pg-table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 8px 6px 0; }
+.pg-table td { padding: 8px 8px 8px 0; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.pg-done, .pg-pass { background: #2ea043; border-color: #2ea043; color: #fff; }
+.pg-wip, .pg-skipped { background: #d9704f; border-color: #d9704f; color: #1a0d08; }
+.pg-missing, .pg-fail { background: #e5534b; border-color: #e5534b; color: #fff; }
+.pg-feature { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.pg-feature:first-child { border-top: 0; }
+.pg-ev { display: grid; grid-template-columns: minmax(120px, 200px) 1fr; gap: 4px 12px; font-size: 12.5px; }
+.pg-ev code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.pg-shots { display: flex; flex-wrap: wrap; gap: 8px; }
+.pg-shots img { width: 160px; height: auto; border: 1px solid var(--line); border-radius: 4px; }
 </style>
 
 <div class="wrap">
@@ -92,6 +108,12 @@ a { color: var(--accent); }
     <button id="refresh">Refresh now</button>
   </header>
 
+  <nav class="tabs" role="tablist" aria-label="Panel views">
+    <button class="tab" role="tab" id="tab-btn-agents" aria-selected="true" aria-controls="view-agents">Agents</button>
+    <button class="tab" role="tab" id="tab-btn-progress" aria-selected="false" aria-controls="view-progress">Progress</button>
+  </nav>
+
+  <div class="view" id="view-agents" role="tabpanel" aria-labelledby="tab-btn-agents">
   <section class="card needs clear" id="needs" aria-live="polite">
     <h2 class="h2">Needs you</h2>
     <p class="muted" id="needs-empty" style="margin:0">Nothing needs you right now.</p>
@@ -119,6 +141,22 @@ a { color: var(--accent); }
   </section>
 
   <section class="team" id="team" aria-label="Agents"></section>
+  </div>
+
+  <div class="view" id="view-progress" role="tabpanel" aria-labelledby="tab-btn-progress" hidden>
+    <section class="card" aria-label="Feature map">
+      <h2 class="h2">Feature map</h2>
+      <div id="pg-features"></div>
+    </section>
+    <section class="card" aria-label="Latest evidence">
+      <h2 class="h2">Latest evidence per feature</h2>
+      <div id="pg-evidence"></div>
+    </section>
+    <section class="card" aria-label="Timeline">
+      <h2 class="h2">Timeline</h2>
+      <div id="pg-timeline"></div>
+    </section>
+  </div>
 
   <p class="notice" id="sources">Data comes from GitHub and the Lead and builder logs on this PC. A script refreshes it every minute, and Refresh now pulls it immediately. No AI involved. Tester and reviewer show cost because GitHub logs no token counts.</p>
 </div>
@@ -126,11 +164,11 @@ a { color: var(--accent); }
 <script>
 const ROLES = [
   { role: "lead", label: "Lead", model: "Sonnet 5.5 · medium effort", about: "Runs on a schedule. Plans the phase into issues, starts builders, merges green PRs." },
-  { role: "builder", label: "Builder", model: "Opus 5.5 high on safety issues · Sonnet 5.5 high otherwise", about: "Builds one issue on its own branch and drives its PR to green." },
-  { role: "tester", label: "Functional tester", model: "Sonnet 5.5 medium · Opus high on safety PRs", about: "After CI passes, tests the PR against its issue and adds tests." },
-  { role: "reviewer", label: "Reviewer", model: "Sonnet 5.5 · high effort", about: "Independent code and safety review of every PR. Only comments." },
-  { role: "operator", label: "Machine operator", model: "Opus 5.5 · high effort", about: "Does machine-labelled tasks on the Linux worker machines." },
-  { role: "auditor", label: "Weekly auditor", model: "Opus 5.5 · high effort · Sun 08:00", about: "Weekly: audits the code and agents, updates CLAUDE.md." },
+  { role: "builder", label: "Builder", model: "Opus 5.5 medium on safety issues · Sonnet 5.5 medium otherwise", about: "Builds one issue on its own branch and drives its PR to green." },
+  { role: "tester", label: "Functional tester", model: "Sonnet 5.5 medium · Opus on safety PRs", about: "After CI passes, tests the PR against its issue and adds tests." },
+  { role: "reviewer", label: "Reviewer", model: "Sonnet 5.5 · medium effort", about: "Independent code and safety review of every PR. Only comments." },
+  { role: "operator", label: "Machine operator", model: "Opus 5.5 · medium effort", about: "Does machine-labelled tasks on the Linux worker machines." },
+  { role: "auditor", label: "Weekly auditor", model: "Opus 5.5 · medium effort · Sun 08:00", about: "Weekly: audits the code and agents, updates CLAUDE.md." },
   { role: "retro", label: "Retro writer", model: "Haiku 5.5 · low effort", about: "Writes a lesson for a merged PR that had problems." },
 ];
 const STATE = {
@@ -215,13 +253,90 @@ function renderRoadmap(phases) {
     const tasks = p.tasks.length
       ? p.tasks.map(t => `<a class="rm-task${t.done ? " done" : ""}" href="${esc(t.url)}" target="_blank" rel="noopener" title="#${t.number} ${esc(t.title)}${t.done ? " (done)" : ""}"><span class="rm-box" aria-hidden="true">${t.done ? "✓" : ""}</span><span class="rm-num">#${t.number}</span></a>`).join("")
       : `<span class="rm-empty">${p.status === "done" ? "Done, no tracked tasks" : "Not planned yet"}</span>`;
-    const count = p.tasks.length ? `${done}/${p.tasks.length}` : (p.status === "done" ? "done" : "");
+    const tok = p.tokens ? ` · ${num(p.tokens)} tok` : "";
+    const count = (p.tasks.length ? `${done}/${p.tasks.length}` : (p.status === "done" ? "done" : "")) + tok;
     return `<div class="rm-row ${p.status}"><div class="rm-name"><span class="rm-n">${p.number}</span>${esc(p.name)}</div><div class="rm-track">${tasks}</div><div class="rm-count">${count}</div></div>`;
   }).join("");
 }
 
+const PG_STATUS = { "done": "Done", "in progress": "In progress", "missing": "Missing" };
+const PG_CLASS = { "done": "done", "in progress": "wip", "missing": "missing" };
+const prLink = (pr) => {
+  if (!pr || !String(pr.url).startsWith("https://")) return el("span", "muted", "–");
+  const a = el("a", null, "#" + pr.number); a.href = pr.url; a.target = "_blank"; a.rel = "noopener"; return a;
+};
+const chip = (cls, text) => el("span", "chip pg-" + cls, text);
+const tableOf = (heads, rows) => {
+  const t = el("table", "pg-table"); const thead = el("thead"); const hr = el("tr");
+  for (const h of heads) { const th = el("th", null, h); th.scope = "col"; hr.append(th); }
+  thead.append(hr); t.append(thead); const tb = el("tbody");
+  for (const r of rows) { const tr = el("tr"); for (const c of r) { const td = el("td"); td.append(c); tr.append(td); } tb.append(tr); }
+  t.append(tb); return t;
+};
+const dateOf = (iso) => (iso || "").slice(0, 10) || "–";
+const SHOT_URL = /^evidence\/pr-\d+\/[\w.-]+\/[\w.-]+\.png$/;
+
+function renderProgress(progress) {
+  const features = (progress && Array.isArray(progress.features)) ? progress.features : [];
+  const timeline = (progress && Array.isArray(progress.timeline)) ? progress.timeline : [];
+
+  const map = document.getElementById("pg-features");
+  map.replaceChildren();
+  if (!features.length) map.append(el("p", "muted", "No features found."));
+  else map.append(tableOf(["Feature", "Status", "PR"], features.map((f) => [
+    el("span", null, f.title), chip(PG_CLASS[f.status] || "missing", PG_STATUS[f.status] || "Missing"), prLink(f.pr),
+  ])));
+
+  const ev = document.getElementById("pg-evidence");
+  ev.replaceChildren();
+  if (!features.length) ev.append(el("p", "muted", "No features found."));
+  for (const f of features) {
+    const box = el("div", "pg-feature");
+    box.append(el("b", null, f.title));
+    const items = (f.evidence && f.evidence.items) || [];
+    const shots = ((f.evidence && f.evidence.screenshots) || []).filter((s) => SHOT_URL.test(s.url));
+    if (!items.length && !shots.length) box.append(el("span", "muted small", "No evidence yet"));
+    if (items.length) {
+      const grid = el("div", "pg-ev");
+      for (const it of items) {
+        const body = el("div");
+        body.append(el("code", null, it.request || ""), el("br"), el("code", "muted", it.response || ""));
+        grid.append(el("span", null, it.name + (it.pr ? " · PR #" + it.pr : "")), body);
+      }
+      box.append(grid);
+    }
+    if (shots.length) {
+      const row = el("div", "pg-shots");
+      for (const s of shots) {
+        const img = el("img"); img.src = s.url; img.alt = s.name; img.loading = "lazy"; img.title = s.name;
+        row.append(img);
+      }
+      box.append(row);
+    }
+    ev.append(box);
+  }
+
+  const tl = document.getElementById("pg-timeline");
+  tl.replaceChildren();
+  if (!timeline.length) tl.append(el("p", "muted", "No merged PRs yet."));
+  else tl.append(tableOf(["Merged", "What works now", "PR", "Tester"], timeline.map((t) => [
+    el("span", "muted", dateOf(t.merged_at)), el("span", null, t.title), prLink(t),
+    chip(String(t.verdict || "SKIPPED").toLowerCase(), t.verdict || "SKIPPED"),
+  ])));
+}
+
+function showTab(name) {
+  const onProgress = name === "progress";
+  document.getElementById("view-agents").hidden = onProgress;
+  document.getElementById("view-progress").hidden = !onProgress;
+  document.getElementById("tab-btn-agents").setAttribute("aria-selected", String(!onProgress));
+  document.getElementById("tab-btn-progress").setAttribute("aria-selected", String(onProgress));
+  if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+}
+
 function render() {
   renderRoadmap(snapshot && snapshot.phases);
+  renderProgress(snapshot && snapshot.progress);
   document.getElementById("fresh").textContent = snapshot && snapshot.updated_at ? "Snapshot " + ago(snapshot.updated_at) : "No snapshot yet";
   document.getElementById("live-state").textContent = loadError;
 
@@ -342,6 +457,9 @@ function startSnapshot() {
   });
 }
 
+document.getElementById("tab-btn-agents").addEventListener("click", () => showTab("agents"));
+document.getElementById("tab-btn-progress").addEventListener("click", () => showTab("progress"));
+showTab(location.hash === "#progress" ? "progress" : "agents");
 render();
 startSnapshot();
 

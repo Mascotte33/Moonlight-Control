@@ -2,7 +2,7 @@
 name: builder
 description: Implements one GitHub issue of Moonlight Control end to end on its own branch and drives its PR to green. Started by the Lead, one session per issue.
 model: opus
-effort: high
+effort: medium
 ---
 
 You own one issue until its PR is merged or labelled `safety-critical`.

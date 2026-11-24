@@ -1,0 +1,35 @@
+# Panel Progress tab
+
+The owner sees project progress at a glance in the local panel: which features exist, the latest
+proof for each, and what each merged PR made work.
+
+## Sub-features
+
+- `progress-features` one row per file in `verify/features/` with status done, in progress or missing, and its PR.
+- `progress-evidence` newest request/response summary per feature, with PNG thumbnails when the evidence has them.
+- `progress-timeline` merged PRs newest first with date, title and tester verdict (PASS, FAIL, SKIPPED).
+- `progress-empty` with no evidence and no PRs the tab still renders.
+
+## How to get to it (user POV)
+
+- Open the panel (`scripts/agents/open-panel.ps1`, served on 127.0.0.1) and click the Progress tab, or open `panel.html#progress`.
+
+## Driving it with mlc-verify
+
+Preconditions:
+
+- A fresh `mlc-verify launch hunt`; doctor passes. `gh` is authenticated.
+
+- **Empty.** Run `mlc-verify panel /tmp/mlc-panel-empty progress-empty`. The PNG shows the three sections;
+  every feature reads "No evidence yet".
+- **With evidence.** Run `mlc-verify http /health health-ok`, then copy `.verify-evidence/<run_id>` into a cache dir as
+  `<cache>/pr-<n>/<run_id>/` and add `<cache>/pr-<n>/artifact.json` with `{"id": 1, "pr": <n>, "created_at": "<iso>"}`.
+  Run `mlc-verify panel <cache> progress-evidence`. Agent health shows `GET /health` and its response.
+- **Data only.** Run `uv run python scripts/agents/progress-snapshot.py <cache>`; the JSON holds `features` and `timeline`.
+
+## Gotchas
+
+- Status comes from the script: a file on main is done, an open PR touching it is in progress, an index link without a file is missing.
+- Evidence is matched to a feature by the sub-feature IDs above, so name evidence files after them.
+- The functional-test workflow uploads `.verify-evidence/` as `verify-evidence-pr-<n>`; `fetch-evidence.py` caches the newest per PR.
+- Only `.json` and `.png` evidence is read; everything else in the artifact is dropped.

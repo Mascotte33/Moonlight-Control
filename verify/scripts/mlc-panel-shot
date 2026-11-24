@@ -1,0 +1,70 @@
+#!/usr/bin/env -S uv run --quiet --with playwright python
+import functools
+import http.server
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+SNAPSHOT = REPO / "scripts" / "agents" / "progress-snapshot.py"
+PANEL = REPO / "scripts" / "agents" / "panel.html"
+
+
+def build_site(cache: Path, site: Path) -> None:
+    progress = subprocess.run(  # noqa: S603
+        [sys.executable, str(SNAPSHOT), str(cache)], check=True, capture_output=True, text=True
+    ).stdout
+    status = {"updated_at": datetime.now(timezone.utc).isoformat(), "progress": json.loads(progress)}
+    (site / "status.json").write_text(json.dumps(status))
+    shutil.copy(PANEL, site / "panel.html")
+    shutil.copytree(cache, site / "evidence", dirs_exist_ok=True)
+
+
+def serve(site: Path) -> http.server.ThreadingHTTPServer:
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def shoot(url: str, out: Path) -> None:
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(viewport={"width": 1200, "height": 900})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(url + "/panel.html#progress")
+        page.wait_for_selector("#pg-features table, #pg-features p")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(out), full_page=True)
+        browser.close()
+    if errors:
+        sys.exit("page errors: " + "; ".join(errors))
+
+
+def main(argv: list[str]) -> None:
+    if len(argv) != 2:
+        sys.exit("usage: mlc-panel-shot <evidence_cache_dir> <out.png>")
+    cache, out = Path(argv[0]), Path(argv[1])
+    cache.mkdir(parents=True, exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        site = Path(tmp)
+        build_site(cache, site)
+        server = serve(site)
+        try:
+            shoot(f"http://127.0.0.1:{server.server_address[1]}", out)
+        finally:
+            server.shutdown()
+    print(f"screenshot: {out}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

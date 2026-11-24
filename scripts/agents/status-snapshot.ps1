@@ -1,4 +1,4 @@
-param($Data, $Issues, $Prs, $Milestones, $Usage, $AllIssues, $PlanPath)
+param($Data, $Issues, $Prs, $Milestones, $Usage, $AllIssues, $PlanPath, $Progress)
 
 function Add-Usage($agent) {
     $u = $Usage.($agent.role)
@@ -55,7 +55,8 @@ $phases = @(Get-Content $PlanPath | Where-Object { $_ -match '^\|\s*(\d+)\s*\|\s
     $n = [int]$Matches[1]; $name = $Matches[2].Trim()
     $tasks = @($AllIssues | Where-Object { $_.milestone -and $_.milestone.title -match "^Phase $($n)(\D|$)" } | Sort-Object number | ForEach-Object { [pscustomobject]@{ number = $_.number; title = $_.title; done = ($_.state -eq "CLOSED"); url = $_.url } })
     $status = if ($n -lt $current -or ($tasks -and -not ($tasks | Where-Object { -not $_.done }))) { "done" } elseif ($n -eq $current) { "current" } else { "later" }
-    [pscustomobject]@{ number = $n; name = $name; status = $status; tasks = $tasks }
+    $tokens = ($tasks | ForEach-Object { $Usage.builder_by_issue."$($_.number)" } | Measure-Object -Sum).Sum
+    [pscustomobject]@{ number = $n; name = $name; status = $status; tasks = $tasks; tokens = [long]$tokens }
 })
 
 $machine = @($Issues | Where-Object { $_.labels.name -contains "machine" })
@@ -66,7 +67,8 @@ $machine = @($Issues | Where-Object { $_.labels.name -contains "machine" })
     overall    = [pscustomobject]@{ done = @($phases | Where-Object { $_.status -eq "done" }).Count; total = $phases.Count }
     needs_you  = $needs
     phases     = $phases
-    agents     = @(
+    progress   = $Progress
+    agents    = @(
         (Add-Usage @{ role = "lead"; state = $leadState; wait_for = $(if ($lead.state -eq "waiting") { "usage limit" } else { "" }); task = $leadTask; updated_at = $(if ($lastLead) { $lastLead.endedAt } else { "" }) }),
         (Add-Usage @{ role = "builder"; state = $(if ($running) { "working" } else { "idle" }); task = $builderTask; updated_at = $(if ($builderAt) { $builderAt } else { "" }) }),
         (Get-CiAgent "tester" "FUNCTIONAL-TEST" "functional-test.yml"),
