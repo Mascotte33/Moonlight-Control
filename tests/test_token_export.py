@@ -1,3 +1,4 @@
+import contextlib
 import importlib.util
 import json
 import subprocess
@@ -286,3 +287,23 @@ def test_publish_appends_after_a_file_without_trailing_newline(tmp_path):
     assert publish_batch(tmp_path, remote, [{"run_id": "b"}]) == 1
     ids = [json.loads(line)["run_id"] for line in remote_tokens(remote).splitlines()]
     assert ids == ["a", "b"]
+
+
+def test_failed_log_fetch_is_not_cached_as_a_run_without_an_agent(tmp_path, monkeypatch):
+    gh = tmp_path / "bin" / "gh"
+    gh.parent.mkdir()
+    gh.write_text("#!/bin/sh\necho 'HTTP 502' >&2\nexit 1\n")
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{gh.parent}:/usr/bin:/bin")
+
+    class Failing(FakeTokens):
+        run_log = staticmethod(tokens.run_log)
+        run_log_facts = staticmethod(tokens.run_log_facts)
+
+        def finished_runs(self, workflow):
+            return [{"databaseId": 7, "createdAt": "2026-11-24T00:00:00Z"}]
+
+    skipped = set()
+    with contextlib.suppress(Exception):
+        export.collect(rows, Failing(), set(), skipped, 0)
+    assert skipped == set()
