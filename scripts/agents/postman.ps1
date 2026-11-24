@@ -105,13 +105,6 @@ foreach ($gone in @($db.openPrs | Where-Object { $_ -and $openNow -notcontains $
 }
 $db.openPrs = $openNow
 
-$stale = @(Get-ChildItem $inbox -Filter *.msg | Where-Object { $_.LastWriteTime -lt (Get-Date).AddMinutes(-5) })
-if ($stale) {
-    $waiter = try { @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.CommandLine -match 'wait-inbox' }) } catch { @() }
-    $headless = @(wsl.exe -e bash -lc "pgrep -f 'claude -p.*--agent lead'")
-    if (-not $waiter -and -not ($headless | Where-Object { $_ })) { & (Join-Path $PSScriptRoot "start-lead.ps1") -StateDir $StateDir }
-}
-
 if ($usage -and $usage.unifiedWindows.seven_day) {
     $week = $usage.unifiedWindows.seven_day
     $left = $week.resetsAt - $now
