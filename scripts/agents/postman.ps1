@@ -1,4 +1,5 @@
 param([string]$StateDir = (Join-Path $env:LOCALAPPDATA "moonlight-control"))
+Set-Location (Split-Path (Split-Path $PSScriptRoot))
 $inbox = Join-Path $StateDir "inbox"
 New-Item -ItemType Directory -Force $inbox | Out-Null
 $dbFile = Join-Path $StateDir "postman.json"

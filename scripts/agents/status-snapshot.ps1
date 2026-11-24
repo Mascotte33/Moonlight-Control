@@ -59,6 +59,12 @@ $phases = @(Get-Content $PlanPath | Where-Object { $_ -match '^\|\s*(\d+)\s*\|\s
     [pscustomobject]@{ number = $n; name = $name; status = $status; tasks = $tasks; tokens = [long]$tokens }
 })
 
+$postmanInfo = Get-ScheduledTaskInfo -TaskName "Moonlight Control Postman" -ErrorAction SilentlyContinue
+$postmanDb = Join-Path $env:LOCALAPPDATA "moonlight-control\postman.json"
+$postmanState = if (Test-Path $postmanDb) { Get-Content $postmanDb -Raw | ConvertFrom-Json }
+$postmanTask = if (-not $postmanInfo) { "Task not installed" } elseif ($postmanState.pausedUntil) { "Paused until " + [DateTimeOffset]::FromUnixTimeSeconds($postmanState.pausedUntil).LocalDateTime } else { "Watching $(@($postmanState.openPrs).Count) open PRs. Last run result $($postmanInfo.LastTaskResult)" }
+$postmanRunning = $postmanInfo -and ((Get-Date) - $postmanInfo.LastRunTime).TotalMinutes -lt 3
+
 $machine = @($Issues | Where-Object { $_.labels.name -contains "machine" })
 
 [pscustomobject]@{
@@ -70,6 +76,7 @@ $machine = @($Issues | Where-Object { $_.labels.name -contains "machine" })
     progress   = $Progress
     agents    = @(
         (Add-Usage @{ role = "lead"; state = $leadState; wait_for = $(if ($lead.state -eq "waiting") { "usage limit" } else { "" }); task = $leadTask; updated_at = $(if ($lastLead) { $lastLead.endedAt } else { "" }) }),
+        [pscustomobject]@{ role = "postman"; state = $(if ($postmanRunning) { "working" } elseif ($postmanInfo) { "failed" } else { "off" }); task = $postmanTask; updated_at = $(if ($postmanInfo) { $postmanInfo.LastRunTime.ToString("o") } else { "" }) },
         (Add-Usage @{ role = "builder"; state = $(if ($running) { "working" } else { "idle" }); task = $builderTask; updated_at = $(if ($builderAt) { $builderAt } else { "" }) }),
         (Get-CiAgent "tester" "FUNCTIONAL-TEST" "functional-test.yml"),
         (Get-CiAgent "reviewer" "REVIEW" "review.yml"),
