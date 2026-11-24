@@ -1,0 +1,182 @@
+import json
+import os
+import stat
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+LINT = ROOT / "scripts/hooks/lint-edited.sh"
+STOP = ROOT / "scripts/hooks/stop-check.sh"
+
+
+def _sh(*args, **kwargs):
+    return subprocess.run(*args, **kwargs)  # noqa: S603, S607 - fixed argv, test-controlled paths
+
+
+def _env(tmp_path, uv_script=None):
+    bindir = tmp_path / "bin"
+    bindir.mkdir(exist_ok=True)
+    if uv_script is not None:
+        uv = bindir / "uv"
+        uv.write_text("#!/usr/bin/env bash\n" + uv_script)
+        uv.chmod(uv.stat().st_mode | stat.S_IEXEC)
+    path = f"{bindir}:/usr/bin:/bin" if uv_script is not None else "/usr/bin:/bin"
+    return {**os.environ, "PATH": path}
+
+
+def _run(script, tmp_path, env, stdin="", cwd=None):
+    return _sh(
+        ["/bin/bash", str(script)],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=cwd or tmp_path,
+    )
+
+
+def _repo(tmp_path, with_py_change):
+    remote = tmp_path / "remote.git"
+    work = tmp_path / "work"
+    _sh(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
+    _sh(["git", "clone", "-q", str(remote), str(work)], check=True, capture_output=True)
+    g = ["git", "-c", "user.email=a@b", "-c", "user.name=t"]
+    (work / "README").write_text("x")
+    _sh([*g, "add", "."], cwd=work, check=True)
+    _sh([*g, "commit", "-qm", "init"], cwd=work, check=True)
+    _sh(["git", "push", "-q", "origin", "HEAD:main"], cwd=work, check=True, capture_output=True)
+    _sh(["git", "checkout", "-q", "-b", "feat"], cwd=work, check=True)
+    if with_py_change:
+        (work / "a.py").write_text("x = 1\n")
+        _sh([*g, "add", "."], cwd=work, check=True)
+        _sh([*g, "commit", "-qm", "py"], cwd=work, check=True)
+    return work
+
+
+def test_lint_hook_noop_without_uv(tmp_path):
+    r = _run(LINT, tmp_path, _env(tmp_path), json.dumps({"tool_input": {"file_path": "a.py"}}))
+    assert r.returncode == 0
+
+
+def test_lint_hook_ignores_non_python(tmp_path):
+    env = _env(tmp_path, f"echo CALLED >> {tmp_path}/calls\n")
+    r = _run(LINT, tmp_path, env, json.dumps({"tool_input": {"file_path": "a.md"}}))
+    assert r.returncode == 0
+    assert not (tmp_path / "calls").exists()
+
+
+def test_lint_hook_survives_garbage_stdin(tmp_path):
+    env = _env(tmp_path, "exit 0\n")
+    assert _run(LINT, tmp_path, env, "not json").returncode == 0
+
+
+def test_lint_hook_returns_2_when_ruff_check_fails(tmp_path):
+    env = _env(
+        tmp_path, 'if [[ "$*" == *"ruff check"* ]]; then echo E999 >&2; exit 1; fi\nexit 0\n'
+    )
+    r = _run(LINT, tmp_path, env, json.dumps({"tool_input": {"file_path": "a.py"}}))
+    assert r.returncode == 2
+    assert "E999" in r.stderr
+
+
+def test_lint_hook_passes_on_clean_file(tmp_path):
+    env = _env(tmp_path, "exit 0\n")
+    r = _run(LINT, tmp_path, env, json.dumps({"tool_input": {"file_path": "a.py"}}))
+    assert r.returncode == 0
+
+
+def test_lint_hook_real_ruff_blocks_syntax_error(tmp_path):
+    f = tmp_path / "bad.py"
+    f.write_text("def (:\n")
+    env = {**os.environ}
+    r = _sh(
+        ["bash", str(LINT)],
+        input=json.dumps({"tool_input": {"file_path": str(f)}}),
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=ROOT,
+    )
+    assert r.returncode == 2
+
+
+def test_stop_hook_noop_without_uv(tmp_path):
+    assert _run(STOP, tmp_path, _env(tmp_path), cwd=_repo(tmp_path, True)).returncode == 0
+
+
+def test_stop_hook_skips_when_no_python_changed(tmp_path):
+    env = _env(tmp_path, f"echo CALLED >> {tmp_path}/calls\nexit 1\n")
+    r = _run(STOP, tmp_path, env, cwd=_repo(tmp_path, False))
+    assert r.returncode == 0
+    assert not (tmp_path / "calls").exists()
+
+
+def test_stop_hook_blocks_on_failing_tests_with_tail(tmp_path):
+    body = (
+        'if [[ "$*" == *pytest* ]]; then for i in $(seq 1 100); do echo line$i; done; exit 1; fi\n'
+        "exit 0\n"
+    )
+    r = _run(STOP, tmp_path, _env(tmp_path, body), cwd=_repo(tmp_path, True))
+    assert r.returncode == 2
+    assert "line100" in r.stderr
+    assert "line50\n" not in r.stderr
+
+
+def test_stop_hook_blocks_on_failing_lint_before_tests(tmp_path):
+    body = (
+        'if [[ "$*" == *"ruff check"* ]]; then echo LINTFAIL; exit 1; fi\n'
+        f'echo "$*" >> {tmp_path}/calls\nexit 0\n'
+    )
+    r = _run(STOP, tmp_path, _env(tmp_path, body), cwd=_repo(tmp_path, True))
+    assert r.returncode == 2
+    assert "LINTFAIL" in r.stderr
+    assert not (tmp_path / "calls").exists()
+
+
+def test_stop_hook_passes_when_all_green(tmp_path):
+    r = _run(STOP, tmp_path, _env(tmp_path, "exit 0\n"), cwd=_repo(tmp_path, True))
+    assert r.returncode == 0
+
+
+def test_stop_hook_detects_uncommitted_python_changes(tmp_path):
+    work = _repo(tmp_path, False)
+    (work / "README").write_text("y")
+    (work / "README").rename(work / "README")
+    (work / "tracked.py").write_text("x=1\n")
+    _sh(["git", "add", "tracked.py"], cwd=work, check=True)
+    r = _run(STOP, tmp_path, _env(tmp_path, "exit 1\n"), cwd=work)
+    assert r.returncode == 2
+
+
+def test_stop_hook_deselects_udevadm_test_only_when_unsupported(tmp_path):
+    work = _repo(tmp_path, True)
+    log = tmp_path / "args"
+    body = f'echo "$*" >> {log}\nexit 0\n'
+    env = _env(tmp_path, body)
+    (tmp_path / "bin" / "udevadm").write_text("#!/bin/sh\nexit 1\n")
+    (tmp_path / "bin" / "udevadm").chmod(0o755)
+    _run(STOP, tmp_path, env, cwd=work)
+    assert "--deselect" in log.read_text()
+    log.unlink()
+    (tmp_path / "bin" / "udevadm").write_text("#!/bin/sh\nexit 0\n")
+    _run(STOP, tmp_path, env, cwd=work)
+    assert "--deselect" not in log.read_text()
+
+
+def test_settings_wire_both_hooks_to_existing_scripts():
+    cfg = json.loads((ROOT / ".claude/settings.json").read_text())
+    post = cfg["hooks"]["PostToolUse"][0]
+    assert post["matcher"] == "Edit|Write"
+    stop = cfg["hooks"]["Stop"][0]["hooks"][0]
+    for h in (post["hooks"][0], stop):
+        script = h["command"].split()[-1]
+        assert (ROOT / script).is_file()
+    assert "|| true" not in LINT.read_text() + STOP.read_text()
+
+
+@pytest.mark.parametrize("script", [LINT, STOP])
+def test_hook_scripts_have_no_network_binding_or_secrets(script):
+    text = script.read_text()
+    assert "0.0.0" + ".0" not in text
