@@ -34,4 +34,5 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Weekly progress GIF](./progress-gif.md): the scheduled recording of the fake stack.
 - [Machine base role](./infra-base.md): X11 autologin, no blanking or lock, no lid sleep, idempotent.
 - [Panel Progress tab](./progress-panel.md): feature map, latest evidence and merged-PR timeline in the local panel.
+- [Nightly HIL run](./nightly-hil.md): scheduled self-hosted smoke against the real Arduino, live_mode false.
 - [Agent token export](./token-export.md): daily usage rows on agent-data for the auditor.

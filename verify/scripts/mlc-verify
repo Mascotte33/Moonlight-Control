@@ -166,6 +166,26 @@ def serial(lines: list[str], evidence: str) -> None:
     print(f"evidence: {out}")
 
 
+def hil(evidence: str, live: str = "false", agent: str = "") -> None:
+    m = meta()
+    out = EVIDENCE / m["run_id"] / evidence
+    proc = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
+        ["uv", "run", "--quiet", "mlc-fake-arduino"], cwd=REPO, stdout=subprocess.PIPE, text=True, start_new_session=True
+    )
+    try:
+        tty = proc.stdout.readline().strip()
+        result = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["uv", "run", "--quiet", "mlc-hil-smoke", "--port", tty, "--out", str(out), "--skip-session-checks",
+             "--agent", agent or f"http://127.0.0.1:{m['port']}"],
+            cwd=REPO, env={**os.environ, "MLC_LIVE_MODE": live}, capture_output=True, text=True, check=False,
+        )
+    finally:
+        os.killpg(proc.pid, signal.SIGTERM)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "console.txt").write_text(f"exit={result.returncode}\n{result.stdout}{result.stderr}")
+    print(f"exit={result.returncode}\n{result.stdout}{result.stderr}evidence: {out}")
+
+
 def ansible(evidence: str) -> None:
     out = EVIDENCE / time.strftime("ansible-%Y%m%d-%H%M%S") / evidence
     out.mkdir(parents=True)
@@ -198,7 +218,8 @@ mlc-verify doctor                  read-only health of the current run
 mlc-verify http <path> <name>      GET from the agent, save evidence <name>.json
 mlc-verify cmd <command> <name>    send a command.v1 to the bot, save evidence
 mlc-verify serial <name> <line>... talk to a fresh firmware emulator, save transcript
-mlc-verify ansible <name>          converge the base role twice in a Mint-like container, verify
+mlc-verify hil <name> [live] [agent] run mlc-hil-smoke on a fresh emulator against this run's agent
+mlc-verify ansible <name>         converge the base role twice in a Mint-like container, verify
 mlc-verify panel <cache> <name>    screenshot the panel Progress tab built from evidence cache dir <cache>
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 
@@ -213,6 +234,7 @@ def main(argv: list[str]) -> None:
         "http": lambda: http(rest[0], rest[1]),
         "cmd": lambda: cmd(rest[0], rest[1]),
         "serial": lambda: serial(rest[1:], rest[0]),
+        "hil": lambda: hil(*rest[:3]),
         "ansible": lambda: ansible(rest[0]),
         "panel": lambda: panel(rest[0], rest[1]),
         "cleanup": cleanup,

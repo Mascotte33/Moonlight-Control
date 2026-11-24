@@ -1,0 +1,51 @@
+name: Nightly HIL
+on:
+  schedule:
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nightly-hil
+  cancel-in-progress: false
+env:
+  MLC_LIVE_MODE: "false"
+  MLC_BIND: "127.0.0.1"
+  MLC_PORT: "8787"
+  MLC_ARDUINO: /dev/moonlight-arduino
+jobs:
+  hil:
+    runs-on: [self-hosted, linux, moonlight]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - name: Assert live_mode is false
+        run: test "$MLC_LIVE_MODE" = "false"
+      - name: Start agent on 127.0.0.1
+        run: |
+          mkdir -p "$RUNNER_TEMP/hil"
+          nohup .venv/bin/mlc-agent >"$RUNNER_TEMP/hil/agent.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/hil/agent.pid"
+          for _ in $(seq 1 30); do
+            curl -fsS "http://127.0.0.1:$MLC_PORT/health" > "$RUNNER_TEMP/hil/health.json" && exit 0
+            sleep 1
+          done
+          exit 1
+      - name: Stop-path regression tests
+        run: uv run pytest -q tests/test_fake_arduino.py tests/test_fake_bot.py tests/test_hil_firmware_smoke.py
+      - name: Firmware smoke against the attached Arduino
+        run: uv run mlc-hil-smoke --port "$MLC_ARDUINO" --agent "http://127.0.0.1:$MLC_PORT" --out "$RUNNER_TEMP/hil"
+      - name: Stop agent
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/hil/agent.pid" ]; then kill "$(cat "$RUNNER_TEMP/hil/agent.pid")" || true; fi
+          journalctl --user -n 200 --no-pager > "$RUNNER_TEMP/hil/journal.log" 2>&1 || true
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-hil-logs
+          path: ${{ runner.temp }}/hil
+          retention-days: 14
