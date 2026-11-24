@@ -8,6 +8,9 @@ description: Weekly self-audit. Reviews the whole codebase against the risk regi
 3. Metrics: find the metric furthest from its target over the last 2 weeks. Find its most common
    cause in the log and lessons. Open one `self-improvement` issue with a concrete change to a
    skill, CLAUDE.md, a hook or CI that targets it.
+3b. Tokens: read `tokens.jsonl` on branch `agent-data` (last 2 weeks, per role and per run). Name the
+   biggest consumer and its cause (re-reads, long logs, too many turns, wrong model or effort, runs that
+   changed nothing) and open one `self-improvement` issue that cuts it without weakening any check.
 4. Instructions health: CLAUDE.md under ~80 lines; no contradictory or stale rules; lessons whose
    prevention is now a test can be archived to the bottom.
 5. Skills: update functional-test with any new failure scenario that escaped before.
