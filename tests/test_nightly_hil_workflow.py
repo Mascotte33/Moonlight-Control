@@ -92,7 +92,10 @@ def test_failure_uploads_logs_and_agent_is_always_stopped():
     smoke = _step_index(lambda s: "mlc-hil-smoke" in s.get("run", ""))
     report = _step_index(lambda s: s.get("name") == "Require smoke report")
     assert steps[report]["if"] == "always()"
-    assert steps[report]["run"].strip() == 'test -s "$RUNNER_TEMP/hil/hil-smoke.json"'
+    assert steps[report]["run"].strip().splitlines() == [
+        'test -s "$RUNNER_TEMP/hil/hil-smoke.json"',
+        'uv run python -m mlc.hil.report_check "$RUNNER_TEMP/hil/hil-smoke.json"',
+    ]
     assert '--out "$RUNNER_TEMP/hil"' in steps[smoke]["run"]
     assert smoke < stop < up
     assert smoke < report < up

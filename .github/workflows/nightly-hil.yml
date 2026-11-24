@@ -44,7 +44,9 @@ jobs:
           journalctl --user -n 200 --no-pager > "$RUNNER_TEMP/hil/journal.log" 2>&1 || true
       - name: Require smoke report
         if: always()
-        run: test -s "$RUNNER_TEMP/hil/hil-smoke.json"
+        run: |
+          test -s "$RUNNER_TEMP/hil/hil-smoke.json"
+          uv run python -m mlc.hil.report_check "$RUNNER_TEMP/hil/hil-smoke.json"
       - name: Upload logs
         if: failure() || cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
