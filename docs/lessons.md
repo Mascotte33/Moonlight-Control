@@ -11,6 +11,11 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-11-24 — HIL stop path skips the final release on interrupt; report check accepts `{}` (PR #40)
+- What happened: Hardened nightly HIL passed review with 3 findings: `Require smoke report` only checks `test -s`, so `{}` passes; a KeyboardInterrupt during the serial exchange skips the final firmware `X` (pre-existing, not fixed here); static workflow tests cannot show cancel behaviour.
+- Root cause: Stop-path tests cover only the normal return, never an interrupt mid-exchange, and the report check was tested for missing or empty files but not for content.
+- Prevention: skill step proposed for functional-test 5c (not applied: .claude/ out of scope this run); test to add with the fix in tests/test_hil_firmware_smoke.py: KeyboardInterrupt on `P` must still send the final `X`. Not added now, it would turn main red before the fix lands.
+
 ## 2026-11-24 — Stop hook ran its checks from the session cwd, not the repo root (PR #22)
 - What happened: From a subdirectory the stop hook ran ruff and pytest in that folder, so a green tree blocked the builder; a fix round was needed to add cd to the repo root.
 - Root cause: The hook commands assumed the session cwd was the repo root, and no test started the hook from a subdirectory until the reviewer asked for one.
