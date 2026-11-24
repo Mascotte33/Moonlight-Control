@@ -46,7 +46,7 @@ def test_every_uses_line_keeps_its_tag_as_a_comment_and_no_tag_ref_remains():
     assert not re.search(r"uses:\s*\S+@(v\d|main|master)", WORKFLOW)
 
 
-@pytest.mark.parametrize("content", [None, ""])
+@pytest.mark.parametrize("content", [None, "", "{}", "[]", '{"ok": true}'])
 def test_require_report_fails_when_report_is_missing_or_empty(tmp_path, content):
     (tmp_path / "hil").mkdir()
     if content is not None:

@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 from mlc.hil.firmware_smoke import run_firmware_smoke
 from mlc.hil.preflight import live_mode_off, modemmanager_off, port_present, screen_unlocked
 from mlc.hil.serial_line import SerialLine
+from mlc.hil.sigterm import sigterm_raises
 
 LOOPBACK = {"127.0.0.1", "localhost"}
 
@@ -37,7 +38,7 @@ def run(args: argparse.Namespace) -> dict:
         checks += [modemmanager_off(), screen_unlocked()]
     transcript: list[dict] = []
     if checks[0]["ok"] and checks[1]["ok"]:
-        with SerialLine(args.port, args.timeout) as line:
+        with sigterm_raises(), SerialLine(args.port, args.timeout) as line:
             transcript = run_firmware_smoke(line.exchange)
     released = bool(transcript) and transcript[-1]["sent"] == "X" and transcript[-1]["ok"]
     ok = all(c["ok"] for c in checks) and bool(transcript) and all(t["ok"] for t in transcript)

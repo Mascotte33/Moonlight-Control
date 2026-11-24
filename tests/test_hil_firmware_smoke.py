@@ -67,3 +67,34 @@ def test_release_leaves_nothing_held_even_after_a_prior_hold():
     assert emu.anything_held
     run_firmware_smoke(Recorder(emu))
     assert not emu.anything_held
+
+
+class Interrupting(Recorder):
+    def __init__(self, exc, on="P", emu=None):
+        super().__init__(emu)
+        self.exc = exc
+        self.on = on
+
+    def __call__(self, line):
+        if line == self.on and self.on not in self.sent:
+            self.sent.append(line)
+            raise self.exc
+        return super().__call__(line)
+
+
+@pytest.mark.parametrize("exc", [KeyboardInterrupt(), SystemExit(1)])
+def test_interrupt_during_exchange_still_sends_x_and_propagates(exc):
+    emu = FirmwareEmulator()
+    emu.process_line("D shift+w")
+    rec = Interrupting(exc, emu=emu)
+    with pytest.raises(type(exc)):
+        run_firmware_smoke(rec)
+    assert rec.sent == ["X", "P", "X"]
+    assert not emu.anything_held
+
+
+def test_interrupt_on_the_first_exchange_still_sends_x():
+    rec = Interrupting(KeyboardInterrupt(), on="X")
+    with pytest.raises(KeyboardInterrupt):
+        run_firmware_smoke(rec)
+    assert rec.sent == ["X", "X"]

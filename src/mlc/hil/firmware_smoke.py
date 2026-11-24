@@ -26,11 +26,16 @@ def run_firmware_smoke(
             raise UnsafeLineError(
                 f"{line!r} is not allowed in the HIL smoke: it could send game input"
             )
-    transcript = []
-    for line, expected in steps:
-        transcript.append(_step(exchange, line, expected))
-        if not transcript[-1]["ok"]:
-            break
-    if transcript[-1]["sent"] != "X" or not transcript[-1]["ok"]:
-        transcript.append(_step(exchange, "X", "OK"))
+    transcript: list[dict] = []
+    finished = False
+    try:
+        for line, expected in steps:
+            transcript.append(_step(exchange, line, expected))
+            if not transcript[-1]["ok"]:
+                break
+        finished = True
+    finally:
+        released = bool(transcript) and transcript[-1]["sent"] == "X" and transcript[-1]["ok"]
+        if not (finished and released):
+            transcript.append(_step(exchange, "X", "OK"))
     return transcript
