@@ -132,6 +132,15 @@ def cmd(name: str, evidence: str) -> None:
     print(f"evidence: {out}")
 
 
+def panel(cache: str, name: str) -> None:
+    out = EVIDENCE / meta()["run_id"] / f"{name}.png"
+    subprocess.run(  # noqa: S603
+        ["uv", "run", "--quiet", "--with", "playwright", "python", str(REPO / "verify/scripts/mlc-panel-shot"), cache, str(out)],  # noqa: S607
+        check=True,
+    )
+    print(f"evidence: {out}")
+
+
 def serial(lines: list[str], evidence: str) -> None:
     rd = run_dir()
     proc = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
@@ -190,6 +199,7 @@ mlc-verify http <path> <name>      GET from the agent, save evidence <name>.json
 mlc-verify cmd <command> <name>    send a command.v1 to the bot, save evidence
 mlc-verify serial <name> <line>... talk to a fresh firmware emulator, save transcript
 mlc-verify ansible <name>          converge the base role twice in a Mint-like container, verify
+mlc-verify panel <cache> <name>    screenshot the panel Progress tab built from evidence cache dir <cache>
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 
 
@@ -204,6 +214,7 @@ def main(argv: list[str]) -> None:
         "cmd": lambda: cmd(rest[0], rest[1]),
         "serial": lambda: serial(rest[1:], rest[0]),
         "ansible": lambda: ansible(rest[0]),
+        "panel": lambda: panel(rest[0], rest[1]),
         "cleanup": cleanup,
     }
     if op not in actions:

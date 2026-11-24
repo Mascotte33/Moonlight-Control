@@ -174,7 +174,8 @@ $tmp = Join-Path $state "panel-data.js.tmp"
 Move-Item -Force $tmp (Join-Path $state "panel-data.js")
 Copy-Item -Force (Join-Path $PSScriptRoot "panel.html") (Join-Path $state "panel.html")
 
-$status = & (Join-Path $PSScriptRoot "status-snapshot.ps1") -Data $data -Issues $issues -Prs $prs -Milestones $milestones -Usage $usage -AllIssues $allIssues -PlanPath (Join-Path $repo "docs/plan.md")
+$progress = & (Join-Path $PSScriptRoot "get-progress.ps1") -EvidenceDir (Join-Path $state "evidence")
+$status = & (Join-Path $PSScriptRoot "status-snapshot.ps1") -Data $data -Issues $issues -Prs $prs -Milestones $milestones -Usage $usage -AllIssues $allIssues -PlanPath (Join-Path $repo "docs/plan.md") -Progress $progress
 $tmp = Join-Path $state "status.json.tmp"
 [IO.File]::WriteAllText($tmp, ($status | ConvertTo-Json -Depth 8 -Compress), $utf8)
 Move-Item -Force $tmp (Join-Path $state "status.json")

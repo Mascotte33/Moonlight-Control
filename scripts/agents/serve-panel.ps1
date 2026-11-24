@@ -10,6 +10,7 @@ function Send-Reply($context, [int]$status, [byte[]]$body, $type) {
     $context.Response.StatusCode = $status
     if ($type) { $context.Response.ContentType = $type }
     $context.Response.Headers["Cache-Control"] = "no-store"
+    $context.Response.Headers["X-Content-Type-Options"] = "nosniff"
     $context.Response.OutputStream.Write($body, 0, $body.Length)
     $context.Response.Close()
 }
@@ -21,6 +22,12 @@ while ($listener.IsListening) {
         if ($path -eq "/refresh" -and $context.Request.HttpMethod -eq "POST") {
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $writer | Out-Null
             Send-Reply $context 200 ([Text.Encoding]::UTF8.GetBytes("ok")) "text/plain"
+            continue
+        }
+        if ($path -match '^/evidence/pr-\d+/[\w.-]+/[\w.-]+\.png$' -and $path -notmatch '\.\.') {
+            $shot = Join-Path $state ($path.TrimStart("/") -replace "/", "\")
+            if (Test-Path $shot) { Send-Reply $context 200 ([IO.File]::ReadAllBytes($shot)) "image/png" }
+            else { Send-Reply $context 404 ([Text.Encoding]::UTF8.GetBytes("not found")) "text/plain" }
             continue
         }
         $name = [IO.Path]::GetFileName($path)
