@@ -1,0 +1,34 @@
+---
+- name: Install runner dependencies
+  ansible.builtin.apt:
+    name: "{{ github_runner_packages }}"
+    state: present
+    cache_valid_time: 3600
+
+- name: Create the runner directory
+  ansible.builtin.file:
+    path: "{{ github_runner_dir }}"
+    state: directory
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: "0755"
+
+- name: Download the pinned runner release
+  ansible.builtin.get_url:
+    url: https://github.com/actions/runner/releases/download/v{{ github_runner_version }}/actions-runner-linux-x64-{{ github_runner_version }}.tar.gz
+    dest: /var/cache/actions-runner-linux-x64-{{ github_runner_version }}.tar.gz
+    checksum: sha256:{{ github_runner_sha256 }}
+    owner: root
+    group: root
+    mode: "0644"
+  register: github_runner_download
+
+- name: Unpack the runner
+  ansible.builtin.unarchive:
+    src: /var/cache/actions-runner-linux-x64-{{ github_runner_version }}.tar.gz
+    dest: "{{ github_runner_dir }}"
+    remote_src: true
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    creates: "{{ github_runner_dir }}/config.sh"
+  when: not (ansible_check_mode and github_runner_download is changed)

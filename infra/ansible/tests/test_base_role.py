@@ -64,7 +64,12 @@ def site_imports() -> list[str]:
 
 
 def test_site_prepares_the_laptop_before_joining_the_tailnet():
-    assert site_imports() == ["base.yml", "arduino_udev.yml", "tailscale.yml"]
+    assert site_imports() == [
+        "base.yml",
+        "arduino_udev.yml",
+        "tailscale.yml",
+        "github_runner.yml",
+    ]
 
 
 def test_feature_map_states_the_site_order_that_site_yml_runs():

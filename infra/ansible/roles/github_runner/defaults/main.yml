@@ -1,0 +1,22 @@
+---
+github_runner_repo: Mascotte33/Moonlight-Control
+github_runner_token: ""
+github_runner_name: "{{ inventory_hostname_short }}"
+github_runner_labels:
+  - self-hosted
+  - linux
+  - moonlight
+github_runner_user: github-runner
+github_runner_groups:
+  - dialout
+github_runner_dir: /opt/actions-runner
+github_runner_version: 2.338.2
+github_runner_sha256: baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
+github_runner_service: actions-runner
+github_runner_packages:
+  - acl
+  - libicu74
+  - libkrb5-3
+  - liblttng-ust1t64
+  - libssl3t64
+  - zlib1g
