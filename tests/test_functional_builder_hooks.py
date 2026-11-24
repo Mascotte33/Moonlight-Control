@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -15,6 +16,16 @@ def _sh(*args, **kwargs):
     return subprocess.run(*args, **kwargs)  # noqa: S603, S607 - fixed argv, test-controlled paths
 
 
+def _bare_bin(tmp_path):
+    bare = tmp_path / "barebin"
+    bare.mkdir(exist_ok=True)
+    for tool in ("git", "bash", "python3", "seq", "tail"):
+        link = bare / tool
+        if not link.exists():
+            link.symlink_to(shutil.which(tool))
+    return bare
+
+
 def _env(tmp_path, uv_script=None):
     bindir = tmp_path / "bin"
     bindir.mkdir(exist_ok=True)
@@ -22,7 +33,7 @@ def _env(tmp_path, uv_script=None):
         uv = bindir / "uv"
         uv.write_text("#!/usr/bin/env bash\n" + uv_script)
         uv.chmod(uv.stat().st_mode | stat.S_IEXEC)
-    path = f"{bindir}:/usr/bin:/bin" if uv_script is not None else "/usr/bin:/bin"
+    path = f"{bindir}:/usr/bin:/bin" if uv_script is not None else str(_bare_bin(tmp_path))
     env = {k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"}
     return {**env, "PATH": path}
 
@@ -141,10 +152,33 @@ def test_stop_hook_passes_when_all_green(tmp_path):
     assert r.returncode == 0
 
 
-def test_stop_hook_detects_uncommitted_python_changes(tmp_path):
+def test_stop_hook_detects_untracked_python_files(tmp_path):
     work = _repo(tmp_path, False)
-    (work / "README").write_text("y")
-    (work / "README").rename(work / "README")
+    (work / "new.py").write_text("x=1\n")
+    assert _run(STOP, tmp_path, _env(tmp_path, "exit 1\n"), cwd=work).returncode == 2
+
+
+def test_stop_hook_detects_uv_lock_change(tmp_path):
+    work = _repo(tmp_path, False)
+    (work / "uv.lock").write_text("v1\n")
+    assert _run(STOP, tmp_path, _env(tmp_path, "exit 1\n"), cwd=work).returncode == 2
+
+
+@pytest.mark.parametrize(("flag", "code"), [("true", 0), ("false", 2)])
+def test_stop_hook_honours_stop_hook_active(tmp_path, flag, code):
+    work = _repo(tmp_path, True)
+    r = _run(
+        STOP,
+        tmp_path,
+        _env(tmp_path, "exit 1\n"),
+        stdin=json.dumps({"stop_hook_active": flag == "true"}),
+        cwd=work,
+    )
+    assert r.returncode == code
+
+
+def test_stop_hook_detects_staged_python_changes(tmp_path):
+    work = _repo(tmp_path, False)
     (work / "tracked.py").write_text("x=1\n")
     _sh(["git", "add", "tracked.py"], cwd=work, check=True)
     r = _run(STOP, tmp_path, _env(tmp_path, "exit 1\n"), cwd=work)
@@ -159,11 +193,11 @@ def test_stop_hook_deselects_udevadm_test_only_when_unsupported(tmp_path):
     (tmp_path / "bin" / "udevadm").write_text("#!/bin/sh\nexit 1\n")
     (tmp_path / "bin" / "udevadm").chmod(0o755)
     _run(STOP, tmp_path, env, cwd=work)
-    assert "--deselect" in log.read_text()
+    assert "not udevadm_verify" in log.read_text()
     log.unlink()
     (tmp_path / "bin" / "udevadm").write_text("#!/bin/sh\nexit 0\n")
     _run(STOP, tmp_path, env, cwd=work)
-    assert "--deselect" not in log.read_text()
+    assert "udevadm_verify" not in log.read_text()
 
 
 def test_settings_wire_both_hooks_to_existing_scripts():
@@ -178,7 +212,7 @@ def test_settings_wire_both_hooks_to_existing_scripts():
 
 
 @pytest.mark.parametrize("script", [LINT, STOP])
-def test_hook_scripts_have_no_network_binding_or_secrets(script):
+def test_hook_scripts_do_not_bind_all_interfaces(script):
     text = script.read_text()
     assert "0.0.0" + ".0" not in text
 
