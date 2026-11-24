@@ -10,7 +10,7 @@ files=$(gh api --paginate "repos/$repo/pulls/$pr/files" --jq '.[].filename')
 testable=false
 while IFS= read -r f; do
   case "$f" in
-    docs/*|*.md|.claude/agents/*|.github/*) ;;
+    docs/*|*.md|.claude/agents/*) ;;
     "") ;;
     *) testable=true ;;
   esac
