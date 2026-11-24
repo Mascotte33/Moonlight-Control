@@ -1,0 +1,351 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Agent Team</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #f4f4f2; --panel: #ffffff; --line: #dcdcd8; --fg: #1b1b1a; --muted: #5c5c58;
+  --bar: #d8d8d4; --fill: #5c5c58; --accent: #2f5fd0;
+  --crit: #b42323; --crit-bg: rgba(180,35,35,0.08); --warn: #8a5a00; --warn-line: #d99a14; --warn-bg: rgba(217,154,20,0.10);
+  --good: #1d7a1d; --on-crit: #ffffff;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #161616; --panel: #1e1e1e; --line: #2e2e2e; --fg: #ececec; --muted: #a3a3a3;
+  --bar: #2e2e2e; --fill: #a3a3a3; --accent: #8fb0ff;
+  --crit: #ff8a8a; --crit-bg: rgba(208,59,59,0.14); --warn: #fab219; --warn-line: #fab219; --warn-bg: rgba(250,178,25,0.10);
+  --good: #3ccf3c; --on-crit: #0b0b0b; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #161616; --panel: #1e1e1e; --line: #2e2e2e; --fg: #ececec; --muted: #a3a3a3;
+  --bar: #2e2e2e; --fill: #a3a3a3; --accent: #8fb0ff;
+  --crit: #ff8a8a; --crit-bg: rgba(208,59,59,0.14); --warn: #fab219; --warn-line: #fab219; --warn-bg: rgba(250,178,25,0.10);
+  --good: #3ccf3c; --on-crit: #0b0b0b; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 14px; }
+.wrap { max-width: 1200px; margin: 0 auto; padding-block: 20px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
+h1 { margin: 0; font-size: 20px; text-wrap: balance; }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+button { font: inherit; min-height: 40px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.h2 { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.needs { border: 2px solid var(--warn-line); background: var(--warn-bg); }
+.needs.clear { border: 1px solid var(--line); background: var(--panel); }
+.needs ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.needs li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.needs li b { font-weight: 600; }
+.progress { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.pct { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bar { height: 8px; border-radius: 4px; background: var(--bar); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--fill); border-radius: 4px; }
+.team { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.agent .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.agent .name { font-weight: 700; }
+.chip { padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; white-space: nowrap; border: 1px solid var(--line); }
+.s-working { background: #d9704f; border-color: #d9704f; color: #1a0d08; }
+.s-needs, .s-failed { background: #e5534b; border-color: #e5534b; color: #fff; }
+.s-idle { background: #2ea043; border-color: #2ea043; color: #fff; }
+.s-off { color: var(--muted); }
+.agent.needs-me { border: 2px solid var(--warn-line); }
+.agent.failed { border: 2px solid var(--crit); }
+.model { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.task { min-height: 2.6em; overflow-wrap: anywhere; }
+.row { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.about { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.usage { white-space: pre-line; flex-direction: column; gap: 2px; }
+:root { --ok: #2ea043; --hot: #d9704f; }
+#roadmap { display: flex; flex-direction: column; }
+.rm-row { display: grid; grid-template-columns: minmax(140px, 260px) 1fr 48px; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.rm-row:first-child { border-top: 0; }
+.rm-name { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.rm-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; border: 2px solid var(--bar); color: var(--muted); }
+.rm-row.done .rm-n { background: var(--ok); border-color: var(--ok); color: #fff; }
+.rm-row.current .rm-n { border-color: var(--hot); color: var(--hot); }
+.rm-row.later .rm-name { color: var(--muted); font-weight: 500; }
+.rm-track { position: relative; display: flex; align-items: flex-start; justify-content: space-around; gap: 12px; min-height: 44px; }
+.rm-track::before { content: ""; position: absolute; left: 0; right: 0; top: 13px; height: 3px; border-radius: 2px; background: var(--bar); }
+.rm-row.done .rm-track::before { background: var(--ok); }
+.rm-row.current .rm-track::before { background: var(--hot); }
+.rm-task { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; }
+.rm-box { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; background: var(--panel); border: 2px solid var(--muted); font-weight: 800; font-size: 16px; color: #fff; }
+.rm-task.done .rm-box { background: var(--ok); border-color: var(--ok); }
+.rm-task:hover .rm-box { border-color: var(--accent); }
+.rm-num { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rm-track:has(.rm-empty) { align-items: center; justify-content: center; }
+.rm-track:has(.rm-empty)::before { top: calc(50% - 1px); }
+.rm-empty { position: relative; align-self: center; font-size: 12.5px; color: var(--muted); background: var(--panel); padding: 0 8px; }
+.rm-count { text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .rm-row { grid-template-columns: 1fr 40px; } .rm-track { grid-column: 1 / -1; grid-row: 2; } }
+.notice { font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+@media (max-width: 640px) { .progress { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: no-preference) { .bar > i { transition: width .4s ease; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Moonlight Control · Agent team</h1>
+    <span class="muted small" id="fresh">Loading</span>
+    <span class="muted small" id="live-state"></span>
+    <button id="refresh">Refresh now</button>
+  </header>
+
+  <section class="card needs clear" id="needs" aria-live="polite">
+    <h2 class="h2">Needs you</h2>
+    <p class="muted" id="needs-empty" style="margin:0">Nothing needs you right now.</p>
+    <ul id="needs-list"></ul>
+  </section>
+
+  <section class="progress">
+    <div class="card">
+      <h2 class="h2">Current phase</h2>
+      <div class="pct" id="phase-pct">–</div>
+      <div class="bar" aria-hidden="true"><i id="phase-bar" style="width:0%"></i></div>
+      <div class="row"><span id="phase-name">No phase reported yet</span><span id="phase-count"></span></div>
+    </div>
+    <div class="card">
+      <h2 class="h2">Whole project</h2>
+      <div class="pct" id="all-pct">–</div>
+      <div class="bar" aria-hidden="true"><i id="all-bar" style="width:0%"></i></div>
+      <div class="row"><span id="all-name">Phases 0 to 9</span><span id="all-count"></span></div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Phases">
+    <h2 class="h2">Phases and tasks</h2>
+    <div id="roadmap"></div>
+  </section>
+
+  <section class="team" id="team" aria-label="Agents"></section>
+
+  <p class="notice" id="sources">Data comes from GitHub and the Lead and builder logs on this PC. A script refreshes it every minute, and Refresh now pulls it immediately. No AI involved. Tester and reviewer show cost because GitHub logs no token counts.</p>
+</div>
+
+<script>
+const ROLES = [
+  { role: "lead", label: "Lead", model: "Sonnet 5.5 · medium effort", about: "Runs on a schedule. Plans the phase into issues, starts builders, merges green PRs." },
+  { role: "builder", label: "Builder", model: "Opus 5.5 high on safety issues · Sonnet 5.5 high otherwise", about: "Builds one issue on its own branch and drives its PR to green." },
+  { role: "tester", label: "Functional tester", model: "Sonnet 5.5 medium · Opus high on safety PRs", about: "After CI passes, tests the PR against its issue and adds tests." },
+  { role: "reviewer", label: "Reviewer", model: "Sonnet 5.5 · high effort", about: "Independent code and safety review of every PR. Only comments." },
+  { role: "operator", label: "Machine operator", model: "Opus 5.5 · high effort", about: "Does machine-labelled tasks on the Linux worker machines." },
+  { role: "auditor", label: "Weekly auditor", model: "Opus 5.5 · high effort · Sun 08:00", about: "Weekly: audits the code and agents, updates CLAUDE.md." },
+  { role: "retro", label: "Retro writer", model: "Haiku 5.5 · low effort", about: "Writes a lesson for a merged PR that had problems." },
+];
+const STATE = {
+  working: { word: "In progress", glyph: "▶", cls: "s-working" },
+  needs: { word: "Waiting for you", glyph: "!", cls: "s-needs" },
+  failed: { word: "Error", glyph: "✕", cls: "s-failed" },
+  idle: { word: "Ready", glyph: "✓", cls: "s-idle" },
+  off: { word: "Not started", glyph: "–", cls: "s-off" },
+};
+const BUCKET = {
+  SESSION_STATUS_BUCKET_WORKING: "working",
+  SESSION_STATUS_BUCKET_BLOCKED: "needs",
+  SESSION_STATUS_BUCKET_REVIEW_READY: "needs",
+  SESSION_STATUS_BUCKET_FAILED: "failed",
+  SESSION_STATUS_BUCKET_COMPLETED: "idle",
+};
+const SERVER = "Claude Code Remote";
+const QUERY = { mine: true, limit: 50 };
+let snapshot = null;
+let live = [];
+let liveError = "";
+let liveAt = 0;
+
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const ago = (iso) => {
+  const t = typeof iso === "number" ? iso : Date.parse(iso); if (!t) return "";
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  if (d) return d + "d " + h + "h ago"; if (h) return h + "h " + m + "m ago";
+  if (m) return m + "m " + sec + "s ago"; return sec + "s ago";
+};
+const tickFresh = () => { document.getElementById("fresh").textContent = snapshot && snapshot.updated_at ? "Snapshot " + ago(snapshot.updated_at) : "No snapshot yet"; };
+setInterval(tickFresh, 1000);
+const pct = (done, total) => total > 0 ? Math.round(100 * done / total) : 0;
+const num = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
+const runsText = (ag) => typeof ag.runs === "number" ? " · " + ag.runs + (ag.runs === 1 ? " run" : " runs") : "";
+const usageText = (ag) => {
+  if (typeof ag.tokensTotal === "number") return "Last task " + (typeof ag.tokensLast === "number" ? num(ag.tokensLast) : "–") + " tokens · Total " + num(ag.tokensTotal) + runsText(ag);
+  if (typeof ag.costTotal === "number") return "Last task $" + (typeof ag.costLast === "number" ? ag.costLast.toFixed(2) : "–") + " · Total $" + ag.costTotal.toFixed(2) + runsText(ag);
+  return "";
+};
+
+function liveFor(role) {
+  return live.filter((s) => (s.title || "").startsWith("[mlc:" + role + "]") && s.session_status !== "SESSION_STATUS_ARCHIVED");
+}
+
+function agentsView() {
+  const fromSnap = (snapshot && Array.isArray(snapshot.agents)) ? snapshot.agents : [];
+  const out = [];
+  for (const r of ROLES) {
+    const snaps = fromSnap.filter((a) => a.role === r.role);
+    const sessions = liveFor(r.role);
+    const count = Math.max(1, snaps.length, r.role === "builder" ? sessions.length : 0);
+    for (let i = 0; i < count; i++) {
+      const s = snaps[i] || {};
+      const sess = sessions[i];
+      let state = s.state && STATE[s.state] ? s.state : "off";
+      if (sess && BUCKET[sess.status_bucket]) state = BUCKET[sess.status_bucket];
+      out.push({
+        about: r.about,
+        label: count > 1 ? r.label + " " + (i + 1) : r.label,
+        model: s.model || r.model,
+        state, waitFor: s.wait_for || "",
+        task: (sess && sess.post_turn_summary && (sess.post_turn_summary.recent_action || sess.post_turn_summary.needs_action)) || s.task || "",
+        pct: typeof s.pct === "number" ? Math.max(0, Math.min(100, s.pct)) : null,
+        updated: (sess && sess.updated_at) || s.updated_at || "",
+        url: s.url || (sess ? "https://claude.ai/code/" + sess.id : ""),
+        tokensLast: s.tokens_last, tokensTotal: s.tokens_total, costLast: s.cost_last, costTotal: s.cost_total, runs: s.runs,
+      });
+    }
+  }
+  return out;
+}
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+function renderRoadmap(phases) {
+  const box = document.getElementById("roadmap");
+  if (!phases || !phases.length) { box.textContent = "No phases found"; return; }
+  box.innerHTML = phases.map(p => {
+    const done = p.tasks.filter(t => t.done).length;
+    const tasks = p.tasks.length
+      ? p.tasks.map(t => `<a class="rm-task${t.done ? " done" : ""}" href="${esc(t.url)}" target="_blank" rel="noopener" title="#${t.number} ${esc(t.title)}${t.done ? " (done)" : ""}"><span class="rm-box" aria-hidden="true">${t.done ? "✓" : ""}</span><span class="rm-num">#${t.number}</span></a>`).join("")
+      : `<span class="rm-empty">${p.status === "done" ? "Done, no tracked tasks" : "Not planned yet"}</span>`;
+    const count = p.tasks.length ? `${done}/${p.tasks.length}` : (p.status === "done" ? "done" : "");
+    return `<div class="rm-row ${p.status}"><div class="rm-name"><span class="rm-n">${p.number}</span>${esc(p.name)}</div><div class="rm-track">${tasks}</div><div class="rm-count">${count}</div></div>`;
+  }).join("");
+}
+
+function render() {
+  renderRoadmap(snapshot && snapshot.phases);
+  document.getElementById("fresh").textContent = snapshot && snapshot.updated_at ? "Snapshot " + ago(snapshot.updated_at) : "No snapshot yet";
+  document.getElementById("live-state").textContent = loadError;
+
+  const phase = snapshot && snapshot.phase;
+  const p = phase ? pct(phase.done, phase.total) : null;
+  document.getElementById("phase-pct").textContent = p == null ? "–" : p + "%";
+  document.getElementById("phase-bar").style.width = (p || 0) + "%";
+  document.getElementById("phase-name").textContent = phase ? "Phase " + phase.number + " · " + phase.name : "No phase reported yet";
+  document.getElementById("phase-count").textContent = phase ? phase.done + " of " + phase.total + " tasks" : "";
+  const all = snapshot && snapshot.overall;
+  const a = all ? pct(all.done, all.total) : null;
+  document.getElementById("all-pct").textContent = a == null ? "–" : a + "%";
+  document.getElementById("all-bar").style.width = (a || 0) + "%";
+  document.getElementById("all-count").textContent = all ? all.done + " of " + all.total + " phases done" : "";
+
+  const agents = agentsView();
+  const needs = (snapshot && Array.isArray(snapshot.needs_you) ? snapshot.needs_you.slice() : []);
+  for (const ag of agents) if (ag.state === "needs" && !needs.some((n) => n.agent === ag.label)) needs.push({ agent: ag.label, title: ag.task || "Waiting for your answer in its session", url: ag.url });
+  const list = document.getElementById("needs-list");
+  list.replaceChildren();
+  for (const n of needs) {
+    const li = el("li");
+    li.append(el("b", null, n.agent || "Agent"), el("span", null, n.title || ""));
+    if (n.why) li.append(el("span", "muted small", n.why));
+    if (n.url) { const link = el("a", null, "Open"); link.href = n.url; link.target = "_blank"; link.rel = "noopener"; li.append(link); }
+    list.append(li);
+  }
+  document.getElementById("needs").classList.toggle("clear", needs.length === 0);
+  document.getElementById("needs-empty").hidden = needs.length > 0;
+
+  const team = document.getElementById("team");
+  team.replaceChildren();
+  for (const ag of agents) {
+    const st = STATE[ag.state];
+    const card = el("article", "card agent" + (ag.state === "needs" ? " needs-me" : ag.state === "failed" ? " failed" : ""));
+    const top = el("div", "top");
+    top.append(el("span", "name", ag.label), el("span", "chip " + st.cls, st.glyph + " " + (ag.state === "needs" && ag.waitFor ? "Waiting for " + ag.waitFor : st.word)));
+    card.append(top, el("div", "about", ag.about), el("div", "model", ag.model));
+    card.append(el("div", "task" + (ag.task ? "" : " muted"), ag.task || (ag.state === "off" ? "Not deployed yet" : "No current task")));
+    if (ag.pct != null) {
+      const bar = el("div", "bar"); const fill = el("i"); fill.style.width = ag.pct + "%"; bar.append(fill);
+      bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-valuenow", String(ag.pct)); bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100"); bar.setAttribute("aria-label", ag.label + " task progress");
+      card.append(bar);
+    }
+    const row = el("div", "row");
+    row.append(el("span", null, ag.pct != null ? ag.pct + "% of task" : ""), el("span", null, ag.updated ? ago(ag.updated) : ""));
+    card.append(row);
+    const use = usageText(ag); if (use) card.append(el("div", "row usage", use.split(" · ").join("\n")));
+    if (ag.url) { const link = el("a", "small", "Open"); link.href = ag.url; link.target = "_blank"; link.rel = "noopener"; card.append(link); }
+    team.append(card);
+  }
+}
+
+const LIVE_ERRORS = {
+  server_not_connected: "add Claude Code Remote in claude.ai Settings, Connectors",
+  needs_reauth: "reconnect Claude Code Remote in claude.ai Settings, Connectors",
+  selection_required: "choose which Claude Code Remote connector to use",
+  not_in_manifest: "not allowed for this page",
+  blocked_by_policy: "blocked by your organization",
+  approval_required: "needs your approval",
+  not_granted: "connectors are off in this view",
+  capability_disabled: "connectors are off in this view",
+};
+const DENIALS = ["needs_reauth", "server_not_connected", "blocked_by_policy", "approval_required", "not_in_manifest", "selection_required", "not_granted", "capability_disabled"];
+
+function sessionsFrom(payload) {
+  const p = payload && (payload.ccr || payload);
+  return Array.isArray(p && p.data) ? p.data : [];
+}
+
+function takeResult(result) {
+  live = sessionsFrom(result.payload);
+  liveError = "";
+  liveAt = (result.cache && result.cache.storedAt) || Date.now();
+  document.getElementById("allow").hidden = true;
+}
+
+function takeError(error) {
+  if (DENIALS.includes(error.code)) live = [];
+  liveError = LIVE_ERRORS[error.code] || error.message || error.code;
+  document.getElementById("allow").hidden = error.code !== "approval_required";
+}
+
+async function startLive() {
+  const mcp = await claude.use("mcp");
+  if (!mcp) { liveError = "connectors are off in this view"; render(); return; }
+  mcp.watchTool(SERVER, "list_sessions", QUERY, (ev) => {
+    if (ev.type === "data") takeResult(ev.result); else takeError(ev.error);
+    render();
+  }, { refetchInterval: 60000 });
+  document.getElementById("allow").addEventListener("click", async () => {
+    try { takeResult(await mcp.callTool(SERVER, "list_sessions", QUERY)); } catch (e) { takeError(e); }
+    render();
+  });
+}
+
+let loadError = "";
+
+async function loadStatus() {
+  try {
+    const r = await fetch("status.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("status " + r.status);
+    snapshot = await r.json();
+    loadError = "";
+  } catch (e) { loadError = "Could not load data: " + e.message; }
+  render();
+}
+
+function startSnapshot() {
+  loadStatus();
+  setInterval(loadStatus, 60000);
+  const btn = document.getElementById("refresh");
+  btn.addEventListener("click", async () => {
+    btn.disabled = true; btn.textContent = "Refreshing...";
+    try { const r = await fetch("/refresh", { method: "POST" }); if (!r.ok) throw new Error("status " + r.status); await loadStatus(); btn.textContent = "Refresh now"; }
+    catch (e) { btn.textContent = "Refresh failed, retry"; }
+    btn.disabled = false;
+  });
+}
+
+render();
+startSnapshot();
+
+setInterval(render, 30000);
+</script>
+
+</body></html>

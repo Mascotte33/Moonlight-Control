@@ -8,4 +8,5 @@ dist/
 .env
 *.vault-pass
 .verify-evidence/
+.ansible/
 .collections/

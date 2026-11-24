@@ -1,7 +1,7 @@
 # Moonlight Control — rules for agents
 
 Remote monitoring, control and automation for the Moonlight bot (separate repo).
-Bots run bare metal on Linux Mint 22.3 Cinnamon laptops (X11): 2 now, up to 20. The PC is Windows + WSL2.
+Bots run bare metal on Linux worker machines (X11, Arduino attached): 2 now, up to 20. Control plane: Windows PC.
 Full plan and risk register: docs/plan.md.
 
 ## Hard rules (never break)
@@ -20,7 +20,7 @@ Full plan and risk register: docs/plan.md.
 - Run the code yourself. Install and use whatever debugging tools you need (debuggers, strace, tcpdump,
   py-spy, Playwright). Never hand over code you have not executed.
 - Do not create .md files unless the user or a skill asks for them.
-- Every user-facing change updates the feature map in `.claude/skills/verify-moonlight-control/features/`
+- Every user-facing change updates the feature map in `verify/features/`
   and is proven with `verify-moonlight-control` before the PR. Weekly: `maintain-verification-skill`.
 
 ## Testing gates (a gate must pass before the next stage)
@@ -43,30 +43,31 @@ Full plan and risk register: docs/plan.md.
 ## Layout
 - contract/ — JSON Schemas (state.v1, command.v1), the only coupling to Moonlight
 - src/mlc/sim/ — fake bot (scenarios: hunt, low_hp, stuck, black_frame, arduino_lost) and firmware emulator
-- src/mlc/agent/ — FastAPI agent for the laptop
+- src/mlc/agent/ — FastAPI agent for the machine
 - dashboard/ — React + Vite + TS (phase 4)
-- infra/ansible/ — laptop automation (phase 1+)
+- infra/ansible/ — machine automation (phase 1+)
 
 ## Workflow
 - Start every session by reading docs/lessons.md. Do not repeat a recorded mistake.
 - One issue per PR, small. Plan first for anything non-trivial.
 - Tests come with the code; every bug found becomes a regression test.
-- Labels: `agent-ready` (queue), `safety-critical` (safety, firmware, input path, auth, network, contract, laptop-changing
-  Ansible: stronger models review it), `needs-human` (escalation only: two disagreements, 3 failed fix rounds, live mode).
+- Labels: `agent-ready` (queue), `safety-critical` (safety, firmware, input path, auth, network, contract, machine-changing
+  Ansible), `needs-human` (escalation only: two disagreements, 3 failed fix rounds, live mode).
 - PRs merge automatically when CI, the functional tester and the reviewer all pass. Humans are not a merge gate.
 - Every PR gets: CI, the functional testing agent, and an independent review by a different model (see .github/workflows).
 
 ## Agent team (.claude/agents/)
-Lead (Sonnet, scheduled) plans issues, starts builders (Opus, one cloud session per issue), merges green low-risk PRs.
-Tester and reviewer run in GitHub Actions after CI passes (Sonnet; Opus/Fable on `safety-critical` PRs).
-Laptop operator (Opus) works `laptop` issues via Remote Control. Weekly auditor (Fable). Retro writer (Haiku).
+Lead (Sonnet) runs on the Windows PC via Task Scheduler; builders (Opus) run in WSL worktrees there.
+Tester and reviewer run in GitHub Actions after CI passes (reviewer Sonnet high; tester Sonnet, Opus on `safety-critical`).
+Machine operator (Opus) works `machine` issues via Remote Control. Weekly auditor (Opus, cloud, Sun 08:00 Warsaw). Retro writer (Haiku).
 Effort: builder, operator, reviewer, auditor high; Lead and tester medium (tester high on safety); retro low.
 Session titles start with `[mlc:<role>]`. The Lead writes the status panel each run:
 https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy
 
 ## Cost rules
+- Automate first: what a script, cron job or timer can do cheaply is never an agent's job. Repeated agent
+  tasks are counted in `repeats.json` (branch `agent-data`); at 3 the Lead opens an `automate` issue.
 - Read only what the task needs; never re-read a file you already have; search before opening.
-- Routine data work (metrics, labels, digests, nightly checks) is scripts, not agents.
 - AI jobs run only after CI is green, never on drafts, and are cancelled by a newer push.
 - Fix rounds review only the new commits. CI agents have a `--max-turns` cap.
 - CLAUDE.md changes at most once a week, by the auditor, so cached instructions stay valid.

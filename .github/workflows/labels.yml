@@ -16,7 +16,9 @@ jobs:
       - run: |
           gh label create agent-ready --color 0e8a16 --description "Queued for a builder" --force
           gh label create in-progress --color fbca04 --description "A builder is working on it" --force
-          gh label create safety-critical --color b60205 --description "Reviewed and tested by the stronger models" --force
+          gh label create safety-critical --color b60205 --description "Safety, firmware, input path, auth, network, contract or machine-changing Ansible" --force
+          gh label create phase-review --color 5319e7 --description "Fix found by a post-phase review: errors or token cost" --force
           gh label create needs-human --color d93f0b --description "Escalated: needs the owner" --force
-          gh label create laptop --color 1d76db --description "Needs the real laptop (laptop operator)" --force
+          gh label create machine --color 1d76db --description "Needs the real machine (machine operator)" --force
           gh label create self-improvement --color 5319e7 --description "Lessons, skills and rules from retros and audits" --force
+          gh label create automate --color c2e0c6 --description "Replace a repeated agent task with a script or timer" --force
