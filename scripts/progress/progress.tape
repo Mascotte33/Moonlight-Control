@@ -21,7 +21,7 @@ Enter
 Sleep 1s
 Type `for i in 1 2 3 4 5 6 7 8 9 10; do show; sleep 1.5; done; echo hunt-$((1+1))`
 Enter
-Wait@40s /hunt-2/
+Wait+Screen@40s /hunt-2/
 Sleep 1s
 
 Type "clear"

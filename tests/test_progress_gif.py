@@ -74,6 +74,12 @@ def test_tape_talks_only_to_loopback_and_shows_state_stop_and_release():
     assert "Output progress.gif" in TAPE
 
 
+def test_tape_waits_on_the_whole_screen_not_the_prompt_line():
+    waits = re.findall(r"^Wait\S*", TAPE, re.M)
+    assert waits
+    assert all(w.startswith("Wait+Screen") for w in waits)
+
+
 def test_tape_is_about_thirty_seconds_without_comments():
     assert not any(line.lstrip().startswith("#") for line in TAPE.splitlines())
     seconds = sum(float(m) for m in re.findall(r"^Sleep ([\d.]+)s", TAPE, re.M))
