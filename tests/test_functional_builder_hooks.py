@@ -23,7 +23,8 @@ def _env(tmp_path, uv_script=None):
         uv.write_text("#!/usr/bin/env bash\n" + uv_script)
         uv.chmod(uv.stat().st_mode | stat.S_IEXEC)
     path = f"{bindir}:/usr/bin:/bin" if uv_script is not None else "/usr/bin:/bin"
-    return {**os.environ, "PATH": path}
+    env = {k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"}
+    return {**env, "PATH": path}
 
 
 def _run(script, tmp_path, env, stdin="", cwd=None):
