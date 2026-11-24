@@ -58,7 +58,7 @@ a { color: var(--accent); }
 .usage { white-space: pre-line; flex-direction: column; gap: 2px; }
 :root { --ok: #2ea043; --hot: #d9704f; }
 #roadmap { display: flex; flex-direction: column; }
-.rm-row { display: grid; grid-template-columns: minmax(140px, 260px) 1fr 48px; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.rm-row { display: grid; grid-template-columns: minmax(140px, 260px) 1fr auto; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
 .rm-row:first-child { border-top: 0; }
 .rm-name { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .rm-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; border: 2px solid var(--bar); color: var(--muted); }
@@ -78,7 +78,7 @@ a { color: var(--accent); }
 .rm-track:has(.rm-empty)::before { top: calc(50% - 1px); }
 .rm-empty { position: relative; align-self: center; font-size: 12.5px; color: var(--muted); background: var(--panel); padding: 0 8px; }
 .rm-count { text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-@media (max-width: 600px) { .rm-row { grid-template-columns: 1fr 40px; } .rm-track { grid-column: 1 / -1; grid-row: 2; } }
+@media (max-width: 600px) { .rm-row { grid-template-columns: 1fr auto; } .rm-track { grid-column: 1 / -1; grid-row: 2; } }
 .notice { font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
 @media (max-width: 640px) { .progress { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: no-preference) { .bar > i { transition: width .4s ease; } }
@@ -253,7 +253,8 @@ function renderRoadmap(phases) {
     const tasks = p.tasks.length
       ? p.tasks.map(t => `<a class="rm-task${t.done ? " done" : ""}" href="${esc(t.url)}" target="_blank" rel="noopener" title="#${t.number} ${esc(t.title)}${t.done ? " (done)" : ""}"><span class="rm-box" aria-hidden="true">${t.done ? "✓" : ""}</span><span class="rm-num">#${t.number}</span></a>`).join("")
       : `<span class="rm-empty">${p.status === "done" ? "Done, no tracked tasks" : "Not planned yet"}</span>`;
-    const count = p.tasks.length ? `${done}/${p.tasks.length}` : (p.status === "done" ? "done" : "");
+    const tok = p.tokens ? ` · ${num(p.tokens)} tok` : "";
+    const count = (p.tasks.length ? `${done}/${p.tasks.length}` : (p.status === "done" ? "done" : "")) + tok;
     return `<div class="rm-row ${p.status}"><div class="rm-name"><span class="rm-n">${p.number}</span>${esc(p.name)}</div><div class="rm-track">${tasks}</div><div class="rm-count">${count}</div></div>`;
   }).join("");
 }

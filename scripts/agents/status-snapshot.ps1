@@ -55,7 +55,8 @@ $phases = @(Get-Content $PlanPath | Where-Object { $_ -match '^\|\s*(\d+)\s*\|\s
     $n = [int]$Matches[1]; $name = $Matches[2].Trim()
     $tasks = @($AllIssues | Where-Object { $_.milestone -and $_.milestone.title -match "^Phase $($n)(\D|$)" } | Sort-Object number | ForEach-Object { [pscustomobject]@{ number = $_.number; title = $_.title; done = ($_.state -eq "CLOSED"); url = $_.url } })
     $status = if ($n -lt $current -or ($tasks -and -not ($tasks | Where-Object { -not $_.done }))) { "done" } elseif ($n -eq $current) { "current" } else { "later" }
-    [pscustomobject]@{ number = $n; name = $name; status = $status; tasks = $tasks }
+    $tokens = ($tasks | ForEach-Object { $Usage.builder_by_issue."$($_.number)" } | Measure-Object -Sum).Sum
+    [pscustomobject]@{ number = $n; name = $name; status = $status; tasks = $tasks; tokens = [long]$tokens }
 })
 
 $machine = @($Issues | Where-Object { $_.labels.name -contains "machine" })

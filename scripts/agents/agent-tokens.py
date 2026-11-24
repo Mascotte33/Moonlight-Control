@@ -57,6 +57,16 @@ def transcript_role(pattern, prompt_marker):
     }
 
 
+def builder_by_issue():
+    by_issue = {}
+    for path in glob.glob(BUILDER_GLOB):
+        issue = re.search(r"mlc-builder-(\d+)", path)
+        if issue:
+            tokens, _ = session_tokens(path)
+            by_issue[issue[1]] = by_issue.get(issue[1], 0) + tokens
+    return by_issue
+
+
 def run_cost(run_id):
     log = subprocess.run(  # noqa: S603 fixed gh argv, no shell
         ["gh", "run", "view", str(run_id), "-R", REPO, "--log"],  # noqa: S607 gh resolved from PATH by design
@@ -111,6 +121,7 @@ def main():
         "lead": transcript_role(LEAD_GLOB, "You are the lead agent"),
         "builder": transcript_role(BUILDER_GLOB, "You are the builder agent"),
     }
+    report["builder_by_issue"] = builder_by_issue()
     for role, workflow in CI_ROLES.items():
         report[role] = ci_role(workflow, cache)
     with open(CACHE, "w") as f:
