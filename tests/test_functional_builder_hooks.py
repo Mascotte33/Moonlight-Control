@@ -181,3 +181,11 @@ def test_settings_wire_both_hooks_to_existing_scripts():
 def test_hook_scripts_have_no_network_binding_or_secrets(script):
     text = script.read_text()
     assert "0.0.0" + ".0" not in text
+
+
+def test_stop_hook_skips_in_github_actions_even_when_tests_fail(tmp_path):
+    body = 'if [[ "$*" == *pytest* ]]; then echo red; exit 1; fi\nexit 0\n'
+    env = {**_env(tmp_path, body), "GITHUB_ACTIONS": "true"}
+    r = _run(STOP, tmp_path, env, cwd=_repo(tmp_path, True))
+    assert r.returncode == 0
+    assert "red" not in r.stderr
