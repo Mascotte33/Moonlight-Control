@@ -1,0 +1,136 @@
+import binascii
+import configparser
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+ANSIBLE = REPO / "infra" / "ansible"
+VAULT = ANSIBLE / "group_vars" / "laptops" / "vault.yml"
+CONVERGE = REPO / "scripts" / "ci" / "ansible-converge.sh"
+INVENTORY_BIN = Path(sys.executable).parent / "ansible-inventory"
+ADHOC_BIN = Path(sys.executable).parent / "ansible"
+
+needs_ansible = pytest.mark.skipif(not INVENTORY_BIN.exists(), reason="ansible not installed")
+
+
+def laptop_vars(tree: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(  # noqa: S603
+        [str(INVENTORY_BIN), "-i", "tests/base-inventory.yml", "--host", "mint-sim", *args],
+        cwd=tree,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env={
+            **{k: v for k, v in os.environ.items() if not k.startswith("ANSIBLE_VAULT")},
+            "ANSIBLE_NOCOLOR": "1",
+        },
+    )
+
+
+@pytest.fixture
+def tree_without_vault(tmp_path):
+    tree = tmp_path / "ansible"
+    shutil.copytree(ANSIBLE, tree, ignore=shutil.ignore_patterns("vault.yml", ".collections"))
+    return tree
+
+
+def test_vault_is_a_well_formed_aes256_envelope_with_no_plaintext():
+    header, *body = VAULT.read_text().split()
+    assert header == "$ANSIBLE_VAULT;1.1;AES256"
+    assert all(re.fullmatch(r"[0-9a-f]+", line) for line in body)
+    salt, hmac, ciphertext = binascii.unhexlify("".join(body)).split(b"\n")
+    assert len(binascii.unhexlify(salt)) == 32
+    assert len(binascii.unhexlify(hmac)) == 32
+    assert len(binascii.unhexlify(ciphertext)) % 16 == 0
+    assert len(binascii.unhexlify(ciphertext)) >= 32
+
+
+@needs_ansible
+def test_laptop_vars_refuse_to_resolve_without_the_vault_password():
+    result = laptop_vars(ANSIBLE)
+    assert result.returncode != 0
+    assert "no vault secrets" in result.stderr + result.stdout
+    assert "tskey-" not in result.stdout + result.stderr
+
+
+@needs_ansible
+def test_a_wrong_vault_password_does_not_decrypt(tmp_path):
+    wrong = tmp_path / "wrong.vault-pass"
+    wrong.write_text("not-the-password\n")
+    result = laptop_vars(ANSIBLE, "--vault-password-file", str(wrong))
+    assert result.returncode != 0
+    assert "Decryption failed" in result.stderr + result.stdout
+    assert "tskey-" not in result.stdout + result.stderr
+
+
+@needs_ansible
+def test_tree_without_the_vault_falls_back_to_an_empty_key(tree_without_vault):
+    result = subprocess.run(  # noqa: S603
+        [
+            str(ADHOC_BIN),
+            "mint-sim",
+            "-i",
+            "tests/base-inventory.yml",
+            "-m",
+            "ansible.builtin.debug",
+            "-a",
+            "var=tailscale_authkey",
+            "-e",
+            "ansible_connection=local",
+        ],
+        cwd=tree_without_vault,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env={**os.environ, "ANSIBLE_NOCOLOR": "1"},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    shown = json.loads(result.stdout.split("=>", 1)[1])
+    assert shown["tailscale_authkey"] == ""
+
+
+def test_converge_drops_the_vault_before_any_playbook_runs():
+    script = CONVERGE.read_text()
+    copy = script.index('cp -r "$ansible_dir" "$play_dir"')
+    drop = script.index('rm -f "$play_dir"/group_vars/*/vault.yml')
+    first_play = script.index("refused base_autologin_user")
+    assert copy < drop < first_play
+    playbook_fn = re.search(r"playbook\(\) \{\n(.*?)\n\}", script, re.S).group(1)
+    assert 'cd "$play_dir"' in playbook_fn
+    assert 'cd "$ansible_dir"' not in playbook_fn
+
+
+def test_converge_glob_matches_every_tracked_vault_file():
+    tracked = subprocess.run(  # noqa: S603
+        ["git", "ls-files", "infra/ansible"],  # noqa: S607
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    vaults = [
+        n for n in tracked if (REPO / n).read_text(errors="ignore").startswith("$ANSIBLE_VAULT")
+    ]
+    assert vaults
+    for name in vaults:
+        assert re.fullmatch(r"infra/ansible/group_vars/[^/]+/vault\.yml", name), name
+
+
+def test_vault_password_is_never_configured_from_the_repo():
+    config = configparser.ConfigParser()
+    config.read(ANSIBLE / "ansible.cfg")
+    assert not config.has_option("defaults", "vault_password_file")
+    assert not config.has_option("defaults", "vault_identity_list")
+    ignored = subprocess.run(  # noqa: S603
+        ["git", "check-ignore", "-q", "infra/ansible/laptops.vault-pass"],  # noqa: S607
+        cwd=REPO,
+        check=False,
+    )
+    assert ignored.returncode == 0

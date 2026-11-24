@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -140,9 +141,12 @@ class Lab:
                 }
             )
         )
+        tree = self.workdir / "ansible"
+        if not tree.exists():
+            shutil.copytree(ANSIBLE, tree, ignore=shutil.ignore_patterns("vault.yml", "tests"))
         return subprocess.run(  # noqa: S603
             [str(PLAYBOOK_BIN), "-i", str(inventory), "-e", f"@{extra_vars}", "tailscale.yml"],
-            cwd=ANSIBLE,
+            cwd=tree,
             capture_output=True,
             text=True,
             timeout=900,

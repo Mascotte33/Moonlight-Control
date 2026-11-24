@@ -9,6 +9,9 @@ image=mlc-ansible-target:24.04
 ansible_dir="$repo/infra/ansible"
 
 (cd "$ansible_dir" && uv run --quiet ansible-galaxy collection install -r requirements.yml >/dev/null)
+play_dir="$out/ansible"
+cp -r "$ansible_dir" "$play_dir"
+rm -f "$play_dir"/group_vars/*/vault.yml
 docker build -q -t "$image" -f "$ansible_dir/tests/base.Dockerfile" "$ansible_dir/tests" >/dev/null
 docker rm -f "$name" >/dev/null 2>&1 || true
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
@@ -17,7 +20,7 @@ docker run -d --name "$name" --privileged --cgroupns=host \
 docker exec "$name" systemctl is-system-running --wait >/dev/null || true
 
 playbook() {
-  (cd "$ansible_dir" && ANSIBLE_NOCOLOR=1 uv run --quiet ansible-playbook -i tests/base-inventory.yml "$@")
+  (cd "$play_dir" && ANSIBLE_NOCOLOR=1 uv run --quiet ansible-playbook -i tests/base-inventory.yml "$@")
 }
 
 recap() {
