@@ -89,8 +89,9 @@ def test_tape_is_about_thirty_seconds_without_comments():
 
 
 def git(cwd: Path, *args: str) -> str:
+    prefix = ["--git-dir", str(cwd)] if cwd.name.endswith(".git") else []
     return subprocess.run(  # noqa: S603
-        [GIT, *args], cwd=cwd, check=True, capture_output=True, text=True
+        [GIT, *prefix, *args], cwd=cwd, check=True, capture_output=True, text=True
     ).stdout
 
 
@@ -168,3 +169,34 @@ def test_publish_keeps_existing_metrics_branch_content(repo, tmp_path):
 def test_publish_requires_both_arguments():
     result = subprocess.run([BASH, str(PUBLISH)], capture_output=True, text=True)  # noqa: S603
     assert result.returncode != 0
+
+
+def test_same_day_republish_overwrites_instead_of_failing(repo, tmp_path):
+    work, remote = repo
+    gif = tmp_path / "p.gif"
+    gif.write_bytes(b"one")
+    publish(work, gif, "2026-11-29")
+    gif.write_bytes(b"three")
+    publish(work, gif, "2026-11-29")
+    assert remote_gifs(remote) == ["2026-11-29.gif"]
+    assert git(remote, "show", "agent-data:progress/2026-11-29.gif") == "three"
+
+
+def test_fewer_than_keep_prunes_nothing(repo, tmp_path):
+    work, remote = repo
+    gif = tmp_path / "p.gif"
+    gif.write_bytes(b"x")
+    for day in ("2026-11-01", "2026-11-08", "2026-11-15"):
+        publish(work, gif, day)
+    assert len(remote_gifs(remote)) == 3
+
+
+def test_missing_gif_fails_without_pushing(repo, tmp_path):
+    work, remote = repo
+    result = subprocess.run(  # noqa: S603
+        [BASH, str(PUBLISH), str(tmp_path / "none.gif"), "2026-11-29"],
+        cwd=work,
+        capture_output=True,
+    )
+    assert result.returncode != 0
+    assert "agent-data" not in git(remote, "branch", "--list")
