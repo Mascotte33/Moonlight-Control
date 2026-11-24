@@ -51,6 +51,9 @@ def stack(tmp_path):
         f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
     )
     (scripts / "start-auditor.ps1").write_text(f'Add-Content "{data}/started.txt" "auditor"\n')
+    (scripts / "start-lead.ps1").write_text(
+        f'param($StateDir)\nAdd-Content "{data}/started.txt" "lead"\n'
+    )
     (bin_dir / "gh").write_text(
         "#!/bin/bash\n"
         f'case "$1 $2" in\n'
@@ -354,3 +357,16 @@ def test_open_pr_that_drops_off_the_list_is_not_reported_failed(stack):
     view = {"state": "OPEN", "headRefName": "claude/issue-13", "url": "u", "title": "Panel"}
     run([], view_json=json.dumps(view))
     assert inbox() == []
+
+
+def test_headless_lead_starts_when_inbox_messages_wait_unread(stack):
+    run, started, _, _, _, state, _ = stack
+    run()
+    msg = state / "inbox" / "old.msg"
+    msg.write_text("postman | PR #1 | DONE | merged: x | u")
+    run()
+    assert started() == []
+    old = time.time() - 600
+    os.utime(msg, (old, old))
+    run()
+    assert started() == ["lead"]
