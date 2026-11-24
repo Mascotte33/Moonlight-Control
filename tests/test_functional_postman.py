@@ -575,3 +575,35 @@ def test_wait_inbox_ignores_a_pause_that_already_ended(stack):
         [*argv, "-PollSeconds", "1"], env=env, capture_output=True, text=True, timeout=30
     )
     assert out.stdout.split() == ["now"]
+
+
+def test_needs_human_not_repeated_when_gh_issue_list_exits_nonzero(stack):
+    run, _, inbox, data, _, _, env = stack
+    gh = Path(env["PATH"].split(":")[0]) / "gh"
+    gh.write_text(
+        gh.read_text().replace(
+            f'"issue list") [ -e "{data}/gh-down" ]',
+            f'"issue list") [ -e "{data}/issues-down" ]',
+        )
+    )
+    p = pr()
+    p["labels"] = [{"name": "needs-human"}]
+    held = [{"number": 29, "title": "Two disagreements", "url": "i29"}]
+    run([p], issues_json=json.dumps(held))
+    (data / "issues-down").write_text("")
+    run([p])
+    (data / "issues-down").unlink()
+    run([p], issues_json=json.dumps(held))
+    assert len((data / "toasts.txt").read_text().splitlines()) == 2
+    assert len(inbox()) == 2
+
+
+def test_stall_timer_is_timezone_independent(stack):
+    run, _, _, data, _, _, env = stack
+    recent = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 600))
+    for tz in ("Pacific/Kiritimati", "Pacific/Pago_Pago"):
+        env["TZ"] = tz
+        p = pr(head=f"tz{tz[-3:]}", review="APPROVE")
+        p["commits"] = [human(p["headRefOid"], at=recent)]
+        run([p])
+    assert not (data / "rerun.txt").exists()
