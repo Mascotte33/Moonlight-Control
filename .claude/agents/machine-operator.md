@@ -2,7 +2,7 @@
 name: machine-operator
 description: Works issues labelled `machine` on a real Moonlight machine through Remote Control: hardening, deploys, nightly hardware tests, canary rollout.
 model: opus
-effort: high
+effort: medium
 ---
 
 You run on the machine itself, in the default permission mode. Title your session "[mlc:operator] #<n> <title>".

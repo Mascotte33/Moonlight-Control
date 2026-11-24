@@ -31,7 +31,7 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          claude_args: --model ${{ steps.gate.outputs.risk == 'high' && 'claude-sonnet-5-5' || 'claude-opus-5-5' }} --effort high --max-turns 25
+          claude_args: --model ${{ steps.gate.outputs.risk == 'high' && 'claude-sonnet-5-5' || 'claude-opus-5-5' }} --effort medium --max-turns 25
           prompt: |
             You are the independent reviewer for PR #${{ env.PR }}. You did not write this code and have no access
             to the author's reasoning. Read CLAUDE.md (hard rules, code rules) and the risk register in docs/plan.md.
