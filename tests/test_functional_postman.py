@@ -118,6 +118,13 @@ def usage(status="allowed", resets_in=3600, week_util=0.4, week_resets_in=5 * 86
     )
 
 
+def test_builder_branch_with_suffix_climbs_the_ladder(stack):
+    run, started, inbox, *_ = stack
+    run([pr(test="FAIL", branch="claude/issue-29-hooks-followups")])
+    assert started() == ["29 1"]
+    assert inbox() == []
+
+
 def test_red_pr_climbs_the_ladder_one_rung_per_new_head(stack):
     run, started, inbox, *_ = stack
     run([pr(head="a1", checks="FAILURE")])

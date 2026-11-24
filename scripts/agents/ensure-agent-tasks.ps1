@@ -12,3 +12,4 @@ $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath)
 $panelReady = (Test-HiddenTask "Moonlight Control Panel" "write-panel.ps1") -and ($shortcut.TargetPath -like "*wscript.exe") -and ($shortcut.Arguments -like "*open-panel.ps1*")
 if (-not $panelReady) { & (Join-Path $PSScriptRoot "install-panel-task.ps1") | Out-Null }
 if (-not (Test-HiddenTask "Moonlight Control Postman" "postman.ps1")) { & (Join-Path $PSScriptRoot "install-postman-task.ps1") | Out-Null }
+if (-not (Test-HiddenTask "Moonlight Control Token Export" "run-tokens.ps1")) { & (Join-Path $PSScriptRoot "install-tokens-task.ps1") | Out-Null }

@@ -77,7 +77,7 @@ foreach ($pr in $prs) {
         gh pr merge $pr.number --squash --delete-branch | Out-Null
         continue
     }
-    $fromBuilder = $pr.headRefName -match '^claude/issue-(\d+)$'
+    $fromBuilder = $pr.headRefName -match '^claude/issue-(\d+)(\D|$)'
     $n = if ($fromBuilder) { $Matches[1] } else { "pr$($pr.number)" }
     $s = Get-IssueState $n
     if (-not $red) {
@@ -101,7 +101,7 @@ foreach ($gone in @($db.openPrs | Where-Object { $_ -and $openNow -notcontains $
     if ($LASTEXITCODE -ne 0 -or -not $p.state -or $p.state -eq "OPEN") { $openNow += $gone; continue }
     $result = if ($p.state -eq "MERGED") { "DONE" } else { "FAILED" }
     Send-Message "postman" "PR #$gone" $result "$($p.state.ToLower()): $($p.title)" $p.url
-    if ($p.headRefName -match '^claude/issue-(\d+)$') { $db.issues.PSObject.Properties.Remove($Matches[1]) }
+    if ($p.headRefName -match '^claude/issue-(\d+)(\D|$)') { $db.issues.PSObject.Properties.Remove($Matches[1]) }
 }
 $db.openPrs = $openNow
 

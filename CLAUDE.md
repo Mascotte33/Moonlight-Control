@@ -1,8 +1,8 @@
-# Moonlight Control — rules for agents
+# Moonlight Control
 
-Remote monitoring, control and automation for the Moonlight bot (separate repo).
-Bots run bare metal on Linux worker machines (X11, Arduino attached): 2 now, up to 20. Control plane: Windows PC.
-Full plan and risk register: docs/plan.md.
+Monitors, controls and automates the Moonlight bot (separate repo). Bots run on Linux workers (X11, Arduino),
+2 now, up to 20; control plane is a Windows PC. Plan and risk register: docs/plan.md.
+contract/ (state.v1, command.v1 schemas) is the only coupling to Moonlight.
 
 ## Hard rules (never break)
 - The agent and dashboard NEVER send game input. All actions go through the bot's command socket.
@@ -13,68 +13,42 @@ Full plan and risk register: docs/plan.md.
 - Never skip, disable or weaken a test to get CI green.
 - Contract changes (contract/) need a schema_version bump and the `safety-critical` label.
 
-## Code rules
-- No comments in code. Allowed only where code cannot say it: a `noqa`/type-ignore with its reason,
-  or a non-obvious external fact (protocol quirk, hardware timing). Names and tests explain the rest.
-- One functionality per file: one class, one endpoint group, one CLI command or one role per file.
-- Run the code yourself. Install and use whatever debugging tools you need (debuggers, strace, tcpdump,
-  py-spy, Playwright). Never hand over code you have not executed.
-- Do not create .md files unless the user or a skill asks for them.
-- Every user-facing change updates the feature map in `verify/features/`
-  and is proven with `verify-moonlight-control` before the PR. Weekly: `maintain-verification-skill`.
-
-## Testing gates (a gate must pass before the next stage)
-- Pre-production: unit, functional, integration, API, regression, configuration, input validation,
-  error handling, security, permission/authorization tests.
-- Deployment: build verification, database migrations, environment variable checks, health checks,
-  smoke tests, dependency checks.
-- Release: staged rollout (canary machine first), feature flags, error and API-response monitoring,
-  rollback strategy.
-- Post-release: logging, exception tracking, performance, uptime, user-interaction, database
-  monitoring, backup verification.
+## Code
+- No comments, except a `noqa`/type-ignore reason or a non-obvious external fact (protocol, hardware timing).
+- One functionality per file (class, endpoint group, CLI command, role).
+- Run everything you write; install and use any debugging tool; search before opening files. No new .md files unless asked.
+- User-facing changes update `verify/features/` and are proven with `verify-moonlight-control` before the PR.
+- Gates, each passing before the next: pre-production (unit, functional, integration, API, regression, config,
+  input validation, error handling, security, authorization tests); deployment (build, migrations, env vars,
+  health, smoke, dependencies); release (canary machine first, feature flags, error/API monitoring, rollback);
+  post-release (logs, exceptions, performance, uptime, usage, DB monitoring, backup verification).
 
 ## Commands
-- Install: `uv sync`
-- Tests: `uv run pytest -q`
-- Lint/format: `uv run ruff check . && uv run ruff format --check .`
-- Fake stack: `uv run mlc-fake-bot --scenario hunt` then `uv run mlc-agent`
-- Fake Arduino: `uv run mlc-fake-arduino` (prints a pty path)
-
-## Layout
-- contract/ — JSON Schemas (state.v1, command.v1), the only coupling to Moonlight
-- src/mlc/sim/ — fake bot (scenarios: hunt, low_hp, stuck, black_frame, arduino_lost) and firmware emulator
-- src/mlc/agent/ — FastAPI agent for the machine
-- dashboard/ — React + Vite + TS (phase 4)
-- infra/ansible/ — machine automation (phase 1+)
+`uv sync` · `uv run pytest -q` · `uv run ruff check . && uv run ruff format --check .` ·
+`uv run mlc-fake-bot --scenario hunt` + `uv run mlc-agent` · `uv run mlc-fake-arduino`
 
 ## Workflow
-- Start every session by reading docs/lessons.md. Do not repeat a recorded mistake.
-- One issue per PR, small. Plan first for anything non-trivial.
-- Tests come with the code; every bug found becomes a regression test.
-- Labels: `agent-ready` (queue), `safety-critical` (safety, firmware, input path, auth, network, contract, machine-changing
-  Ansible), `needs-human` (escalation only: two disagreements, 3 failed fix rounds, live mode).
-- PRs merge automatically when CI, the functional tester and the reviewer all pass. Humans are not a merge gate.
-- Every PR gets: CI, the functional testing agent, and an independent review by a different model (see .github/workflows).
+- Read docs/lessons.md first; never repeat a recorded mistake. Plan non-trivial work.
+- One small issue per PR; tests come with the code; every bug becomes a regression test.
+- Labels: `agent-ready` queue; `safety-critical` (safety, firmware, input path, auth, network, contract,
+  machine-changing Ansible); `needs-human` only after two disagreements, 3 failed fix rounds, or live mode.
+- Every PR gets CI, the functional tester and a review by the other model; it merges when all pass.
 
-## Agent team (.claude/agents/)
-Lead (Sonnet) runs on the Windows PC via Task Scheduler; builders (Opus) run in WSL worktrees there.
-Tester and reviewer run in GitHub Actions after CI passes (reviewer Sonnet high; tester Sonnet, Opus on `safety-critical`).
-Machine operator (Opus) works `machine` issues via Remote Control. Weekly auditor (Opus, cloud, Sun 08:00 Warsaw). Retro writer (Haiku).
-Effort: builder, operator, reviewer, auditor high; Lead and tester medium (tester high on safety); retro low.
-Session titles start with `[mlc:<role>]`. The Lead writes the status panel each run:
-https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy
+## Agents (.claude/agents/)
+Lead (Sonnet) orchestrates from Windows Task Scheduler; builders run in WSL worktrees (Opus on
+`safety-critical`, Sonnet otherwise). Tester and reviewer run in Actions after green CI. Machine operator
+works `machine` issues; auditor runs weekly (cloud, Sun 08:00 Warsaw); retro-writer on findings.
+Effort is medium at most (retro low). Session titles start with `[mlc:<role>]`.
+Status panel: https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy
 
-## Cost rules
-- Automate first: what a script, cron job or timer can do cheaply is never an agent's job. Repeated agent
-  tasks are counted in `repeats.json` (branch `agent-data`); at 3 the Lead opens an `automate` issue.
-- Read only what the task needs; never re-read a file you already have; search before opening.
-- AI jobs run only after CI is green, never on drafts, and are cancelled by a newer push.
-- Fix rounds review only the new commits. CI agents have a `--max-turns` cap.
-- CLAUDE.md changes at most once a week, by the auditor, so cached instructions stay valid.
+## Cost
+- Automate first: a script or timer beats an agent; a task repeated at 3 (`repeats.json`, branch `agent-data`) becomes an
+  `automate` issue.
+- Read only what the task needs, once. AI jobs run only on green CI, never on drafts; a newer push cancels
+  them; fix rounds review only new commits; CI agents have `--max-turns`.
+- CLAUDE.md changes at most weekly, by the auditor.
 
 ## Self-improvement
-- Merged PRs get a metrics row from the `Retro data` workflow (branch `agent-data`, `metrics.jsonl`).
-- Only rows with findings get a lesson, written by `retro-writer` using the `retro` skill. Prevention: test > skill step > rule.
-- Weekly, the auditor runs `self-audit` and `maintain-verification-skill` and folds lessons into CLAUDE.md in one
-  `self-improvement` PR.
-- An improvement may never weaken a test, a hard rule or a safety check.
+Merged PRs get a metrics row (`metrics.jsonl`, branch `agent-data`). Rows with findings get one lesson from
+`retro-writer` using the `retro` skill (prevention: test > skill step > rule). Weekly the auditor runs `self-audit` and
+`maintain-verification-skill` and folds lessons into CLAUDE.md in one `self-improvement` PR. An improvement may never weaken a test, a hard rule or a safety check.

@@ -28,7 +28,7 @@ def test_agent_frontmatter_effort_is_capped(path):
     ids=lambda p: p.name,
 )
 def test_cli_effort_flags_are_capped(path):
-    for flag in re.findall(r"--effort\s+(\S+)", path.read_text()):
+    for flag in re.findall(r"--effort[=\s]+(\S+)", path.read_text()):
         assert not re.search(r"\b(high|xhigh|max)\b", flag), flag
 
 
