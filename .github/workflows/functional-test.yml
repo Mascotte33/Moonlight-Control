@@ -25,7 +25,9 @@ jobs:
           ref: ${{ github.event.workflow_run.head_branch }}
           fetch-depth: 0
       - id: gate
-        run: scripts/ci/pr-gate.sh "$PR"
+        run: |
+          git show origin/${{ github.event.repository.default_branch }}:scripts/ci/pr-gate.sh > "$RUNNER_TEMP/pr-gate.sh"
+          bash "$RUNNER_TEMP/pr-gate.sh" "$PR"
       - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true'
         uses: astral-sh/setup-uv@v6
       - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true'
@@ -40,3 +42,5 @@ jobs:
           prompt: |
             Follow .claude/skills/functional-test/SKILL.md for PR #${{ env.PR }}.
             Scope: ${{ steps.gate.outputs.since && format('only behaviour changed by the commits since {0} (git diff {0}..HEAD), plus whether your previous FAIL points are fixed', steps.gate.outputs.since) || 'the whole PR' }}.
+      - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'false'
+        run: 'gh pr comment "$PR" --body "FUNCTIONAL-TEST: SKIPPED (only docs or agent files changed; nothing runnable to test)<!-- tested-sha: ${{ steps.gate.outputs.head }} -->"'

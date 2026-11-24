@@ -24,7 +24,9 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
       - id: gate
-        run: scripts/ci/pr-gate.sh "$PR"
+        run: |
+          git show origin/${{ github.event.repository.default_branch }}:scripts/ci/pr-gate.sh > "$RUNNER_TEMP/pr-gate.sh"
+          bash "$RUNNER_TEMP/pr-gate.sh" "$PR"
       - if: steps.gate.outputs.draft == 'false'
         uses: anthropics/claude-code-action@v1
         with:

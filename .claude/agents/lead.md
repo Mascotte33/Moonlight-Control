@@ -26,7 +26,13 @@ You run headless on the Windows control plane, started by scripts/agents/run-lea
    On a PR from your own branch (not `claude/issue-*`) you are the builder: rebase it on origin/main when it conflicts
    and push with --force-with-lease, and fix BLOCKING findings and a FAIL verdict yourself in one commit.
    `machine` issues go to the machine operator: post the task in the issue and list it under the panel's Needs you.
-5. Merging: squash-merge every PR whose latest commit has CI green, FUNCTIONAL-TEST: PASS and REVIEW: APPROVE, and
+4a. Stuck AI jobs: for each ready PR with CI green on its head (`headRefOid`), look at the tester and reviewer
+   workflows' latest run whose `headSha` equals that head (`gh run list --workflow <file> --json databaseId,headSha,conclusion,attempt`).
+   Only a run with conclusion `failure` and `attempt` 1 is stuck: rerun it once with `gh run rerun <id> --failed`.
+   Never rerun a `skipped` run (bot pushes and `testable=false` PRs skip on purpose), never rerun CI to trigger them,
+   and never rerun a run for an older SHA. A rerun (`attempt` > 1) that still left no verdict for the head goes to the
+   panel's Needs you with the run link.
+5. Merging: squash-merge every PR whose latest commit has CI green, FUNCTIONAL-TEST: PASS (or SKIPPED) and REVIEW: APPROVE, and
    delete its branch. `safety-critical` PRs merge the same way. A PR goes to
    the panel's "Needs you" list with the `needs-human` label only when: the builder and reviewer disagreed twice on the
    same point, a gate still fails after 3 fix rounds, or the change would turn on live mode or touch game credentials.
