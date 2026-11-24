@@ -65,12 +65,38 @@ def test_workflow_never_writes_serial_or_sends_input_itself():
     assert "xdotool" not in WORKFLOW
 
 
+def test_every_action_is_pinned_to_a_full_commit_sha():
+    uses = [s["uses"] for s in JOB["steps"] if "uses" in s]
+    assert uses
+    for ref in uses:
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), ref
+    assert len(re.findall(r"^\s*-?\s*uses:", WORKFLOW, re.M)) == len(uses)
+
+
+def _step_index(predicate) -> int:
+    matches = [i for i, s in enumerate(JOB["steps"]) if predicate(s)]
+    assert len(matches) == 1
+    return matches[0]
+
+
 def test_failure_uploads_logs_and_agent_is_always_stopped():
-    upload = [s for s in JOB["steps"] if "upload-artifact" in s.get("uses", "")]
-    assert upload and upload[0]["if"] == "failure()"
-    assert "runner.temp" in upload[0]["with"]["path"]
-    stop = [s for s in JOB["steps"] if s.get("name") == "Stop agent"]
-    assert stop and stop[0]["if"] == "always()"
+    steps = JOB["steps"]
+    up = _step_index(lambda s: "upload-artifact" in s.get("uses", ""))
+    upload = steps[up]
+    assert upload["if"] == "failure() || cancelled()"
+    assert "runner.temp" in upload["with"]["path"]
+    assert upload["with"]["if-no-files-found"] == "error"
+    stop = _step_index(lambda s: s.get("name") == "Stop agent")
+    assert steps[stop]["if"] == "always()"
+    assert "kill" in steps[stop]["run"] and "agent.pid" in steps[stop]["run"]
+    smoke = _step_index(lambda s: "mlc-hil-smoke" in s.get("run", ""))
+    report = _step_index(lambda s: s.get("name") == "Require smoke report")
+    assert steps[report]["if"] == "always()"
+    assert steps[report]["run"].strip() == 'test -s "$RUNNER_TEMP/hil/hil-smoke.json"'
+    assert '--out "$RUNNER_TEMP/hil"' in steps[smoke]["run"]
+    assert smoke < stop < up
+    assert smoke < report < up
+    assert all(not s.get("continue-on-error") for s in steps)
 
 
 def test_no_secrets_and_read_only_token():
