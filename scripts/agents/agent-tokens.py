@@ -10,10 +10,18 @@ LEAD_GLOB = "/mnt/c/Users/*/.claude/projects/C--Users-*-moonlight-control/*.json
 BUILDER_GLOB = os.path.expanduser("~/.claude/projects/-root-mlc-builder-*/*.jsonl")
 CACHE = os.path.expanduser("~/.mlc-ci-costs.json")
 CI_ROLES = {"tester": "functional-test.yml", "reviewer": "review.yml"}
+SYNTHETIC_MODEL = "<synthetic>"
+USAGE_KEYS = (
+    "input_tokens",
+    "output_tokens",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+)
 
 
-def session_tokens(path):
-    seen, total, first_prompt = set(), 0, ""
+def session_usage(path):
+    seen, total, cache_read, first_prompt = set(), 0, 0, ""
+    model, ended = None, None
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             try:
@@ -31,28 +39,38 @@ def session_tokens(path):
             if not usage or msg.get("id") in seen:
                 continue
             seen.add(msg.get("id"))
-            total += sum(
-                usage.get(k) or 0
-                for k in (
-                    "input_tokens",
-                    "output_tokens",
-                    "cache_creation_input_tokens",
-                    "cache_read_input_tokens",
-                )
-            )
-    return total, first_prompt
+            if msg.get("model") != SYNTHETIC_MODEL:
+                model = msg.get("model") or model
+            ended = row.get("timestamp") or ended
+            cache_read += usage.get("cache_read_input_tokens") or 0
+            total += sum(usage.get(k) or 0 for k in USAGE_KEYS)
+    return {
+        "session_id": os.path.splitext(os.path.basename(path))[0],
+        "prompt": first_prompt,
+        "tokens": total,
+        "cache_read_tokens": cache_read,
+        "turns": len(seen),
+        "model": model,
+        "ended": ended,
+        "mtime": os.path.getmtime(path),
+    }
+
+
+def transcript_sessions(pattern, prompt_marker):
+    sessions = []
+    for path in glob.glob(pattern):
+        info = session_usage(path)
+        if info["tokens"] and prompt_marker in info["prompt"]:
+            sessions.append(info)
+    sessions.sort(key=lambda s: s["mtime"])
+    return sessions
 
 
 def transcript_role(pattern, prompt_marker):
-    sessions = []
-    for path in glob.glob(pattern):
-        tokens, prompt = session_tokens(path)
-        if tokens and prompt_marker in prompt:
-            sessions.append((os.path.getmtime(path), tokens))
-    sessions.sort()
+    sessions = transcript_sessions(pattern, prompt_marker)
     return {
-        "tokens_last": sessions[-1][1] if sessions else None,
-        "tokens_total": sum(t for _, t in sessions),
+        "tokens_last": sessions[-1]["tokens"] if sessions else None,
+        "tokens_total": sum(s["tokens"] for s in sessions),
         "runs": len(sessions),
     }
 
@@ -67,17 +85,34 @@ def builder_by_issue():
     return by_issue
 
 
-def run_cost(run_id):
-    log = subprocess.run(  # noqa: S603 fixed gh argv, no shell
+def run_log(run_id):
+    return subprocess.run(  # noqa: S603 fixed gh argv, no shell
         ["gh", "run", "view", str(run_id), "-R", REPO, "--log"],  # noqa: S607 gh resolved from PATH by design
         capture_output=True,
         text=True,
     ).stdout
+
+
+def run_log_facts(log):
+    def first(pattern, cast):
+        found = re.search(pattern, log)
+        return cast(found.group(1)) if found else None
+
+    return {
+        "model": first(r'"model": "([^"]+)"', str),
+        "turns": first(r'"num_turns":\s*(\d+)', int),
+        "effort": first(r"--effort (\w+)", str),
+        "pr": first(r"\bPR: (\d+)", int),
+    }
+
+
+def run_cost(run_id):
+    log = run_log(run_id)
     costs = [float(c) for c in re.findall(r'"total_cost_usd":\s*([0-9.]+)', log)]
     return round(max(costs), 4) if costs else 0.0
 
 
-def ci_role(workflow, cache):
+def finished_runs(workflow):
     out = subprocess.run(  # noqa: S603 fixed gh argv, no shell
         [  # noqa: S607 gh resolved from PATH by design
             "gh",
@@ -90,16 +125,16 @@ def ci_role(workflow, cache):
             "--limit",
             "100",
             "--json",
-            "databaseId,conclusion",
+            "databaseId,conclusion,createdAt",
         ],
         capture_output=True,
         text=True,
     ).stdout
-    runs = [
-        r["databaseId"]
-        for r in json.loads(out or "[]")
-        if r["conclusion"] in ("success", "failure")
-    ]
+    return [r for r in json.loads(out or "[]") if r["conclusion"] in ("success", "failure")]
+
+
+def ci_role(workflow, cache):
+    runs = [r["databaseId"] for r in finished_runs(workflow)]
     for run_id in runs:
         if str(run_id) not in cache:
             cache[str(run_id)] = run_cost(run_id)
