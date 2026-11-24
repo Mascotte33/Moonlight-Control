@@ -173,7 +173,7 @@ def fake_remote(tmp_path, seed=None):
 
 
 def remote_tokens(remote):
-    return git(remote, "show", "agent-data:tokens.jsonl").stdout
+    return git(remote.parent, f"--git-dir={remote}", "show", "agent-data:tokens.jsonl").stdout
 
 
 def publish_batch(tmp_path, remote, batch, clone="clone"):
@@ -197,7 +197,10 @@ def test_publish_from_a_fresh_clone_still_deduplicates_and_keeps_other_files(tmp
     assert publish_batch(tmp_path, remote, batch, clone="fresh") == 1
     ids = [json.loads(line)["run_id"] for line in remote_tokens(remote).splitlines()]
     assert ids == ["a", "b"]
-    assert git(remote, "show", "agent-data:metrics.jsonl").stdout == '{"pr": 1}\n'
+    assert (
+        git(remote.parent, f"--git-dir={remote}", "show", "agent-data:metrics.jsonl").stdout
+        == '{"pr": 1}\n'
+    )
 
 
 def message(message_id, model):
