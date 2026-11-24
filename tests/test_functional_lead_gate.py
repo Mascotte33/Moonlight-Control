@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -13,6 +14,16 @@ PWSH = shutil.which("pwsh")
 
 pytestmark = pytest.mark.skipif(PWSH is None, reason="pwsh not installed")
 
+ISSUE = [{"number": 13, "updatedAt": "2026-11-24T10:00:00Z", "labels": [{"name": "agent-ready"}]}]
+PR = [
+    {
+        "number": 15,
+        "updatedAt": "2026-11-24T10:00:00Z",
+        "headRefOid": "401c031abc",
+        "isDraft": False,
+    }
+]
+
 
 @pytest.fixture
 def env(tmp_path):
@@ -22,15 +33,15 @@ def env(tmp_path):
     data.mkdir()
     (bin_dir / "gh").write_text(f'#!/bin/bash\ncat "{data}/$1.txt"\n')
     (bin_dir / "wsl.exe").write_text(f'#!/bin/bash\ncat "{data}/builders.txt"\n')
-    (bin_dir / "claude").write_text(f'#!/bin/bash\necho ran >> "{tmp_path}/claude-ran"\n')
+    (bin_dir / "claude").write_text(f'#!/bin/bash\necho "$2" >> "{tmp_path}/claude-ran"\n')
     for f in bin_dir.iterdir():
         f.chmod(0o755)
-    for name, text in (("issue", "i1"), ("pr", "p1"), ("builders", "")):
-        (data / f"{name}.txt").write_text(text)
+    (data / "issue.txt").write_text(json.dumps(ISSUE))
+    (data / "pr.txt").write_text(json.dumps(PR))
+    (data / "builders.txt").write_text("")
     local = tmp_path / "local"
     local.mkdir()
     e = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", LOCALAPPDATA=str(local))
-    e["_data"] = str(data)
     return e, local, data, tmp_path
 
 
@@ -44,82 +55,72 @@ def run(script, env, *args):
     )
 
 
-def last(result):
-    return result.stdout.strip().splitlines()[-1]
+def lines(result):
+    return result.stdout.strip().splitlines()
 
 
 def test_first_check_is_changed_then_unchanged_after_save(env):
-    e, local, _, _ = env
-    assert last(run(GATE, e, "check")) == "CHANGED"
-    assert last(run(GATE, e, "save")) == "SAVED"
-    assert last(run(GATE, e, "check")) == "UNCHANGED"
+    e, _, _, _ = env
+    assert lines(run(GATE, e, "check"))[0] == "CHANGED"
+    assert lines(run(GATE, e, "save"))[-1] == "SAVED"
+    assert lines(run(GATE, e, "check")) == ["UNCHANGED"]
 
 
-@pytest.mark.parametrize("name", ["issue", "pr", "builders"])
-def test_any_input_change_flips_to_changed(env, name):
+def test_pr_update_is_listed_as_new_and_gone(env):
     e, _, data, _ = env
     run(GATE, e, "save")
-    (data / f"{name}.txt").write_text("issue #7\n" if name == "builders" else "changed")
-    assert last(run(GATE, e, "check")) == "CHANGED"
+    (data / "pr.txt").write_text(json.dumps([dict(PR[0], headRefOid="59a36fdzzz")]))
+    out = lines(run(GATE, e, "check"))
+    assert out[0] == "CHANGED"
+    assert any(x.startswith("new: PR #15") and "head 59a36fd" in x for x in out)
+    assert any(x.startswith("gone: PR #15") and "head 401c031" in x for x in out)
 
 
-def test_stale_seen_file_forces_heartbeat_changed(env):
-    e, local, _, _ = env
-    state = local / "moonlight-control"
+def test_issue_label_change_is_listed(env):
+    e, _, data, _ = env
     run(GATE, e, "save")
-    seen = state / "lead-seen.txt"
+    (data / "issue.txt").write_text(json.dumps([dict(ISSUE[0], labels=[{"name": "in-progress"}])]))
+    out = lines(run(GATE, e, "check"))
+    assert out[0] == "CHANGED"
+    assert any(x.startswith("new: issue #13") and "in-progress" in x for x in out)
+
+
+def test_builder_finishing_is_listed_as_gone(env):
+    e, _, data, _ = env
+    (data / "builders.txt").write_text("builder running for issue #7\n")
+    run(GATE, e, "save")
+    (data / "builders.txt").write_text("")
+    assert lines(run(GATE, e, "check")) == ["CHANGED", "gone: builder running for issue #7"]
+
+
+def test_stale_seen_file_forces_changed(env):
+    e, local, _, _ = env
+    run(GATE, e, "save")
+    seen = local / "moonlight-control" / "lead-seen.txt"
     old = time.time() - 25 * 3600
     os.utime(seen, (old, old))
-    assert last(run(GATE, e, "check")) == "CHANGED"
-
-
-def test_alive_file_written_only_with_chat_switch(env):
-    e, local, _, _ = env
-    alive = local / "moonlight-control" / "lead-chat-alive.txt"
-    run(GATE, e, "check")
-    run(GATE, e, "save")
-    assert not alive.exists()
-    run(GATE, e, "check", "-Chat")
-    assert alive.exists()
-    assert alive.read_text().strip()
+    assert lines(run(GATE, e, "check"))[0] == "CHANGED"
 
 
 def test_invalid_mode_rejected(env):
-    e, _, _, _ = env
+    e, local, _, _ = env
     result = run(GATE, e, "bogus")
     assert result.returncode != 0
-    assert not (env[1] / "moonlight-control" / "lead-seen.txt").exists()
+    assert not (local / "moonlight-control" / "lead-seen.txt").exists()
 
 
-def test_run_lead_skips_when_chat_alive(env):
-    e, local, _, tmp = env
-    run(GATE, e, "check", "-Chat")
-    result = run(RUN_LEAD, e)
-    assert result.returncode == 0
-    assert not (tmp / "claude-ran").exists()
-    assert not (local / "moonlight-control" / "lead.lock").exists()
-
-
-def test_run_lead_skips_when_unchanged_and_chat_stale(env):
-    e, local, _, tmp = env
-    state = local / "moonlight-control"
+def test_run_lead_skips_when_unchanged(env):
+    e, _, _, tmp = env
     run(GATE, e, "save")
-    alive = state / "lead-chat-alive.txt"
-    alive.write_text("x")
-    old = time.time() - 16 * 60
-    os.utime(alive, (old, old))
     assert run(RUN_LEAD, e).returncode == 0
     assert not (tmp / "claude-ran").exists()
 
 
-def test_run_lead_runs_when_changed_and_chat_stale(env):
-    e, local, _, tmp = env
-    state = local / "moonlight-control"
-    state.mkdir(exist_ok=True)
-    alive = state / "lead-chat-alive.txt"
-    alive.write_text("x")
-    old = time.time() - 16 * 60
-    os.utime(alive, (old, old))
+def test_run_lead_passes_changes_to_lead_and_saves(env):
+    e, local, data, tmp = env
+    run(GATE, e, "save")
+    (data / "builders.txt").write_text("builder running for issue #7\n")
     run(RUN_LEAD, e)
-    assert (tmp / "claude-ran").exists()
-    assert not (state / "lead.lock").exists()
+    assert "new: builder running for issue #7" in (tmp / "claude-ran").read_text()
+    assert not (local / "moonlight-control" / "lead.lock").exists()
+    assert lines(run(GATE, e, "check")) == ["UNCHANGED"]
