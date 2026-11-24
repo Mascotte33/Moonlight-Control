@@ -23,7 +23,7 @@ def test_agent_frontmatter_effort_is_capped(path):
     [
         *sorted((ROOT / ".github" / "workflows").glob("*.yml")),
         ROOT / "scripts" / "agents" / "start-builder.ps1",
-        ROOT / "scripts" / "agents" / "run-lead.ps1",
+        ROOT / "scripts" / "agents" / "start-auditor.ps1",
     ],
     ids=lambda p: p.name,
 )

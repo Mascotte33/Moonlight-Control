@@ -59,9 +59,11 @@ $prs = @(gh pr list --state open --limit 20 --json number,headRefName,headRefOid
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
 foreach ($pr in $prs) {
     if ($pr.isDraft) { continue }
-    $humanCommits = @($pr.commits | Where-Object { -not ($_.authors.login -like "*[[]bot]") })
-    $headAt = [DateTime]$(if ($humanCommits) { $humanCommits[-1].committedDate } else { $pr.commits[-1].committedDate })
-    $fresh = @($pr.comments | Where-Object { [DateTime]$_.createdAt -gt $headAt })
+    $last = $pr.commits.Count - 1
+    while ($last -gt 0 -and $pr.commits[$last].authors.login -like "*[[]bot]") { $last-- }
+    $headAt = [DateTime]$pr.commits[$last].committedDate
+    $headShas = @($pr.commits[$last..($pr.commits.Count - 1)] | ForEach-Object { $_.oid })
+    $fresh = @($pr.comments | Where-Object { [DateTime]$_.createdAt -gt $headAt -and ($_.body -notmatch '(?:reviewed|tested)-sha: ([0-9a-f]+)' -or $headShas -contains $Matches[1]) })
     $verdict = { param($kind) ($fresh | ForEach-Object { [regex]::Matches($_.body, "$kind`: ?([A-Z-]+)") | ForEach-Object { $_.Groups[1].Value } } | Select-Object -Last 1) }
     $review = & $verdict "REVIEW"
     $test = & $verdict "FUNCTIONAL-TEST"
@@ -69,7 +71,7 @@ foreach ($pr in $prs) {
     $ciRed = @($checks | Where-Object { $_.conclusion -in "FAILURE", "TIMED_OUT", "CANCELLED" }).Count -gt 0
     $ciGreen = $checks.Count -gt 0 -and @($checks | Where-Object { $_.conclusion -ne "SUCCESS" -and $_.conclusion -ne "SKIPPED" -and $_.conclusion -ne "NEUTRAL" }).Count -eq 0
     $red = $ciRed -or $pr.mergeable -eq "CONFLICTING" -or $review -eq "CHANGES-REQUESTED" -or $test -eq "FAIL"
-    $green = $ciGreen -and $review -eq "APPROVE" -and $test -in "PASS", "SKIPPED"
+    $green = $ciGreen -and $pr.mergeable -ne "CONFLICTING" -and $review -eq "APPROVE" -and $test -in "PASS", "SKIPPED"
     if ($green -and $pr.labels.name -notcontains "needs-human") {
         gh pr merge $pr.number --squash --delete-branch | Out-Null
         continue
@@ -95,7 +97,7 @@ foreach ($pr in $prs) {
 $openNow = @($prs | ForEach-Object { $_.number })
 foreach ($gone in @($db.openPrs | Where-Object { $_ -and $openNow -notcontains $_ })) {
     $p = gh pr view $gone --json state,headRefName,url,title | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0 -or -not $p.state) { $openNow += $gone; continue }
+    if ($LASTEXITCODE -ne 0 -or -not $p.state -or $p.state -eq "OPEN") { $openNow += $gone; continue }
     $result = if ($p.state -eq "MERGED") { "DONE" } else { "FAILED" }
     Send-Message "postman" "PR #$gone" $result "$($p.state.ToLower()): $($p.title)" $p.url
     if ($p.headRefName -match '^claude/issue-(\d+)$') { $db.issues.PSObject.Properties.Remove($Matches[1]) }
