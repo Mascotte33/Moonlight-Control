@@ -252,6 +252,19 @@ def test_wait_inbox_prints_messages_in_order_and_files_them(stack):
     assert len(list((inbox / "done").glob("*.msg"))) == 2
 
 
+def test_wait_inbox_holds_messages_while_paused(stack):
+    _, _, _, _, scripts, state, env = stack
+    inbox = state / "inbox"
+    inbox.mkdir()
+    (inbox / "1-a.msg").write_text("first")
+    paused = {"pausedUntil": int(time.time()) + 3600}
+    (state / "postman.json").write_text(json.dumps(paused))
+    argv = [PWSH, "-NoProfile", "-File", str(scripts / "wait-inbox.ps1"), "-StateDir", str(state)]
+    with pytest.raises(subprocess.TimeoutExpired):
+        subprocess.run(argv + ["-PollSeconds", "1"], env=env, capture_output=True, timeout=8)  # noqa: S603
+    assert [p.name for p in inbox.glob("*.msg")] == ["1-a.msg"]
+
+
 def test_github_outage_sends_no_false_failures(stack):
     run, _, inbox, data, scripts, state, env = stack
     run([pr(review="APPROVE")])
