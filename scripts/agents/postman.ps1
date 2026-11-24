@@ -56,6 +56,7 @@ foreach ($e in $exits | Where-Object { $_ }) {
 }
 
 $prs = @(gh pr list --state open --limit 20 --json number,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })
+if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
 foreach ($pr in $prs) {
     if ($pr.isDraft) { continue }
     $headAt = [DateTime]$pr.commits[-1].committedDate
@@ -86,6 +87,7 @@ foreach ($pr in $prs) {
 $openNow = @($prs | ForEach-Object { $_.number })
 foreach ($gone in @($db.openPrs | Where-Object { $_ -and $openNow -notcontains $_ })) {
     $p = gh pr view $gone --json state,headRefName,url,title | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or -not $p.state) { $openNow += $gone; continue }
     $result = if ($p.state -eq "MERGED") { "DONE" } else { "FAILED" }
     Send-Message "postman" "PR #$gone" $result "$($p.state.ToLower()): $($p.title)" $p.url
     if ($p.headRefName -match '^claude/issue-(\d+)$') { $db.issues.PSObject.Properties.Remove($Matches[1]) }

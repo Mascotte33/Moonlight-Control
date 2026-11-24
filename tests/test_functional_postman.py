@@ -54,9 +54,9 @@ def stack(tmp_path):
     (bin_dir / "gh").write_text(
         "#!/bin/bash\n"
         f'case "$1 $2" in\n'
-        f'  "pr list") cat "{data}/prs.json";;\n'
+        f'  "pr list") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/prs.json";;\n'
         f'  "pr merge") echo "$3" >> "{data}/merged.txt";;\n'
-        f'  "pr view") cat "{data}/view.json";;\n'
+        f'  "pr view") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/view.json";;\n'
         "esac\n"
     )
     (bin_dir / "wsl.exe").write_text(
@@ -232,3 +232,20 @@ def test_wait_inbox_prints_messages_in_order_and_files_them(stack):
     assert result.stdout.split() == ["first", "second"]
     assert list(inbox.glob("*.msg")) == []
     assert len(list((inbox / "done").glob("*.msg"))) == 2
+
+
+def test_github_outage_sends_no_false_failures(stack):
+    run, _, inbox, data, scripts, state, env = stack
+    run([pr(review="APPROVE")])
+    (data / "gh-down").write_text("")
+    result = subprocess.run(  # noqa: S603 - fixed argv, stubbed tools
+        [PWSH, "-NoProfile", "-File", str(scripts / "postman.ps1"), "-StateDir", str(state)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 1
+    (data / "gh-down").unlink()
+    run([pr(review="APPROVE")])
+    assert inbox() == []
