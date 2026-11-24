@@ -354,3 +354,98 @@ def test_open_pr_that_drops_off_the_list_is_not_reported_failed(stack):
     view = {"state": "OPEN", "headRefName": "claude/issue-13", "url": "u", "title": "Panel"}
     run([], view_json=json.dumps(view))
     assert inbox() == []
+
+
+def human(oid, at=HEAD_TIME):
+    return {
+        "oid": oid,
+        "committedDate": at,
+        "authors": [{"login": "Mascotte33"}, {"login": "claude"}],
+    }
+
+
+def bot_commit(oid, at=LATER):
+    return {
+        "oid": oid,
+        "committedDate": at,
+        "authors": [{"login": "github-actions[bot]"}, {"login": "claude"}],
+    }
+
+
+def verdicts(review_sha, test_sha, at="2026-11-24T12:00:00Z"):
+    return [
+        {"createdAt": at, "body": f"REVIEW: APPROVE\n<!-- reviewed-sha: {review_sha} -->"},
+        {"createdAt": at, "body": f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {test_sha} -->"},
+    ]
+
+
+def test_verdicts_bound_to_the_current_head_merge(stack):
+    run, _, _, data, *_ = stack
+    h = "a" * 40
+    p = pr(head=h)
+    p["commits"] = [human(h)]
+    p["comments"] = verdicts(h, h)
+    run([p])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+
+
+def test_review_of_human_head_and_pass_on_tester_commit_merge(stack):
+    run, _, _, data, *_ = stack
+    h, t = "a" * 40, "b" * 40
+    p = pr(head=t)
+    p["commits"] = [human(h), bot_commit(t)]
+    p["comments"] = verdicts(h, t)
+    run([p])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+
+
+def test_human_commit_after_tester_commit_needs_new_verdicts(stack):
+    run, _, _, data, *_ = stack
+    h, t, h2 = "a" * 40, "b" * 40, "c" * 40
+    p = pr(head=h2)
+    p["commits"] = [human(h), bot_commit(t), human(h2, at="2026-11-24T11:30:00Z")]
+    p["comments"] = verdicts(h, t, at="2026-11-24T12:00:00Z")
+    run([p])
+    assert not (data / "merged.txt").exists()
+
+
+def test_stalled_rerun_waits_thirty_minutes_after_the_head(stack):
+    run, _, _, data, *_ = stack
+    p = pr(head="r1", review="APPROVE")
+    p["commits"] = [
+        human("r1", at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 600)))
+    ]
+    run([p])
+    assert not (data / "rerun.txt").exists()
+
+
+def test_stalled_rerun_happens_again_for_a_new_head(stack):
+    run, _, _, data, *_ = stack
+    run([pr(head="r1", review="APPROVE")])
+    run([pr(head="r2", review="APPROVE")])
+    assert (data / "rerun.txt").read_text().split() == ["7", "7"]
+
+
+def test_red_or_fully_judged_prs_are_not_rerun(stack):
+    run, _, _, data, *_ = stack
+    run([pr(head="r1", checks="FAILURE")])
+    held = pr(number=16, head="r2", branch="claude/issue-14", review="APPROVE", test="PASS")
+    held["labels"] = [{"name": "needs-human"}]
+    run([held])
+    pending = pr(number=17, head="r3", branch="claude/issue-15")
+    pending["statusCheckRollup"].append({"name": "ansible", "conclusion": ""})
+    run([pending])
+    assert not (data / "rerun.txt").exists()
+    assert not (data / "merged.txt").exists()
+
+
+def test_conflict_on_leads_own_branch_goes_to_the_inbox(stack):
+    run, started, inbox, data, *_ = stack
+    p = pr(branch="claude/postman", review="APPROVE", test="PASS")
+    p["mergeable"] = "CONFLICTING"
+    run([p])
+    assert not (data / "merged.txt").exists()
+    assert started() == []
+    assert inbox() == [
+        "postman | PR #15 | FAILED | merge conflict; your branch, fix it yourself | https://example.test/pull/15"
+    ]
