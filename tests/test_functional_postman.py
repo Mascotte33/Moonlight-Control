@@ -1,0 +1,224 @@
+import json
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+AGENTS = ROOT / "scripts" / "agents"
+PWSH = shutil.which("pwsh")
+
+pytestmark = pytest.mark.skipif(PWSH is None, reason="pwsh not installed")
+
+HEAD_TIME = "2026-11-24T10:00:00Z"
+LATER = "2026-11-24T11:00:00Z"
+
+
+def pr(number=15, head="aaa", checks="SUCCESS", review=None, test=None, branch="claude/issue-13"):
+    comments = [
+        {"createdAt": LATER, "body": f"{k}: {v}"}
+        for k, v in (("REVIEW", review), ("FUNCTIONAL-TEST", test))
+        if v
+    ]
+    return {
+        "number": number,
+        "headRefName": branch,
+        "headRefOid": head,
+        "isDraft": False,
+        "labels": [],
+        "mergeable": "MERGEABLE",
+        "statusCheckRollup": [{"name": "python", "conclusion": checks}],
+        "comments": comments,
+        "commits": [{"committedDate": HEAD_TIME}],
+        "url": f"https://example.test/pull/{number}",
+    }
+
+
+@pytest.fixture
+def stack(tmp_path):
+    bin_dir = tmp_path / "bin"
+    scripts = tmp_path / "scripts"
+    data = tmp_path / "data"
+    state = tmp_path / "state"
+    for d in (bin_dir, scripts, data, state):
+        d.mkdir()
+    for name in ("postman.ps1", "usage.ps1", "wait-inbox.ps1"):
+        shutil.copy(AGENTS / name, scripts / name)
+    (scripts / "start-builder.ps1").write_text(
+        f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
+    )
+    (scripts / "start-auditor.ps1").write_text(f'Add-Content "{data}/started.txt" "auditor"\n')
+    (bin_dir / "gh").write_text(
+        "#!/bin/bash\n"
+        f'case "$1 $2" in\n'
+        f'  "pr list") cat "{data}/prs.json";;\n'
+        f'  "pr merge") echo "$3" >> "{data}/merged.txt";;\n'
+        f'  "pr view") cat "{data}/view.json";;\n'
+        "esac\n"
+    )
+    (bin_dir / "wsl.exe").write_text(
+        "#!/bin/bash\n"
+        'case "$*" in\n'
+        f'  *rate_limit_event*) cat "{data}/usage.txt";;\n'
+        f'  *pgrep*) cat "{data}/running.txt";;\n'
+        f'  *.exit*) cat "{data}/exits.txt"; : > "{data}/exits.txt";;\n'
+        "esac\n"
+    )
+    for f in bin_dir.iterdir():
+        f.chmod(0o755)
+    for name in ("usage.txt", "running.txt", "exits.txt"):
+        (data / name).write_text("")
+    (data / "prs.json").write_text("[]")
+    env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
+
+    def run(prs=None, **files):
+        if prs is not None:
+            (data / "prs.json").write_text(json.dumps(prs))
+        for name, text in files.items():
+            (data / name.replace("_", ".")).write_text(text)
+        result = subprocess.run(  # noqa: S603 - fixed argv, stubbed tools
+            [PWSH, "-NoProfile", "-File", str(scripts / "postman.ps1"), "-StateDir", str(state)],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result
+
+    def started():
+        f = data / "started.txt"
+        return f.read_text().split("\n")[:-1] if f.exists() else []
+
+    def inbox():
+        return [p.read_text().strip() for p in sorted((state / "inbox").glob("*.msg"))]
+
+    return run, started, inbox, data, scripts, state, env
+
+
+def usage(status="allowed", resets_in=3600, week_util=0.4, week_resets_in=5 * 86400):
+    now = int(time.time())
+    return json.dumps(
+        {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+                "status": status,
+                "resetsAt": now + resets_in,
+                "rateLimitType": "five_hour",
+                "unifiedWindows": {
+                    "seven_day": {"utilization": week_util, "resetsAt": now + week_resets_in}
+                },
+            },
+        }
+    )
+
+
+def test_red_pr_climbs_the_ladder_one_rung_per_new_head(stack):
+    run, started, inbox, *_ = stack
+    run([pr(head="a1", checks="FAILURE")])
+    run([pr(head="a1", checks="FAILURE")])
+    assert started() == ["13 1"]
+    run([pr(head="a2", review="CHANGES-REQUESTED")])
+    assert started() == ["13 1", "13 2"]
+    run([pr(head="a3", test="FAIL")])
+    assert started() == ["13 1", "13 2"]
+    msgs = inbox()
+    assert len(msgs) == 1
+    assert msgs[0].startswith("postman | issue #13 | FAILED | FUNCTIONAL-TEST: FAIL; rung 3")
+    run([pr(head="a4", checks="FAILURE")])
+    assert "rung 4" in inbox()[-1]
+
+
+def test_verdict_older_than_head_is_ignored(stack):
+    run, started, *_ = stack
+    old = pr(head="b1")
+    old["comments"] = [{"createdAt": "2026-11-24T09:00:00Z", "body": "REVIEW: CHANGES-REQUESTED"}]
+    run([old])
+    assert started() == []
+
+
+def test_running_builder_is_left_alone(stack):
+    run, started, *_ = stack
+    run([pr(checks="FAILURE")], running_txt="13\n")
+    assert started() == []
+
+
+def test_green_pr_is_merged_and_done_reaches_the_lead(stack):
+    run, _, inbox, data, *_ = stack
+    run([pr(review="APPROVE", test="PASS")])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+    view = {"state": "MERGED", "headRefName": "claude/issue-13", "url": "u", "title": "Panel"}
+    run([], view_json=json.dumps(view))
+    assert inbox() == ["postman | PR #15 | DONE | merged: Panel | u"]
+
+
+def test_needs_human_pr_is_not_merged(stack):
+    run, _, _, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["labels"] = [{"name": "needs-human"}]
+    run([p])
+    assert not (data / "merged.txt").exists()
+
+
+def test_one_free_retry_after_crash_second_crash_climbs(stack):
+    run, started, inbox, *_ = stack
+    run([], exits_txt="13 1\n")
+    assert started() == ["13 0"]
+    run([], exits_txt="13 137\n")
+    assert started() == ["13 0", "13 1"]
+    run([], exits_txt="13 0\n")
+    assert started() == ["13 0", "13 1"]
+    assert inbox() == []
+
+
+def test_usage_limit_pauses_everything_and_tells_the_lead_once(stack):
+    run, started, inbox, *_ = stack
+    run([pr(checks="FAILURE")], usage_txt=usage(status="rejected"))
+    run([pr(checks="FAILURE")])
+    assert started() == []
+    msgs = inbox()
+    assert len(msgs) == 1
+    assert "| PAUSED | five_hour limit reached" in msgs[0]
+
+
+def test_expired_limit_does_not_pause(stack):
+    run, started, *_ = stack
+    run([pr(checks="FAILURE")], usage_txt=usage(status="rejected", resets_in=-60))
+    assert started() == ["13 1"]
+
+
+def test_auditor_runs_on_last_day_only_with_budget_left(stack):
+    run, started, inbox, *_ = stack
+    run([], usage_txt=usage(week_util=0.5, week_resets_in=5 * 86400))
+    assert started() == []
+    run([], usage_txt=usage(week_util=0.5, week_resets_in=10 * 3600))
+    run([])
+    assert started() == ["auditor"]
+
+
+def test_auditor_skipped_when_week_is_nearly_used(stack):
+    run, started, inbox, *_ = stack
+    run([], usage_txt=usage(week_util=0.85, week_resets_in=10 * 3600))
+    assert started() == []
+    assert "| auditor | SKIPPED | weekly usage 85" in inbox()[0]
+
+
+def test_wait_inbox_prints_messages_in_order_and_files_them(stack):
+    _, _, _, _, scripts, state, env = stack
+    inbox = state / "inbox"
+    inbox.mkdir()
+    (inbox / "2-b.msg").write_text("second")
+    (inbox / "1-a.msg").write_text("first")
+    result = subprocess.run(  # noqa: S603 - fixed argv
+        [PWSH, "-NoProfile", "-File", str(scripts / "wait-inbox.ps1"), "-StateDir", str(state)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.stdout.split() == ["first", "second"]
+    assert list(inbox.glob("*.msg")) == []
+    assert len(list((inbox / "done").glob("*.msg"))) == 2

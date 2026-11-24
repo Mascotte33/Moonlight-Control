@@ -1,0 +1,106 @@
+param([string]$StateDir = (Join-Path $env:LOCALAPPDATA "moonlight-control"))
+$inbox = Join-Path $StateDir "inbox"
+New-Item -ItemType Directory -Force $inbox | Out-Null
+$dbFile = Join-Path $StateDir "postman.json"
+$db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
+foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow") {
+    if (-not ($db.PSObject.Properties.Name -contains $key)) { $db | Add-Member $key $null }
+}
+if (-not $db.issues) { $db.issues = [pscustomobject]@{} }
+$now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+
+function Send-Message($agent, $ref, $result, $reason, $link) {
+    $name = "{0}-{1}.msg" -f (Get-Date -Format "yyyyMMdd-HHmmss-fff"), ($ref -replace '[^0-9A-Za-z]', '')
+    Set-Content (Join-Path $inbox $name) "$agent | $ref | $result | $reason | $link"
+}
+
+function Get-IssueState($n) {
+    $s = $db.issues.PSObject.Properties["$n"]
+    if ($s) { return $s.Value }
+    $v = [pscustomobject]@{ rung = 0; crashes = 0; handledHead = "" }
+    $db.issues | Add-Member "$n" $v
+    $v
+}
+
+function Start-Rung($n, $s, $why, $link) {
+    $s.rung++
+    if ($s.rung -le 2) { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $n -Round $s.rung; return }
+    $ask = if ($s.rung -eq 3) { "rung 3: split the issue into smaller ones and close the PR" } else { "rung 4: label blocked, write a lesson, continue the plan" }
+    Send-Message "postman" "issue #$n" "FAILED" "$why; $ask" $link
+}
+
+function Save-Db { $db | ConvertTo-Json -Depth 6 | Set-Content $dbFile }
+
+$usage = & (Join-Path $PSScriptRoot "usage.ps1")
+if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
+    if ($db.pausedUntil -ne $usage.resetsAt) {
+        $db.pausedUntil = $usage.resetsAt
+        $until = [DateTimeOffset]::FromUnixTimeSeconds($usage.resetsAt).LocalDateTime
+        Send-Message "postman" "usage" "PAUSED" "$($usage.rateLimitType) limit reached, nothing starts until $until" ""
+    }
+    Save-Db
+    exit 0
+}
+
+$running = @(wsl.exe -e bash -lc "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]\+' | grep -o '[0-9]\+' | sort -u")
+$exits = @(wsl.exe -e bash -lc "for f in ~/mlc-builder-*.exit; do [ -e `"`$f`" ] && echo `$(basename `"`$f`" .exit | tr -dc 0-9) `$(cat `"`$f`") && rm `"`$f`"; done")
+foreach ($e in $exits | Where-Object { $_ }) {
+    $n, $code = $e -split " "
+    $s = Get-IssueState $n
+    if ($code -eq "0") { $s.crashes = 0; continue }
+    $s.crashes++
+    if ($s.crashes -eq 1) { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $n -Round ([Math]::Min($s.rung, 2)); $running += "$n"; continue }
+    $s.crashes = 0
+    Start-Rung $n $s "builder crashed twice (exit $code)" ""
+    $running += "$n"
+}
+
+$prs = @(gh pr list --state open --limit 100 --json number,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json)
+foreach ($pr in $prs) {
+    if ($pr.isDraft) { continue }
+    $headAt = [DateTime]$pr.commits[-1].committedDate
+    $fresh = @($pr.comments | Where-Object { [DateTime]$_.createdAt -gt $headAt })
+    $verdict = { param($kind) ($fresh | ForEach-Object { [regex]::Matches($_.body, "$kind`: ?([A-Z-]+)") | ForEach-Object { $_.Groups[1].Value } } | Select-Object -Last 1) }
+    $review = & $verdict "REVIEW"
+    $test = & $verdict "FUNCTIONAL-TEST"
+    $checks = @($pr.statusCheckRollup)
+    $ciRed = @($checks | Where-Object { $_.conclusion -in "FAILURE", "TIMED_OUT", "CANCELLED" }).Count -gt 0
+    $ciGreen = $checks.Count -gt 0 -and @($checks | Where-Object { $_.conclusion -ne "SUCCESS" -and $_.conclusion -ne "SKIPPED" -and $_.conclusion -ne "NEUTRAL" }).Count -eq 0
+    $red = $ciRed -or $pr.mergeable -eq "CONFLICTING" -or $review -eq "CHANGES-REQUESTED" -or $test -eq "FAIL"
+    $green = $ciGreen -and $review -eq "APPROVE" -and $test -in "PASS", "SKIPPED"
+    $human = $pr.labels.name -contains "needs-human"
+    if ($green -and -not $human) {
+        gh pr merge $pr.number --squash --delete-branch | Out-Null
+        continue
+    }
+    if (-not $red -or $pr.headRefName -notmatch '^claude/issue-(\d+)$') { continue }
+    $n = $Matches[1]
+    $s = Get-IssueState $n
+    if ($running -contains $n -or $s.handledHead -eq $pr.headRefOid) { continue }
+    $s.handledHead = $pr.headRefOid
+    $why = @(if ($ciRed) { "CI red" }; if ($pr.mergeable -eq "CONFLICTING") { "merge conflict" }; if ($review -eq "CHANGES-REQUESTED") { "REVIEW: CHANGES-REQUESTED" }; if ($test -eq "FAIL") { "FUNCTIONAL-TEST: FAIL" }) -join ", "
+    Start-Rung $n $s $why $pr.url
+}
+
+$openNow = @($prs | ForEach-Object { $_.number })
+foreach ($gone in @($db.openPrs | Where-Object { $_ -and $openNow -notcontains $_ })) {
+    $p = gh pr view $gone --json state,headRefName,url,title | ConvertFrom-Json
+    $result = if ($p.state -eq "MERGED") { "DONE" } else { "FAILED" }
+    Send-Message "postman" "PR #$gone" $result "$($p.state.ToLower()): $($p.title)" $p.url
+    if ($p.headRefName -match '^claude/issue-(\d+)$') { $db.issues.PSObject.Properties.Remove($Matches[1]) }
+}
+$db.openPrs = $openNow
+
+if ($usage -and $usage.unifiedWindows.seven_day) {
+    $week = $usage.unifiedWindows.seven_day
+    $left = $week.resetsAt - $now
+    if ($left -gt 0 -and $left -lt 86400 -and $db.auditedWindow -ne $week.resetsAt) {
+        $db.auditedWindow = $week.resetsAt
+        if ($week.utilization -lt 0.8) {
+            & (Join-Path $PSScriptRoot "start-auditor.ps1")
+        } else {
+            Send-Message "postman" "auditor" "SKIPPED" ("weekly usage {0:P0}, auditor skipped this week" -f $week.utilization) ""
+        }
+    }
+}
+Save-Db
