@@ -267,3 +267,90 @@ def test_github_outage_sends_no_false_failures(stack):
     (data / "gh-down").unlink()
     run([pr(review="APPROVE")])
     assert inbox() == []
+
+
+def test_pending_checks_do_not_merge(stack):
+    run, started, inbox, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["statusCheckRollup"].append({"name": "ansible", "conclusion": ""})
+    run([p])
+    assert not (data / "merged.txt").exists()
+    assert started() == []
+    assert inbox() == []
+
+
+def test_approved_pr_with_failed_functional_test_is_not_merged(stack):
+    run, started, _, data, *_ = stack
+    run([pr(review="APPROVE", test="FAIL")])
+    assert not (data / "merged.txt").exists()
+    assert started() == ["13 1"]
+
+
+def test_skipped_functional_test_with_approve_merges(stack):
+    run, _, _, data, *_ = stack
+    run([pr(review="APPROVE", test="SKIPPED")])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+
+
+def test_draft_pr_is_neither_merged_nor_fixed(stack):
+    run, started, inbox, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["isDraft"] = True
+    run([p])
+    q = pr(number=16, branch="claude/issue-14", checks="FAILURE")
+    q["isDraft"] = True
+    run([q])
+    assert not (data / "merged.txt").exists()
+    assert started() == []
+    assert inbox() == []
+
+
+def test_closed_unmerged_pr_reaches_the_lead_as_failed_and_resets_the_ladder(stack):
+    run, started, inbox, *_ = stack
+    run([pr(head="c1", checks="FAILURE")])
+    assert started() == ["13 1"]
+    view = {"state": "CLOSED", "headRefName": "claude/issue-13", "url": "u", "title": "Panel"}
+    run([], view_json=json.dumps(view))
+    assert inbox() == ["postman | PR #15 | FAILED | closed: Panel | u"]
+    run([pr(number=20, head="d1", checks="FAILURE")])
+    assert started() == ["13 1", "13 1"]
+
+
+def test_safety_critical_green_pr_merges_like_any_other(stack):
+    run, _, _, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["labels"] = [{"name": "safety-critical"}]
+    run([p])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+
+
+def test_verdict_on_an_earlier_head_does_not_merge_a_later_backdated_head(stack):
+    run, _, _, data, *_ = stack
+    p = pr(head="f" * 40, review="APPROVE", test="PASS")
+    p["commits"] = [
+        {"oid": "e" * 40, "committedDate": "2026-11-24T09:00:00Z"},
+        {"oid": "f" * 40, "committedDate": HEAD_TIME},
+    ]
+    p["comments"] = [
+        {"createdAt": LATER, "body": f"REVIEW: APPROVE\n<!-- reviewed-sha: {'e' * 40} -->"},
+        {"createdAt": LATER, "body": f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {'e' * 40} -->"},
+    ]
+    run([p])
+    assert not (data / "merged.txt").exists()
+
+
+def test_green_pr_that_now_conflicts_gets_a_rebase_round(stack):
+    run, started, _, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["mergeable"] = "CONFLICTING"
+    run([p])
+    assert not (data / "merged.txt").exists()
+    assert started() == ["13 1"]
+
+
+def test_open_pr_that_drops_off_the_list_is_not_reported_failed(stack):
+    run, _, inbox, *_ = stack
+    run([pr(number=15)])
+    view = {"state": "OPEN", "headRefName": "claude/issue-13", "url": "u", "title": "Panel"}
+    run([], view_json=json.dumps(view))
+    assert inbox() == []
