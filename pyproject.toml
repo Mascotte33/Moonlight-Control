@@ -18,12 +18,14 @@ dev = [
     "ruff>=0.6",
     "ansible-core>=2.17",
     "ansible-lint>=25",
+    "actionlint-py>=1.7.12.25",
 ]
 
 [project.scripts]
 mlc-fake-bot = "mlc.sim.fake_bot:main"
 mlc-fake-arduino = "mlc.sim.fake_arduino:main"
 mlc-agent = "mlc.agent.app:main"
+mlc-hil-smoke = "mlc.hil.smoke:main"
 
 [build-system]
 requires = ["hatchling"]
