@@ -16,10 +16,12 @@ contract/ (state.v1, command.v1 schemas) is the only coupling to Moonlight.
 ## Code
 - No comments, except a `noqa`/type-ignore reason or a non-obvious external fact (protocol, hardware timing).
 - One functionality per file (class, endpoint group, CLI command, role).
-- Run everything you write; use any debugging tool. No new .md files unless asked.
+- Run everything you write; install and use any debugging tool; search before opening files. No new .md files unless asked.
 - User-facing changes update `verify/features/` and are proven with `verify-moonlight-control` before the PR.
-- Gates: pre-production tests (unit to authorization), deployment checks, canary-first release with
-  rollback, post-release monitoring and backup checks.
+- Gates, each passing before the next: pre-production (unit, functional, integration, API, regression, config,
+  input validation, error handling, security, authorization tests); deployment (build, migrations, env vars,
+  health, smoke, dependencies); release (canary machine first, feature flags, error/API monitoring, rollback);
+  post-release (logs, exceptions, performance, uptime, usage, DB monitoring, backup verification).
 
 ## Commands
 `uv sync` · `uv run pytest -q` · `uv run ruff check . && uv run ruff format --check .` ·
