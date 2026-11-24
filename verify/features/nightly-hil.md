@@ -14,7 +14,12 @@ a malformed probe and `X` (release all). It never sends game input.
 - `hil-firmware-smoke` `X`→`OK`, `P`→`PONG`, `Q`→`ERR`, `X`→`OK`; any failure stops the run and still sends
   a final `X`.
 - `hil-loopback-only` the smoke refuses an agent URL that is not 127.0.0.1.
-- `hil-logs` evidence `hil-smoke.json`, agent log and journal are uploaded as `nightly-hil-logs` on failure.
+- `hil-logs` evidence `hil-smoke.json`, agent log and journal are uploaded as `nightly-hil-logs` on failure
+  or cancellation (timeout included); an empty upload fails the step.
+- `hil-report-required` a missing or empty `hil-smoke.json` fails the run (step `Require smoke report`,
+  runs on every path), so a serial open error cannot pass silently.
+- `hil-pinned-actions` every `uses:` is pinned to a full 40-character commit SHA; the tag is kept as a
+  trailing comment for Dependabot.
 
 ## How to get to it (user POV)
 
@@ -34,6 +39,9 @@ Preconditions:
 - **Loopback only.** `mlc-verify hil hil-loopback false http://0.0.0.0:8787`. `exit=1` with
   `agent must be on 127.0.0.1` before any check.
 - **Workflow lint.** `uv run actionlint .github/workflows/nightly-hil.yml` exits 0.
+- **Missing report fails.** After `hil-loopback` (no report written), the `Require smoke report` command
+  `test -s <out>/hil-smoke.json` exits 1; after `hil-smoke` it exits 0.
+- **Pinned actions.** `grep -E 'uses: ' .github/workflows/nightly-hil.yml` shows only `@<40 hex>` refs.
 
 ## Gotchas
 
