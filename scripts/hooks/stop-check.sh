@@ -8,6 +8,7 @@ if [ "$active" = "True" ]; then
   echo "stop-check skipped: stop_hook_active" >&2
   exit 0
 fi
+cd "$(git rev-parse --show-toplevel)" || exit 0
 git fetch -q origin main 2>/dev/null
 changed=$( { git diff --name-only origin/main...HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard --full-name -- :/; } 2>/dev/null | grep -E '\.py$|^pyproject\.toml$|^uv\.lock$' )
 [ -z "$changed" ] && exit 0

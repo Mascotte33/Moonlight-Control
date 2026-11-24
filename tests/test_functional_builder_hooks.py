@@ -168,6 +168,16 @@ def test_stop_hook_detects_untracked_root_relative_paths_from_subdirectory(tmp_p
     assert r.returncode == 2
 
 
+def test_stop_hook_runs_checks_from_repo_root_when_started_in_subdirectory(tmp_path):
+    work = _repo(tmp_path, True)
+    (work / "sub").mkdir()
+    pwd_log = tmp_path / "pwd"
+    env = _env(tmp_path, f"pwd -P >> {pwd_log}\nexit 0\n")
+    r = _run(STOP, tmp_path, env, cwd=work / "sub")
+    assert r.returncode == 0
+    assert set(pwd_log.read_text().split()) == {str(work.resolve())}
+
+
 def test_stop_hook_ignores_untracked_non_python_from_subdirectory(tmp_path):
     work = _repo(tmp_path, False)
     (work / "sub").mkdir()
