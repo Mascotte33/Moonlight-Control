@@ -1,0 +1,322 @@
+import importlib.util
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+AGENTS = Path(__file__).parents[1] / "scripts" / "agents"
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), AGENTS / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+rows = load("token-rows")
+tokens = load("agent-tokens")
+export = load("export-tokens")
+
+BUILDER_PROMPT = "You are the builder agent. Implement issue #17 with private text hunter2"
+
+
+def transcript(path, session_prompt=BUILDER_PROMPT):
+    lines = [
+        {"type": "user", "message": {"content": session_prompt}},
+        {
+            "type": "assistant",
+            "timestamp": "2026-11-20T10:00:00Z",
+            "message": {
+                "id": "m1",
+                "model": "claude-opus-5-5",
+                "usage": {
+                    "input_tokens": 10,
+                    "output_tokens": 20,
+                    "cache_creation_input_tokens": 30,
+                    "cache_read_input_tokens": 40,
+                },
+            },
+        },
+        {
+            "type": "assistant",
+            "timestamp": "2026-11-20T10:05:00Z",
+            "message": {
+                "id": "m1",
+                "model": "claude-opus-5-5",
+                "usage": {"input_tokens": 10, "cache_read_input_tokens": 40},
+            },
+        },
+        {
+            "type": "assistant",
+            "timestamp": "2026-11-20T10:06:00Z",
+            "message": {
+                "id": "m2",
+                "model": "claude-opus-5-5",
+                "usage": {"input_tokens": 1, "output_tokens": 2, "cache_read_input_tokens": 60},
+            },
+        },
+    ]
+    path.write_text("\n".join(json.dumps(line) for line in lines) + "\nnot json\n")
+
+
+def test_session_usage_counts_each_message_once(tmp_path):
+    path = tmp_path / "abc-123.jsonl"
+    transcript(path)
+    info = tokens.session_usage(str(path))
+    assert info["tokens"] == 10 + 20 + 30 + 40 + 1 + 2 + 60
+    assert info["cache_read_tokens"] == 100
+    assert info["turns"] == 2
+    assert info["model"] == "claude-opus-5-5"
+    assert info["session_id"] == "abc-123"
+    assert info["ended"] == "2026-11-20T10:06:00Z"
+
+
+def test_builder_row_has_the_documented_fields_and_no_prompt_text(tmp_path):
+    path = tmp_path / "abc-123.jsonl"
+    transcript(path)
+    row = rows.transcript_row("builder", tokens.session_usage(str(path)))
+    assert row == {
+        "run_id": "abc-123",
+        "date": "2026-11-20",
+        "role": "builder",
+        "issue": 17,
+        "pr": None,
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "turns": 2,
+        "tokens": 163,
+        "cache_read_tokens": 100,
+    }
+    assert "hunter2" not in json.dumps(row)
+
+
+def test_lead_row_without_issue(tmp_path):
+    path = tmp_path / "lead-1.jsonl"
+    transcript(path, "You are the lead agent")
+    row = rows.transcript_row("lead", tokens.session_usage(str(path)))
+    assert row["issue"] is None
+    assert row["effort"] == "medium"
+
+
+def test_ci_row_has_no_token_counts():
+    run = {"databaseId": 99, "createdAt": "2026-11-24T10:34:52Z", "conclusion": "success"}
+    facts = {"model": "claude-opus-5-5", "turns": 6, "effort": "high", "pr": 16}
+    row = rows.ci_row("reviewer", run, facts)
+    assert row["run_id"] == "ci-99"
+    assert row["date"] == "2026-11-24"
+    assert row["pr"] == 16
+    assert row["turns"] == 6
+    assert row["tokens"] is None
+    assert row["cache_read_tokens"] is None
+
+
+def test_run_log_facts_reads_model_turns_effort_and_pr():
+    log = (
+        'review\tRun\t2026-11-24Z   "model": "claude-opus-5-5"\n'
+        "review\tRun\t2026-11-24Z   claude_args: --model x --effort high --max-turns 25\n"
+        "review\tRun\t2026-11-24Z   PR: 16\n"
+        'review\tRun\t2026-11-24Z   "num_turns": 6,\n'
+    )
+    assert tokens.run_log_facts(log) == {
+        "model": "claude-opus-5-5",
+        "turns": 6,
+        "effort": "high",
+        "pr": 16,
+    }
+
+
+def test_run_log_facts_missing_values_are_none():
+    assert tokens.run_log_facts("nothing here") == {
+        "model": None,
+        "turns": None,
+        "effort": None,
+        "pr": None,
+    }
+
+
+def test_running_session_is_not_finished():
+    assert not rows.is_finished({"mtime": 1000.0}, 1000.0 + rows.QUIET_SECONDS - 1)
+    assert rows.is_finished({"mtime": 1000.0}, 1000.0 + rows.QUIET_SECONDS)
+
+
+def test_new_lines_skips_known_and_duplicate_run_ids():
+    existing = json.dumps({"run_id": "a"}) + "\ngarbage\n"
+    batch = [{"run_id": "a"}, {"run_id": "b"}, {"run_id": "b"}, {"run_id": "c"}]
+    lines = rows.new_lines(existing, batch)
+    assert [json.loads(line)["run_id"] for line in lines] == ["b", "c"]
+
+
+def git(cwd, *args):
+    return subprocess.run(  # noqa: S603 fixed git argv, no shell
+        ["git", *args],  # noqa: S607 git resolved from PATH by design
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+
+def fake_remote(tmp_path, seed=None):
+    remote = tmp_path / "remote.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "agent-data", str(remote))
+    if seed:
+        work = tmp_path / "seed"
+        git(tmp_path, "init", "-q", "-b", "agent-data", str(work))
+        (work / "metrics.jsonl").write_text('{"pr": 1}\n')
+        (work / "tokens.jsonl").write_text(seed)
+        git(work, "add", ".")
+        git(work, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "seed")
+        git(work, "push", "-q", str(remote), "agent-data")
+    return remote
+
+
+def remote_tokens(remote):
+    return git(remote.parent, f"--git-dir={remote}", "show", "agent-data:tokens.jsonl").stdout
+
+
+def publish_batch(tmp_path, remote, batch, clone="clone"):
+    return export.publish(
+        str(tmp_path / clone), str(remote), lambda existing: rows.new_lines(existing, batch)
+    )
+
+
+def test_publish_twice_adds_no_duplicates(tmp_path):
+    remote = fake_remote(tmp_path)
+    batch = [{"run_id": "a", "role": "lead"}, {"run_id": "b", "role": "builder"}]
+    assert publish_batch(tmp_path, remote, batch) == 2
+    assert publish_batch(tmp_path, remote, batch) == 0
+    ids = [json.loads(line)["run_id"] for line in remote_tokens(remote).splitlines()]
+    assert ids == ["a", "b"]
+
+
+def test_publish_from_a_fresh_clone_still_deduplicates_and_keeps_other_files(tmp_path):
+    remote = fake_remote(tmp_path, seed=json.dumps({"run_id": "a"}) + "\n")
+    batch = [{"run_id": "a"}, {"run_id": "b"}]
+    assert publish_batch(tmp_path, remote, batch, clone="fresh") == 1
+    ids = [json.loads(line)["run_id"] for line in remote_tokens(remote).splitlines()]
+    assert ids == ["a", "b"]
+    assert (
+        git(remote.parent, f"--git-dir={remote}", "show", "agent-data:metrics.jsonl").stdout
+        == '{"pr": 1}\n'
+    )
+
+
+def message(message_id, model):
+    return {
+        "type": "assistant",
+        "message": {"id": message_id, "model": model, "usage": {"input_tokens": 1}},
+    }
+
+
+def test_synthetic_model_is_not_reported(tmp_path):
+    path = tmp_path / "s.jsonl"
+    lines = [
+        {"type": "user", "message": {"content": "x"}},
+        message("m1", "claude-opus-5-5"),
+        message("m2", "<synthetic>"),
+    ]
+    path.write_text("\n".join(json.dumps(line) for line in lines))
+    assert tokens.session_usage(str(path))["model"] == "claude-opus-5-5"
+
+
+class FakeTokens:
+    LEAD_GLOB = BUILDER_GLOB = "unused"
+    CI_ROLES = {"reviewer": "review.yml"}
+
+    def __init__(self):
+        self.logs_read = []
+
+    def transcript_sessions(self, pattern, marker):
+        return []
+
+    def finished_runs(self, workflow):
+        return [
+            {"databaseId": 1, "createdAt": "2026-11-24T00:00:00Z"},
+            {"databaseId": 2, "createdAt": "2026-11-24T00:00:00Z"},
+        ]
+
+    def run_log(self, run_id):
+        self.logs_read.append(run_id)
+        return "agent ran" if run_id == 1 else "no agent"
+
+    def run_log_facts(self, log):
+        turns = 3 if log == "agent ran" else None
+        return {"model": "m", "turns": turns, "effort": "high", "pr": 5}
+
+
+def test_ci_runs_without_an_agent_are_skipped_and_not_refetched():
+    fake, skipped = FakeTokens(), set()
+    first = export.collect(rows, fake, set(), skipped, 0)
+    assert [row["run_id"] for row in first] == ["ci-1"]
+    assert skipped == {"ci-2"}
+    again = export.collect(rows, fake, {"ci-1"}, skipped, 0)
+    assert again == []
+    assert fake.logs_read == [1, 2]
+
+
+def test_unreachable_remote_exits_and_a_later_run_still_publishes(tmp_path):
+    remote = fake_remote(tmp_path)
+    batch = [{"run_id": "a"}]
+    with pytest.raises(SystemExit):
+        publish_batch(tmp_path, tmp_path / "missing.git", batch)
+    assert publish_batch(tmp_path, remote, batch) == 1
+    assert remote_tokens(remote) == json.dumps({"run_id": "a"}) + "\n"
+
+
+def test_rejected_push_is_retried_not_forgotten(tmp_path):
+    remote = fake_remote(tmp_path)
+    hook = remote / "hooks" / "pre-receive"
+    marker = tmp_path / "reject-once"
+    marker.write_text("")
+    hook.write_text(f"#!/bin/sh\nif [ -f {marker} ]; then rm {marker}; exit 1; fi\n")
+    hook.chmod(0o755)
+    assert publish_batch(tmp_path, remote, [{"run_id": "a"}]) == 1
+    assert remote_tokens(remote) == json.dumps({"run_id": "a"}) + "\n"
+
+
+def test_publish_with_nothing_new_and_no_branch_pushes_nothing(tmp_path):
+    remote = fake_remote(tmp_path)
+    assert publish_batch(tmp_path, remote, []) == 0
+
+
+def test_publish_appends_after_a_file_without_trailing_newline(tmp_path):
+    remote = fake_remote(tmp_path, seed=json.dumps({"run_id": "a"}))
+    assert publish_batch(tmp_path, remote, [{"run_id": "b"}]) == 1
+    ids = [json.loads(line)["run_id"] for line in remote_tokens(remote).splitlines()]
+    assert ids == ["a", "b"]
+
+
+def test_failed_log_fetch_is_not_cached_as_a_run_without_an_agent(tmp_path, monkeypatch):
+    gh = tmp_path / "bin" / "gh"
+    gh.parent.mkdir()
+    gh.write_text("#!/bin/sh\necho 'HTTP 502' >&2\nexit 1\n")
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{gh.parent}:/usr/bin:/bin")
+
+    class Failing(FakeTokens):
+        run_log = staticmethod(tokens.run_log)
+        run_log_facts = staticmethod(tokens.run_log_facts)
+
+        def finished_runs(self, workflow):
+            return [{"databaseId": 7, "createdAt": "2026-11-24T00:00:00Z"}]
+
+    skipped = set()
+    assert export.collect(rows, Failing(), set(), skipped, 0) == []
+    assert skipped == set()
+
+
+def test_run_whose_log_failed_once_is_exported_by_the_next_collect():
+    class Flaky(FakeTokens):
+        def finished_runs(self, workflow):
+            return [{"databaseId": 1, "createdAt": "2026-11-24T00:00:00Z"}]
+
+        def run_log(self, run_id):
+            self.logs_read.append(run_id)
+            return None if len(self.logs_read) == 1 else "agent ran"
+
+    fake, skipped = Flaky(), set()
+    assert export.collect(rows, fake, set(), skipped, 0) == []
+    assert skipped == set()
+    assert [row["run_id"] for row in export.collect(rows, fake, set(), skipped, 0)] == ["ci-1"]
