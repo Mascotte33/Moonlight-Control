@@ -51,10 +51,14 @@ def stack(tmp_path):
         f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
     )
     (scripts / "start-auditor.ps1").write_text(f'Add-Content "{data}/started.txt" "auditor"\n')
+    (scripts / "notify-user.ps1").write_text(
+        f'param($Title, $Text, $Url)\nAdd-Content "{data}/toasts.txt" "$Title | $Text | $Url"\n'
+    )
     (bin_dir / "gh").write_text(
         "#!/bin/bash\n"
         f'case "$1 $2" in\n'
         f'  "pr list") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/prs.json";;\n'
+        f'  "issue list") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/issues.json";;\n'
         f'  "pr merge") echo "$3" >> "{data}/merged.txt";;\n'
         f'  "pr view") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/view.json";;\n'
         '  "run list") echo \'[{"databaseId": 7}]\';;\n'
@@ -74,6 +78,7 @@ def stack(tmp_path):
     for name in ("usage.txt", "running.txt", "exits.txt"):
         (data / name).write_text("")
     (data / "prs.json").write_text("[]")
+    (data / "issues.json").write_text("[]")
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
 
     def run(prs=None, **files):
@@ -196,6 +201,36 @@ def test_needs_human_pr_is_not_merged(stack):
     p["labels"] = [{"name": "needs-human"}]
     run([p])
     assert not (data / "merged.txt").exists()
+
+
+def test_needs_human_tells_lead_and_owner_once_per_labelling(stack):
+    run, _, inbox, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["labels"] = [{"name": "needs-human"}]
+    p["comments"].append({"createdAt": LATER, "body": "Lead: edit .claude/settings.json\nmore"})
+    held = [{"number": 29, "title": "Two disagreements", "url": "i29"}]
+    run([p], issues_json=json.dumps(held))
+    run([p])
+    toasts = (data / "toasts.txt").read_text().splitlines()
+    assert toasts == [
+        "Moonlight Control needs you: PR #15 | Lead: edit .claude/settings.json | https://example.test/pull/15",
+        "Moonlight Control needs you: issue #29 | Two disagreements | i29",
+    ]
+    asked = [m.split(" | ")[1:3] for m in inbox()]
+    assert asked == [["PR #15", "NEEDS-HUMAN"], ["issue #29", "NEEDS-HUMAN"]]
+    run([pr(review="APPROVE")], issues_json="[]")
+    run([p])
+    assert len((data / "toasts.txt").read_text().splitlines()) == 3
+
+
+def test_needs_human_not_repeated_when_issue_list_fails(stack):
+    run, _, _, data, *_ = stack
+    p = pr()
+    p["labels"] = [{"name": "needs-human"}]
+    run([p])
+    (data / "issues.json").write_text("")
+    run([p])
+    assert len((data / "toasts.txt").read_text().splitlines()) == 1
 
 
 def test_one_free_retry_after_crash_second_crash_climbs(stack):
