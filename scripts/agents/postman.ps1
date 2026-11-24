@@ -55,7 +55,7 @@ foreach ($e in $exits | Where-Object { $_ }) {
     $running += "$n"
 }
 
-$prs = @(gh pr list --state open --limit 100 --json number,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json)
+$prs = @(gh pr list --state open --limit 20 --json number,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })
 foreach ($pr in $prs) {
     if ($pr.isDraft) { continue }
     $headAt = [DateTime]$pr.commits[-1].committedDate
@@ -73,13 +73,14 @@ foreach ($pr in $prs) {
         gh pr merge $pr.number --squash --delete-branch | Out-Null
         continue
     }
-    if (-not $red -or $pr.headRefName -notmatch '^claude/issue-(\d+)$') { continue }
-    $n = $Matches[1]
+    if (-not $red) { continue }
+    $fromBuilder = $pr.headRefName -match '^claude/issue-(\d+)$'
+    $n = if ($fromBuilder) { $Matches[1] } else { "pr$($pr.number)" }
     $s = Get-IssueState $n
     if ($running -contains $n -or $s.handledHead -eq $pr.headRefOid) { continue }
     $s.handledHead = $pr.headRefOid
     $why = @(if ($ciRed) { "CI red" }; if ($pr.mergeable -eq "CONFLICTING") { "merge conflict" }; if ($review -eq "CHANGES-REQUESTED") { "REVIEW: CHANGES-REQUESTED" }; if ($test -eq "FAIL") { "FUNCTIONAL-TEST: FAIL" }) -join ", "
-    Start-Rung $n $s $why $pr.url
+    if ($fromBuilder) { Start-Rung $n $s $why $pr.url } else { Send-Message "postman" "PR #$($pr.number)" "FAILED" "$why; your branch, fix it yourself" $pr.url }
 }
 
 $openNow = @($prs | ForEach-Object { $_.number })

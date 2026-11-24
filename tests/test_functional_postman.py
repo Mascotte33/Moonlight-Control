@@ -132,6 +132,16 @@ def test_red_pr_climbs_the_ladder_one_rung_per_new_head(stack):
     assert "rung 4" in inbox()[-1]
 
 
+def test_red_pr_from_lead_branch_goes_to_the_lead_once_per_head(stack):
+    run, started, inbox, *_ = stack
+    run([pr(number=19, branch="claude/builder-continue", checks="FAILURE")])
+    run([pr(number=19, branch="claude/builder-continue", checks="FAILURE")])
+    assert started() == []
+    assert inbox() == [
+        "postman | PR #19 | FAILED | CI red; your branch, fix it yourself | https://example.test/pull/19"
+    ]
+
+
 def test_verdict_older_than_head_is_ignored(stack):
     run, started, *_ = stack
     old = pr(head="b1")
