@@ -36,7 +36,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: >-
             --model ${{ steps.gate.outputs.risk == 'high' && 'claude-opus-5-5' || 'claude-sonnet-5-5' }}
-            --effort ${{ steps.gate.outputs.risk == 'high' && 'high' || 'medium' }}
+            --effort medium
             --max-turns 40
             --allowedTools "Bash(uv *),Bash(curl *),Bash(git *),Bash(verify/scripts/mlc-verify *),Read,Write,Edit,Glob,Grep"
           prompt: |
