@@ -59,7 +59,8 @@ $prs = @(gh pr list --state open --limit 20 --json number,headRefName,headRefOid
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
 foreach ($pr in $prs) {
     if ($pr.isDraft) { continue }
-    $headAt = [DateTime]$pr.commits[-1].committedDate
+    $humanCommits = @($pr.commits | Where-Object { -not ($_.authors.login -like "*[[]bot]") })
+    $headAt = [DateTime]$(if ($humanCommits) { $humanCommits[-1].committedDate } else { $pr.commits[-1].committedDate })
     $fresh = @($pr.comments | Where-Object { [DateTime]$_.createdAt -gt $headAt })
     $verdict = { param($kind) ($fresh | ForEach-Object { [regex]::Matches($_.body, "$kind`: ?([A-Z-]+)") | ForEach-Object { $_.Groups[1].Value } } | Select-Object -Last 1) }
     $review = & $verdict "REVIEW"
@@ -69,15 +70,22 @@ foreach ($pr in $prs) {
     $ciGreen = $checks.Count -gt 0 -and @($checks | Where-Object { $_.conclusion -ne "SUCCESS" -and $_.conclusion -ne "SKIPPED" -and $_.conclusion -ne "NEUTRAL" }).Count -eq 0
     $red = $ciRed -or $pr.mergeable -eq "CONFLICTING" -or $review -eq "CHANGES-REQUESTED" -or $test -eq "FAIL"
     $green = $ciGreen -and $review -eq "APPROVE" -and $test -in "PASS", "SKIPPED"
-    $human = $pr.labels.name -contains "needs-human"
-    if ($green -and -not $human) {
+    if ($green -and $pr.labels.name -notcontains "needs-human") {
         gh pr merge $pr.number --squash --delete-branch | Out-Null
         continue
     }
-    if (-not $red) { continue }
     $fromBuilder = $pr.headRefName -match '^claude/issue-(\d+)$'
     $n = if ($fromBuilder) { $Matches[1] } else { "pr$($pr.number)" }
     $s = Get-IssueState $n
+    if (-not $red) {
+        $stalled = $ciGreen -and (-not $review -or -not $test) -and ([DateTime]::Now - $headAt).TotalMinutes -gt 30
+        if ($stalled -and $s.rerunHead -ne $pr.headRefOid) {
+            $s | Add-Member rerunHead $pr.headRefOid -Force
+            $ci = gh run list --commit $pr.headRefOid --workflow ci.yml --limit 1 --json databaseId | ConvertFrom-Json | ForEach-Object { $_ }
+            if ($ci) { gh run rerun $ci.databaseId | Out-Null }
+        }
+        continue
+    }
     if ($running -contains $n -or $s.handledHead -eq $pr.headRefOid) { continue }
     $s.handledHead = $pr.headRefOid
     $why = @(if ($ciRed) { "CI red" }; if ($pr.mergeable -eq "CONFLICTING") { "merge conflict" }; if ($review -eq "CHANGES-REQUESTED") { "REVIEW: CHANGES-REQUESTED" }; if ($test -eq "FAIL") { "FUNCTIONAL-TEST: FAIL" }) -join ", "

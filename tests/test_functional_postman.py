@@ -57,6 +57,8 @@ def stack(tmp_path):
         f'  "pr list") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/prs.json";;\n'
         f'  "pr merge") echo "$3" >> "{data}/merged.txt";;\n'
         f'  "pr view") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/view.json";;\n'
+        "  \"run list\") echo '[{\"databaseId\": 7}]';;\n"
+        f'  "run rerun") echo "$3" >> "{data}/rerun.txt";;\n'
         "esac\n"
     )
     (bin_dir / "wsl.exe").write_text(
@@ -147,6 +149,22 @@ def test_verdict_older_than_head_is_ignored(stack):
     old = pr(head="b1")
     old["comments"] = [{"createdAt": "2026-11-24T09:00:00Z", "body": "REVIEW: CHANGES-REQUESTED"}]
     run([old])
+    assert started() == []
+
+
+def test_tester_bot_commit_does_not_hide_verdicts(stack):
+    run, started, *_ = stack
+    p = pr(head="c1", review="CHANGES-REQUESTED", test="PASS")
+    p["commits"].append({"committedDate": LATER, "authors": [{"login": "claude[bot]"}]})
+    run([p])
+    assert started() == ["13 1"]
+
+
+def test_stalled_pr_without_verdicts_reruns_ci_once_per_head(stack):
+    run, started, _, data, *_ = stack
+    run([pr(head="d1", review="APPROVE")])
+    run([pr(head="d1", review="APPROVE")])
+    assert (data / "rerun.txt").read_text().split() == ["7"]
     assert started() == []
 
 
