@@ -1,0 +1,31 @@
+---
+argument_specs:
+  main:
+    short_description: Install Tailscale, join with a tagged vault-held key, bind the agent to the Tailscale IP
+    options:
+      tailscale_authkey:
+        type: str
+        no_log: true
+        description: Tagged Tailscale auth key from Ansible Vault; needed only while the node is not joined.
+      tailscale_hostname:
+        type: str
+        description: Node name in the tailnet.
+      tailscale_tags:
+        type: list
+        elements: str
+        description: Tags advertised at join; tagged nodes have key expiry disabled.
+      tailscale_login_server:
+        type: str
+        description: Control server URL; empty means the Tailscale default.
+      tailscale_apt_codename:
+        type: str
+        description: Ubuntu codename of the laptop's base (Mint 22.x is noble).
+      tailscale_apt_key_sha256:
+        type: str
+        description: Pinned sha256 of the Tailscale apt signing key.
+      tailscale_apt_keyring:
+        type: path
+        description: Where the apt signing key is stored.
+      tailscale_agent_env_file:
+        type: path
+        description: Environment file holding MLC_BIND for the agent.

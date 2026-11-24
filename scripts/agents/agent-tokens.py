@@ -21,13 +21,25 @@ def session_tokens(path):
             except ValueError:
                 continue
             msg = row.get("message") or {}
-            if not first_prompt and row.get("type") == "user" and isinstance(msg.get("content"), str):
+            if (
+                not first_prompt
+                and row.get("type") == "user"
+                and isinstance(msg.get("content"), str)
+            ):
                 first_prompt = msg["content"]
             usage = msg.get("usage")
             if not usage or msg.get("id") in seen:
                 continue
             seen.add(msg.get("id"))
-            total += sum(usage.get(k) or 0 for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+            total += sum(
+                usage.get(k) or 0
+                for k in (
+                    "input_tokens",
+                    "output_tokens",
+                    "cache_creation_input_tokens",
+                    "cache_read_input_tokens",
+                )
+            )
     return total, first_prompt
 
 
@@ -46,22 +58,47 @@ def transcript_role(pattern, prompt_marker):
 
 
 def run_cost(run_id):
-    log = subprocess.run(["gh", "run", "view", str(run_id), "-R", REPO, "--log"], capture_output=True, text=True).stdout
+    log = subprocess.run(  # noqa: S603 fixed gh argv, no shell
+        ["gh", "run", "view", str(run_id), "-R", REPO, "--log"],  # noqa: S607 gh resolved from PATH by design
+        capture_output=True,
+        text=True,
+    ).stdout
     costs = [float(c) for c in re.findall(r'"total_cost_usd":\s*([0-9.]+)', log)]
     return round(max(costs), 4) if costs else 0.0
 
 
 def ci_role(workflow, cache):
-    out = subprocess.run(
-        ["gh", "run", "list", "-R", REPO, "--workflow", workflow, "--limit", "100", "--json", "databaseId,conclusion"],
-        capture_output=True, text=True,
+    out = subprocess.run(  # noqa: S603 fixed gh argv, no shell
+        [  # noqa: S607 gh resolved from PATH by design
+            "gh",
+            "run",
+            "list",
+            "-R",
+            REPO,
+            "--workflow",
+            workflow,
+            "--limit",
+            "100",
+            "--json",
+            "databaseId,conclusion",
+        ],
+        capture_output=True,
+        text=True,
     ).stdout
-    runs = [r["databaseId"] for r in json.loads(out or "[]") if r["conclusion"] in ("success", "failure")]
+    runs = [
+        r["databaseId"]
+        for r in json.loads(out or "[]")
+        if r["conclusion"] in ("success", "failure")
+    ]
     for run_id in runs:
         if str(run_id) not in cache:
             cache[str(run_id)] = run_cost(run_id)
     costs = [cache[str(r)] for r in runs if cache[str(r)]]
-    return {"cost_last": costs[0] if costs else None, "cost_total": round(sum(costs), 2), "runs": len(costs)}
+    return {
+        "cost_last": costs[0] if costs else None,
+        "cost_total": round(sum(costs), 2),
+        "runs": len(costs),
+    }
 
 
 def main():

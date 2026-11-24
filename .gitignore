@@ -9,3 +9,4 @@ dist/
 *.vault-pass
 .verify-evidence/
 .ansible/
+.collections/

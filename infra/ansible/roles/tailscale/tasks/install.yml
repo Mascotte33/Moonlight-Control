@@ -1,0 +1,29 @@
+---
+- name: Install the pinned Tailscale apt signing key
+  ansible.builtin.get_url:
+    url: https://pkgs.tailscale.com/stable/ubuntu/{{ tailscale_apt_codename }}.noarmor.gpg
+    dest: "{{ tailscale_apt_keyring }}"
+    checksum: sha256:{{ tailscale_apt_key_sha256 }}
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Add the Tailscale apt repository
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [signed-by={{ tailscale_apt_keyring }}]
+      https://pkgs.tailscale.com/stable/ubuntu {{ tailscale_apt_codename }} main
+    filename: tailscale
+    state: present
+
+- name: Install Tailscale
+  ansible.builtin.apt:
+    name: tailscale
+    state: present
+    cache_valid_time: 3600
+
+- name: Run tailscaled at boot
+  ansible.builtin.systemd_service:
+    name: tailscaled
+    state: started
+    enabled: true
