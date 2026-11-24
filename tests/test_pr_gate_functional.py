@@ -42,7 +42,7 @@ def run_gate(tmp_path, files, comments="", labels=(), draft=False):
         "STUB_COMMENTS": str(tmp_path / "comments"),
         "STUB_INFO": str(info),
     }
-    subprocess.run(["bash", str(SCRIPT), "1"], env=env, check=True)
+    subprocess.run(["bash", str(SCRIPT), "1"], env=env, check=True)  # noqa: S603, S607 - fixed script path, stubbed gh
     return dict(line.split("=", 1) for line in out.read_text().splitlines())
 
 
