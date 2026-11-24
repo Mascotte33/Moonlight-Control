@@ -82,6 +82,23 @@ def test_claude_md_stays_short() -> None:
     assert len(CLAUDE_MD.read_text().splitlines()) <= 80
 
 
+GATE_ITEMS = [
+    "Gates, each passing before the next",
+    "pre-production (unit, functional, integration, API, regression, config, input validation, "
+    "error handling, security, authorization tests)",
+    "deployment (build, migrations, env vars, health, smoke, dependencies)",
+    "release (canary machine first, feature flags, error/API monitoring, rollback)",
+    "post-release (logs, exceptions, performance, uptime, usage, DB monitoring, "
+    "backup verification)",
+]
+
+
+def test_claude_md_keeps_every_testing_gate() -> None:
+    text = " ".join(CLAUDE_MD.read_text().split())
+    for item in GATE_ITEMS:
+        assert item in text, f"testing gate missing from CLAUDE.md: {item}"
+
+
 # --- Wiring: CLAUDE.md -> lessons / skills; skills -> files -------------------
 
 
