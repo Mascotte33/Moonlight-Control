@@ -33,7 +33,7 @@ def free_port() -> int:
 
 
 def spawn(cmd: list[str], log: Path, env: dict) -> int:
-    proc = subprocess.Popen(  # noqa: S603
+    proc = subprocess.Popen(  # noqa: S603 - argv built in this script, no shell
         cmd, cwd=REPO, env=env, stdout=log.open("w"), stderr=subprocess.STDOUT, start_new_session=True
     )
     return proc.pid
@@ -74,7 +74,7 @@ def alive(m: dict) -> bool:
 
 
 def get(m: dict, path: str) -> dict:
-    with urllib.request.urlopen(f"http://127.0.0.1:{m['port']}{path}", timeout=3) as r:  # noqa: S310
+    with urllib.request.urlopen(f"http://127.0.0.1:{m['port']}{path}", timeout=3) as r:  # noqa: S310 - fixed http to 127.0.0.1
         return json.loads(r.read())
 
 
@@ -134,14 +134,14 @@ def cmd(name: str, evidence: str) -> None:
 
 def serial(lines: list[str], evidence: str) -> None:
     rd = run_dir()
-    proc = subprocess.Popen(  # noqa: S603
+    proc = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
         ["uv", "run", "--quiet", "mlc-fake-arduino"], cwd=REPO, stdout=subprocess.PIPE, text=True, start_new_session=True
     )
     try:
         tty = proc.stdout.readline().strip()
         transcript = []
         with open(tty, "r+b", buffering=0) as port:
-            subprocess.run(["stty", "-F", tty, "raw", "-echo"], check=True)  # noqa: S603, S607
+            subprocess.run(["stty", "-F", tty, "raw", "-echo"], check=True)  # noqa: S603, S607 - fixed argv, system stty
             for line in lines:
                 port.write((line + "\n").encode())
                 reply = b""
@@ -160,8 +160,8 @@ def serial(lines: list[str], evidence: str) -> None:
 def ansible(evidence: str) -> None:
     out = EVIDENCE / time.strftime("ansible-%Y%m%d-%H%M%S") / evidence
     out.mkdir(parents=True)
-    result = subprocess.run(  # noqa: S603
-        ["bash", str(REPO / "scripts" / "ci" / "ansible-converge.sh"), str(out)],  # noqa: S607
+    result = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        ["bash", str(REPO / "scripts" / "ci" / "ansible-converge.sh"), str(out)],  # noqa: S607 - system bash
         cwd=REPO,
         check=False,
     )

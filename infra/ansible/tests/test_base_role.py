@@ -1,4 +1,5 @@
 import configparser
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +10,7 @@ import yaml
 ANSIBLE = Path(__file__).resolve().parents[1]
 ROLE = ANSIBLE / "roles" / "base"
 BIN = Path(sys.executable).parent
+FEATURE_MAP = ANSIBLE.parents[1] / "verify" / "features" / "infra-base.md"
 
 
 def ini(path: Path) -> configparser.ConfigParser:
@@ -31,7 +33,7 @@ def role_tasks() -> list[dict]:
 
 
 def test_ansible_lint_passes_at_production_profile():
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(  # noqa: S603 - fixed argv, no shell
         [str(BIN / "ansible-lint")], cwd=ANSIBLE, capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stdout + result.stderr
@@ -40,7 +42,7 @@ def test_ansible_lint_passes_at_production_profile():
 
 @pytest.mark.parametrize("playbook", ["site.yml", "base.yml", "tests/base-verify.yml"])
 def test_playbook_passes_syntax_check(playbook):
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(  # noqa: S603 - fixed argv, no shell
         [
             str(BIN / "ansible-playbook"),
             "-i",
@@ -56,10 +58,18 @@ def test_playbook_passes_syntax_check(playbook):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_site_prepares_the_laptop_before_joining_the_tailnet():
+def site_imports() -> list[str]:
     plays = yaml.safe_load((ANSIBLE / "site.yml").read_text())
-    imported = [play["ansible.builtin.import_playbook"] for play in plays]
-    assert imported == ["base.yml", "arduino_udev.yml", "tailscale.yml"]
+    return [play["ansible.builtin.import_playbook"] for play in plays]
+
+
+def test_site_prepares_the_laptop_before_joining_the_tailnet():
+    assert site_imports() == ["base.yml", "arduino_udev.yml", "tailscale.yml"]
+
+
+def test_feature_map_states_the_site_order_that_site_yml_runs():
+    sentence = re.search(r"`site\.yml` runs (.+?)\.\s", FEATURE_MAP.read_text(), re.DOTALL)
+    assert re.findall(r"`([a-z_]+\.yml)`", sentence.group(1)) == site_imports()
 
 
 def test_base_playbook_applies_base_role_to_laptops_with_become():

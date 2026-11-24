@@ -18,9 +18,11 @@ sleeps, including with the lid closed. Running it twice changes nothing.
 
 ## How to get to it (user POV)
 
-- From WSL on the PC: `cd infra/ansible && uv run ansible-playbook -i <inventory> base.yml`, with the
-  machines in the `laptops` group and `base_autologin_user` set per host.
-- `site.yml` runs `base.yml` first, then `tailscale.yml`.
+- From WSL on the PC: `cd infra/ansible && uv run ansible-playbook -i <inventory> base.yml`, with
+  `base_autologin_user` set per host. `laptops` is the inventory group for every worker machine (all
+  playbooks target it), whatever its form factor.
+- `site.yml` runs `base.yml`, then `arduino_udev.yml`, then `tailscale.yml`. The Leonardo udev rule
+  and ModemManager masking come from `arduino_udev`, proven by the CI `ansible-role` job, not here.
 
 ## Driving it with mlc-verify
 
