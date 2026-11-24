@@ -1,5 +1,5 @@
 param([Parameter(Mandatory)][int]$Issue)
-$prompt = "You are the builder agent (.claude/agents/builder.md). Implement issue #$Issue (if its PR exists and has merge conflicts, rebase it on origin/main first), open its PR, update verify/features/ and prove it with verify/scripts/mlc-verify, mark the PR ready and stop. Do not wait for CI or reviews: the Lead restarts you if CI is red or a verdict asks for changes; then fix only that."
+$prompt = "You are the builder agent (.claude/agents/builder.md). Implement issue #$Issue (if its PR exists and has merge conflicts, rebase it on origin/main first), open its PR, update verify/features/ and prove it with verify/scripts/mlc-verify, mark the PR ready and stop. Do not wait for CI or reviews: the Lead restarts you if CI is red or a verdict asks for changes; then read the newest REVIEW and FUNCTIONAL-TEST verdict comments and the failed CI log on your PR (gh pr view --comments, gh run view --log-failed) and fix every finding in them, nothing else."
 $tools = "'Bash(git *)' 'Bash(gh *)' 'Bash(uv *)' 'Bash(verify/scripts/mlc-verify *)' 'Bash(docker *)' 'Bash(scripts/ci/*)' 'Bash(bash scripts/ci/*)' Read Glob Grep Edit Write"
 $labels = (gh issue view $Issue --json labels | ConvertFrom-Json).labels.name
 $model = if ($labels -contains "safety-critical") { "claude-opus-5-5" } else { "claude-sonnet-5-5" }
