@@ -100,3 +100,12 @@ def test_two_inline_formats_count_two():
 
 def test_changes_requested_counts_at_least_one():
     assert blocking("see above\n\nREVIEW: CHANGES-REQUESTED") == (1, True)
+
+
+def test_nested_numbered_item_under_bullet_is_not_a_finding():
+    body = "### BLOCKING\n- a\n  1. nested\n- b\n\nREVIEW: CHANGES-REQUESTED"
+    assert blocking(body) == (2, True)
+
+
+def test_approved_review_counts_no_blocking_items():
+    assert blocking("### BLOCKING\n1. a\n2. b\n\nREVIEW: APPROVED") == (0, False)
