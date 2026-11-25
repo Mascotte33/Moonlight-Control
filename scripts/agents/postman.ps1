@@ -5,7 +5,7 @@ $inbox = Join-Path $StateDir "inbox"
 New-Item -ItemType Directory -Force $inbox | Out-Null
 $dbFile = Join-Path $StateDir "postman.json"
 $db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman") {
+foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman", "finished") {
     if (-not ($db.PSObject.Properties.Name -contains $key)) { $db | Add-Member $key $null }
 }
 if (-not $db.issues) { $db.issues = [pscustomobject]@{} }
@@ -59,14 +59,17 @@ foreach ($e in $exits | Where-Object { $_ }) {
     Start-Rung $n $s "builder crashed twice (exit $code)" ""
     $running += "$n"
 }
+$db.finished = @(@($db.finished) + $finished | Where-Object { $_ } | Select-Object -Unique)
 
 $prs = @(gh pr list --state open --limit 20 --json number,title,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
-foreach ($n in $finished) {
+foreach ($n in $db.finished | Where-Object { $_ }) {
     $own = @($prs | Where-Object { $_.headRefName -match "^claude/issue-$n(\D|$)" })[0]
-    if ($own) { Send-Message "builder" "issue #$n" "DONE" "builder finished, PR #$($own.number) waits for CI and verdicts" $own.url }
-    else { Send-Message "postman" "issue #$n" "STALLED" "builder exited without a PR" "" }
+    if (-not $own) { Send-Message "postman" "issue #$n" "STALLED" "builder exited without a PR" "" }
+    elseif ($own.isDraft) { Send-Message "postman" "issue #$n" "STALLED" "builder exited, PR #$($own.number) is still a draft" $own.url }
+    else { Send-Message "builder" "issue #$n" "READY" "builder finished, PR #$($own.number) waits for CI and verdicts" $own.url }
 }
+$db.finished = @()
 foreach ($pr in $prs) {
     if ($pr.isDraft) { continue }
     $last = $pr.commits.Count - 1
@@ -93,13 +96,17 @@ foreach ($pr in $prs) {
         if ($test -eq "INFRA") {
             if ($s.infraHead -ne $pr.headRefOid) {
                 $s | Add-Member infraHead $pr.headRefOid -Force
+                $s | Add-Member infraAt $now -Force
                 $tester = gh run list --commit $pr.headRefOid --workflow functional-test.yml --limit 1 --json databaseId | ConvertFrom-Json | ForEach-Object { $_ }
                 if ($tester) { gh run rerun $tester.databaseId | Out-Null }
-                continue
             }
-            $test = $null
+            elseif ($now - $s.infraAt -gt 1800 -and $s.rerunHead -ne $pr.headRefOid) {
+                $s | Add-Member rerunHead $pr.headRefOid -Force
+                Send-Message "postman" "PR #$($pr.number)" "STALLED" "tester rerun gave no verdict 30 min later" $pr.url
+            }
+            continue
         }
-        $old =([DateTime]::UtcNow - $headAt.ToUniversalTime()).TotalMinutes -gt 30
+        $old = ([DateTime]::UtcNow - $headAt.ToUniversalTime()).TotalMinutes -gt 30
         $stalled = $ciGreen -and (-not $review -or -not $test) -and $old
         if ($stalled -and $s.rerunHead -ne $pr.headRefOid) {
             $s | Add-Member rerunHead $pr.headRefOid -Force

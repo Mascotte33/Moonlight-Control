@@ -193,14 +193,22 @@ def test_stalled_pr_without_verdicts_reruns_ci_once_per_head(stack):
 
 
 def test_infra_verdict_reruns_the_tester_once_then_stalls(stack):
-    run, started, inbox, data, *_ = stack
-    run([pr(head="f1", review="APPROVE", test="INFRA")])
+    run, started, inbox, data, _, state, _ = stack
+    for _ in range(3):
+        run([pr(head="f1", review="APPROVE", test="INFRA")])
     assert (data / "rerun.txt").read_text().split() == ["7"]
     assert inbox() == []
+    db = json.loads((state / "postman.json").read_text())
+    db["issues"]["13"]["infraAt"] -= 1801
+    (state / "postman.json").write_text(json.dumps(db))
     run([pr(head="f1", review="APPROVE", test="INFRA")])
     run([pr(head="f1", review="APPROVE", test="INFRA")])
+    assert (data / "rerun.txt").read_text().split() == ["7"]
     assert started() == []
-    assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]
+    assert inbox() == [
+        "postman | PR #15 | STALLED | tester rerun gave no verdict 30 min later"
+        " | https://example.test/pull/15"
+    ]
 
 
 def test_running_builder_is_left_alone(stack):
@@ -273,9 +281,38 @@ def test_builder_exit_with_its_pr_reaches_the_lead(stack):
     run, _, inbox, *_ = stack
     run([pr(checks=None, branch="claude/issue-13-retry")], exits_txt="13 0\n")
     assert inbox() == [
-        "builder | issue #13 | DONE | builder finished, PR #15 waits for CI and verdicts"
+        "builder | issue #13 | READY | builder finished, PR #15 waits for CI and verdicts"
         " | https://example.test/pull/15"
     ]
+
+
+def test_builder_exit_with_a_draft_pr_is_stalled(stack):
+    run, _, inbox, *_ = stack
+    p = pr(checks=None)
+    p["isDraft"] = True
+    run([p], exits_txt="13 0\n")
+    assert inbox() == [
+        "postman | issue #13 | STALLED | builder exited, PR #15 is still a draft"
+        " | https://example.test/pull/15"
+    ]
+
+
+def test_builder_exit_during_github_outage_is_reported_later(stack):
+    run, _, inbox, data, scripts, state, env = stack
+    (data / "exits.txt").write_text("13 0\n")
+    (data / "gh-down").write_text("")
+    result = subprocess.run(  # noqa: S603 - fixed argv, stubbed tools
+        [PWSH, "-NoProfile", "-File", str(scripts / "postman.ps1"), "-StateDir", str(state)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 1
+    (data / "gh-down").unlink()
+    run([pr(checks=None)])
+    run([pr(checks=None)])
+    assert [m.split(" | ")[2] for m in inbox()] == ["READY"]
 
 
 def test_pr_without_ci_runs_is_stalled_once_per_head(stack):
@@ -376,6 +413,29 @@ def test_wait_inbox_holds_messages_while_paused(stack):
     with pytest.raises(subprocess.TimeoutExpired):
         subprocess.run(argv + ["-PollSeconds", "1"], env=env, capture_output=True, timeout=8)  # noqa: S603
     assert [p.name for p in inbox.glob("*.msg")] == ["1-a.msg"]
+
+
+def test_wait_inbox_sends_no_heartbeat_while_paused(stack):
+    _, _, _, _, scripts, state, env = stack
+    paused = {"pausedUntil": int(time.time()) + 3600}
+    (state / "postman.json").write_text(json.dumps(paused))
+    argv = [PWSH, "-NoProfile", "-File", str(scripts / "wait-inbox.ps1"), "-StateDir", str(state)]
+    argv += ["-PollSeconds", "1", "-HeartbeatMinutes", "0"]
+    with pytest.raises(subprocess.TimeoutExpired) as e:
+        subprocess.run(argv, env=env, capture_output=True, timeout=8)  # noqa: S603
+    assert b"HEARTBEAT" not in (e.value.stdout or b"")
+
+
+def test_wait_inbox_delivers_waiting_messages_before_any_heartbeat(stack):
+    _, _, _, _, scripts, state, env = stack
+    inbox = state / "inbox"
+    inbox.mkdir()
+    (inbox / "1-a.msg").write_text("first")
+    argv = [PWSH, "-NoProfile", "-File", str(scripts / "wait-inbox.ps1"), "-StateDir", str(state)]
+    result = subprocess.run(  # noqa: S603 - fixed argv
+        argv + ["-HeartbeatMinutes", "0"], env=env, capture_output=True, text=True, timeout=60
+    )
+    assert result.stdout.split() == ["first"]
 
 
 def test_github_outage_sends_no_false_failures(stack):
