@@ -76,6 +76,17 @@ def test_release_is_pinned_by_version_and_checksum():
     assert re.fullmatch(r"[0-9a-f]{64}", values["github_runner_sha256"])
 
 
+def test_runner_packages_include_jq_for_the_pr_gate():
+    assert "jq" in defaults()["github_runner_packages"]
+    assert re.search(r"\bjq\b", (REPO / "scripts" / "ci" / "pr-gate.sh").read_text())
+
+
+def test_install_task_installs_every_runner_package():
+    (install,) = [t for t in tasks() if t.get("name") == "Install runner dependencies"]
+    assert install["ansible.builtin.apt"]["name"] == "{{ github_runner_packages }}"
+    assert install["ansible.builtin.apt"]["state"] == "present"
+
+
 def test_unit_runs_as_the_runner_user_without_new_privileges():
     unit = (ROLE / "templates" / "actions-runner.service.j2").read_text()
     assert "User={{ github_runner_user }}" in unit

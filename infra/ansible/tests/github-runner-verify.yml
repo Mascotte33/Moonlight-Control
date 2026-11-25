@@ -1,0 +1,25 @@
+---
+- name: Verify the runner user can run the tools pr-gate.sh needs
+  hosts: laptops
+  become: true
+  gather_facts: false
+  vars_files:
+    - ../roles/github_runner/defaults/main.yml
+  tasks:
+    - name: Parse a pull request payload with jq as the runner user
+      ansible.builtin.shell: |
+        set -o pipefail
+        printf '%s' '{"draft":false,"labels":[{"name":"safety-critical"}]}' |
+          jq -r 'if any(.labels[]; .name == "safety-critical") then "high" else "low" end'
+      args:
+        executable: /bin/bash
+      become: true
+      become_user: "{{ github_runner_user }}"
+      register: verify_jq
+      changed_when: false
+
+    - name: Assert jq answered like pr-gate.sh expects
+      ansible.builtin.assert:
+        that: verify_jq.stdout == "high"
+        fail_msg: jq returned {{ verify_jq.stdout }}, want high
+        quiet: true
