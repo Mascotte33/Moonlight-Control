@@ -9,11 +9,11 @@ permissions:
 jobs:
   collect:
     if: github.event.pull_request.merged == true
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: python3 scripts/ci/pr-metrics.py "${{ github.event.pull_request.number }}" > /tmp/row.json
       - run: |
           git fetch origin agent-data || true

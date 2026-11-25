@@ -17,7 +17,7 @@ env:
   VHS_VERSION: "0.12.1"
 jobs:
   record:
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
     timeout-minutes: 20
     steps:
       - name: Only at 07:00 Europe/Warsaw
@@ -29,9 +29,9 @@ jobs:
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.gate.outputs.run == 'true'
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         if: steps.gate.outputs.run == 'true'
       - name: Install recorder
         if: steps.gate.outputs.run == 'true'
@@ -62,7 +62,7 @@ jobs:
         run: verify/scripts/mlc-verify cleanup
       - name: Keep the GIF as an artifact
         if: steps.gate.outputs.run == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: progress-gif
           path: progress.gif

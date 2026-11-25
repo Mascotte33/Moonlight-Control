@@ -15,12 +15,12 @@ concurrency:
 jobs:
   functional-test:
     if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.pull_requests[0]
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event.workflow_run.head_repository.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
     env:
       GH_TOKEN: ${{ github.token }}
       PR: ${{ github.event.workflow_run.pull_requests[0].number }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.workflow_run.head_branch }}
           fetch-depth: 0
@@ -29,10 +29,10 @@ jobs:
           git show origin/${{ github.event.repository.default_branch }}:scripts/ci/pr-gate.sh > "$RUNNER_TEMP/pr-gate.sh"
           bash "$RUNNER_TEMP/pr-gate.sh" "$PR"
       - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true'
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - id: agent
         if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true'
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: >-
@@ -58,7 +58,7 @@ jobs:
           fi
           bash "$RUNNER_TEMP/require-test-verdict.sh" "$PR" "$HEAD_SHA" "$OUTCOME" "$PARENT_SHA"
       - if: always() && steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verify-evidence-pr-${{ env.PR }}
           path: .verify-evidence/

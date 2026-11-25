@@ -31,6 +31,7 @@ $State.ciRunsSeen = @(($seen + @($failed | ForEach-Object { $_.databaseId })) | 
 if (-not $hit) { return }
 
 gh variable set CI_RUNNER --body $local | Out-Null
+if ($LASTEXITCODE -ne 0) { & $Send "postman" "CI runner" "FAILED" "GitHub Actions billing blocked, but setting CI_RUNNER failed" ""; return }
 $State.ciRunnerProbe = $today
 foreach ($id in $hit | Select-Object -Unique) { gh run rerun $id --failed | Out-Null }
 & $Send "postman" "CI runner" "INFRA" "GitHub Actions billing blocked, jobs moved to the local runner and $(@($hit).Count) run(s) restarted" ""

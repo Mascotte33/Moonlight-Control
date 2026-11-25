@@ -23,6 +23,8 @@ This file is the copy agents read.
 - ModemManager grabs the Leonardo: udev ignore rule or remove it.
 - Tailscale key expiry after ~180 days: disable for the machine.
 - Network loss: the bot must stay safe on its own (local safety rules, dead-man switch).
+- Local CI runner (billing fallback) runs PR code with secrets and passwordless sudo on a persistent WSL distro:
+  same-repo PRs only (forks stay on GitHub-hosted), actions pinned to SHAs, distro isolated from the builders'.
 
 ## Environment
 - Machine: Linux Mint 22.3 Cinnamon (Ubuntu 24.04 base), X11, LightDM.

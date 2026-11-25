@@ -67,7 +67,7 @@ def stack(tmp_path):
         f'  "run view") cat "{data}/run-view.json";;\n'
         f'  "api "*) cat "{data}/annotations.txt";;\n'
         f'  "variable get") [ -e "{data}/var.txt" ] && cat "{data}/var.txt" || exit 1;;\n'
-        f'  "variable set") echo "$5" > "{data}/var.txt";;\n'
+        f'  "variable set") [ -e "{data}/var-locked" ] && exit 1; echo "$5" > "{data}/var.txt";;\n'
         f'  "variable delete") rm -f "{data}/var.txt";;\n'
         "esac\n"
     )
@@ -665,6 +665,20 @@ def test_billing_block_moves_ci_to_the_local_runner_and_reruns_once(stack):
     assert (data / "var.txt").read_text().strip() == LOCAL_RUNNER
     assert (data / "rerun.txt").read_text().split() == ["41"]
     assert [m.split(" | ")[2] for m in inbox()] == ["INFRA"]
+
+
+def test_billing_block_without_a_switched_variable_reruns_nothing(stack):
+    run, _, inbox, data, *_ = stack
+    (data / "var-locked").write_text("")
+    billing = "The job was not started because recent account payments have failed."
+    files = {
+        "failed-runs_json": failed_run(),
+        "run-view_json": unstarted_jobs(),
+        "annotations_txt": billing,
+    }
+    run([], **files)
+    assert not (data / "rerun.txt").exists()
+    assert [m.split(" | ")[2] for m in inbox()] == ["FAILED"]
 
 
 def test_ordinary_failure_keeps_github_runners(stack):
