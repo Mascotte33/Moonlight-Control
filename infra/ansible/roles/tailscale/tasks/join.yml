@@ -22,11 +22,13 @@
   block:
     - name: Load the vault only now that a join is needed
       ansible.builtin.include_vars:
-        file: "{{ lookup('ansible.builtin.first_found', tailscale_vault_files) }}"
+        file: "{{ tailscale_vault_file }}"
       vars:
-        tailscale_vault_files:
-          - "{{ playbook_dir }}/secrets/vault.yml"
-          - "{{ playbook_dir }}/secrets/empty.yml"
+        tailscale_vault_file: >-
+          {{ lookup('ansible.builtin.first_found',
+          [playbook_dir ~ '/secrets/vault.yml', playbook_dir ~ '/secrets/empty.yml'],
+          skip=True) }}
+      when: tailscale_vault_file | length > 0
       no_log: true
 
     - name: Require the auth key
