@@ -113,6 +113,10 @@ def stack(tmp_path):
     return run, started, inbox, data, scripts, state, env
 
 
+def not_stalled(msgs):
+    return [m for m in msgs if "| STALLED |" not in m]
+
+
 def usage(status="allowed", resets_in=3600, week_util=0.4, week_resets_in=5 * 86400):
     now = int(time.time())
     return json.dumps(
@@ -180,11 +184,12 @@ def test_tester_bot_commit_does_not_hide_verdicts(stack):
 
 
 def test_stalled_pr_without_verdicts_reruns_ci_once_per_head(stack):
-    run, started, _, data, *_ = stack
+    run, started, inbox, data, *_ = stack
     run([pr(head="d1", review="APPROVE")])
     run([pr(head="d1", review="APPROVE")])
     assert (data / "rerun.txt").read_text().split() == ["7"]
     assert started() == []
+    assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]
 
 
 def test_running_builder_is_left_alone(stack):
@@ -250,7 +255,53 @@ def test_one_free_retry_after_crash_second_crash_climbs(stack):
     assert started() == ["13 0", "13 1"]
     run([], exits_txt="13 0\n")
     assert started() == ["13 0", "13 1"]
-    assert inbox() == []
+    assert inbox() == ["postman | issue #13 | STALLED | builder exited without a PR |"]
+
+
+def test_builder_exit_with_its_pr_reaches_the_lead(stack):
+    run, _, inbox, *_ = stack
+    run([pr(checks=None, branch="claude/issue-13-retry")], exits_txt="13 0\n")
+    assert inbox() == [
+        "builder | issue #13 | DONE | builder finished, PR #15 waits for CI and verdicts"
+        " | https://example.test/pull/15"
+    ]
+
+
+def test_pr_without_ci_runs_is_stalled_once_per_head(stack):
+    run, _, inbox, *_ = stack
+    quiet = pr(head="e1")
+    quiet["statusCheckRollup"] = []
+    run([quiet])
+    run([quiet])
+    assert inbox() == [
+        "postman | PR #15 | STALLED | no CI run 30 min after the head | https://example.test/pull/15"
+    ]
+    quiet["headRefOid"] = "e2"
+    run([quiet])
+    assert len(inbox()) == 2
+
+
+def test_wait_inbox_heartbeat_when_nothing_arrives(stack):
+    _, _, _, _, scripts, state, env = stack
+    result = subprocess.run(  # noqa: S603 - fixed argv
+        [
+            PWSH,
+            "-NoProfile",
+            "-File",
+            str(scripts / "wait-inbox.ps1"),
+            "-StateDir",
+            str(state),
+            "-PollSeconds",
+            "1",
+            "-HeartbeatMinutes",
+            "0",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert "| HEARTBEAT |" in result.stdout
 
 
 def test_usage_limit_pauses_everything_and_tells_the_lead_once(stack):
@@ -330,7 +381,7 @@ def test_github_outage_sends_no_false_failures(stack):
     assert result.returncode == 1
     (data / "gh-down").unlink()
     run([pr(review="APPROVE")])
-    assert inbox() == []
+    assert not_stalled(inbox()) == []
 
 
 def test_pending_checks_do_not_merge(stack):
@@ -417,7 +468,7 @@ def test_open_pr_that_drops_off_the_list_is_not_reported_failed(stack):
     run([pr(number=15)])
     view = {"state": "OPEN", "headRefName": "claude/issue-13", "url": "u", "title": "Panel"}
     run([], view_json=json.dumps(view))
-    assert inbox() == []
+    assert not_stalled(inbox()) == []
 
 
 def human(oid, at=HEAD_TIME):
@@ -604,7 +655,7 @@ def test_needs_human_not_repeated_when_gh_issue_list_exits_nonzero(stack):
     (data / "issues-down").unlink()
     run([p], issues_json=json.dumps(held))
     assert len((data / "toasts.txt").read_text().splitlines()) == 2
-    assert len(inbox()) == 2
+    assert len(not_stalled(inbox())) == 2
 
 
 def test_stall_timer_is_timezone_independent(stack):
