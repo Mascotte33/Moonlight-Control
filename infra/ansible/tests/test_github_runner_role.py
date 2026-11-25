@@ -87,6 +87,11 @@ def test_install_task_installs_every_runner_package():
     assert install["ansible.builtin.apt"]["state"] == "present"
 
 
+def test_converge_image_keeps_apt_lists_like_a_real_worker():
+    dockerfile = (ANSIBLE / "tests" / "base.Dockerfile").read_text()
+    assert "/var/lib/apt/lists" not in dockerfile
+
+
 def test_unit_runs_as_the_runner_user_without_new_privileges():
     unit = (ROLE / "templates" / "actions-runner.service.j2").read_text()
     assert "User={{ github_runner_user }}" in unit
