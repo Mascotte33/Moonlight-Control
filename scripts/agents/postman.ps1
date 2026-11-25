@@ -33,6 +33,8 @@ function Start-Rung($n, $s, $why, $link) {
 
 function Save-Db { $db | ConvertTo-Json -Depth 6 | Set-Content $dbFile }
 
+& (Join-Path $PSScriptRoot "ci-runner-switch.ps1") -State $db -Send ${function:Send-Message}
+
 $usage = & (Join-Path $PSScriptRoot "usage.ps1")
 if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
     if ($db.pausedUntil -ne $usage.resetsAt) {

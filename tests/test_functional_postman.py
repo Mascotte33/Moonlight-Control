@@ -45,7 +45,7 @@ def stack(tmp_path):
     state = tmp_path / "state"
     for d in (bin_dir, scripts, data, state):
         d.mkdir()
-    for name in ("postman.ps1", "usage.ps1", "wait-inbox.ps1"):
+    for name in ("postman.ps1", "usage.ps1", "wait-inbox.ps1", "ci-runner-switch.ps1"):
         shutil.copy(AGENTS / name, scripts / name)
     (scripts / "start-builder.ps1").write_text(
         f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
@@ -61,8 +61,14 @@ def stack(tmp_path):
         f'  "issue list") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/issues.json";;\n'
         f'  "pr merge") echo "$3" >> "{data}/merged.txt";;\n'
         f'  "pr view") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/view.json";;\n'
-        '  "run list") echo \'[{"databaseId": 7}]\';;\n'
+        f'  "run list") case "$*" in *--status*) cat "{data}/failed-runs.json";; '
+        "*) echo '[{\"databaseId\": 7}]';; esac;;\n"
         f'  "run rerun") echo "$3" >> "{data}/rerun.txt";;\n'
+        f'  "run view") cat "{data}/run-view.json";;\n'
+        f'  "api "*) cat "{data}/annotations.txt";;\n'
+        f'  "variable get") [ -e "{data}/var.txt" ] && cat "{data}/var.txt" || exit 1;;\n'
+        f'  "variable set") [ -e "{data}/var-locked" ] && exit 1; echo "$5" > "{data}/var.txt";;\n'
+        f'  "variable delete") rm -f "{data}/var.txt";;\n'
         "esac\n"
     )
     (bin_dir / "wsl.exe").write_text(
@@ -75,10 +81,11 @@ def stack(tmp_path):
     )
     for f in bin_dir.iterdir():
         f.chmod(0o755)
-    for name in ("usage.txt", "running.txt", "exits.txt"):
+    for name in ("usage.txt", "running.txt", "exits.txt", "annotations.txt"):
         (data / name).write_text("")
     (data / "prs.json").write_text("[]")
     (data / "issues.json").write_text("[]")
+    (data / "failed-runs.json").write_text("[]")
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
 
     def run(prs=None, **files):
@@ -631,3 +638,65 @@ def test_notify_user_unicode_quote_in_title_is_data_not_code(tmp_path):
     ).stdout
     assert "INJECTED" not in out.replace("; Write-Output INJECTED; ", "")
     assert "T=x\u2019; Write-Output INJECTED; \u2019" in out
+
+
+LOCAL_RUNNER = '["self-hosted","linux","control"]'
+
+
+def failed_run(run_id=41):
+    created = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    return json.dumps([{"databaseId": run_id, "createdAt": created}])
+
+
+def unstarted_jobs():
+    return json.dumps({"jobs": [{"databaseId": 9, "conclusion": "failure", "steps": []}]})
+
+
+def test_billing_block_moves_ci_to_the_local_runner_and_reruns_once(stack):
+    run, _, inbox, data, *_ = stack
+    billing = "The job was not started because recent account payments have failed."
+    files = {
+        "failed-runs_json": failed_run(),
+        "run-view_json": unstarted_jobs(),
+        "annotations_txt": billing,
+    }
+    run([], **files)
+    run([], **files)
+    assert (data / "var.txt").read_text().strip() == LOCAL_RUNNER
+    assert (data / "rerun.txt").read_text().split() == ["41"]
+    assert [m.split(" | ")[2] for m in inbox()] == ["INFRA"]
+
+
+def test_billing_block_without_a_switched_variable_reruns_nothing(stack):
+    run, _, inbox, data, *_ = stack
+    (data / "var-locked").write_text("")
+    billing = "The job was not started because recent account payments have failed."
+    files = {
+        "failed-runs_json": failed_run(),
+        "run-view_json": unstarted_jobs(),
+        "annotations_txt": billing,
+    }
+    run([], **files)
+    assert not (data / "rerun.txt").exists()
+    assert [m.split(" | ")[2] for m in inbox()] == ["FAILED"]
+
+
+def test_ordinary_failure_keeps_github_runners(stack):
+    run, _, inbox, data, *_ = stack
+    files = {"failed-runs_json": failed_run(), "run-view_json": unstarted_jobs()}
+    run([], annotations_txt="Process exited with code 1", **files)
+    assert not (data / "var.txt").exists()
+    assert not (data / "rerun.txt").exists()
+    assert inbox() == []
+
+
+def test_local_runner_probes_github_once_per_day(stack):
+    run, _, inbox, data, _, state, _ = stack
+    (data / "var.txt").write_text(LOCAL_RUNNER)
+    (state / "postman.json").write_text(json.dumps({"ciRunnerProbe": "2000-01-01"}))
+    run([])
+    assert not (data / "var.txt").exists()
+    (data / "var.txt").write_text(LOCAL_RUNNER)
+    run([])
+    assert (data / "var.txt").read_text().strip() == LOCAL_RUNNER
+    assert [m.split(" | ")[2] for m in inbox()] == ["INFO"]
