@@ -207,7 +207,9 @@ def test_needs_human_tells_lead_and_owner_once_per_labelling(stack):
     run, _, inbox, data, *_ = stack
     p = pr(review="APPROVE", test="PASS")
     p["labels"] = [{"name": "needs-human"}]
-    p["comments"].append({"createdAt": LATER, "body": "needs-human: Lead: edit .claude/settings.json\nmore"})
+    p["comments"].append(
+        {"createdAt": LATER, "body": "needs-human: Lead: edit .claude/settings.json\nmore"}
+    )
     held = [{"number": 29, "title": "Two disagreements", "url": "i29"}]
     run([p], issues_json=json.dumps(held))
     run([p])
@@ -615,12 +617,17 @@ def test_notify_user_unicode_quote_in_title_is_data_not_code(tmp_path):
         "function Start-Process { param($f, $WindowStyle, $ArgumentList)"
         " $e = $ArgumentList[-1];"
         " $c = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($e));"
-        " $c = $c.Replace('Add-Type -AssemblyName PresentationFramework', 'Write-Output \"T=$Title\"; return');"
+        " $c = $c.Replace('Add-Type -AssemblyName PresentationFramework',"
+        " 'Write-Output \"T=$Title\"; return');"
         " Invoke-Expression $c };"
         f" & '{script}' -Title \"x\u2019; Write-Output INJECTED; \u2019\" -Text t -Url https://github.com/a"
     )
-    out = subprocess.run(
-        [PWSH, "-NoProfile", "-Command", probe], capture_output=True, text=True, encoding="utf-8", timeout=60
+    out = subprocess.run(  # noqa: S603 - fixed argv
+        [PWSH, "-NoProfile", "-Command", probe],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
     ).stdout
     assert "INJECTED" not in out.replace("; Write-Output INJECTED; ", "")
     assert "T=x\u2019; Write-Output INJECTED; \u2019" in out
