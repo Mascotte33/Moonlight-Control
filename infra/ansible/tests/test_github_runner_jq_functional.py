@@ -4,6 +4,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import jinja2
 import pytest
 import yaml
 
@@ -96,3 +97,46 @@ def test_converge_script_checks_runner_idempotence_and_fails_fast():
     assert script.count("playbook tests/github-runner-verify.yml") == 1
     assert "FAIL runner second run is not idempotent" in script
     assert "PASS runner install, idempotence and jq" in script
+
+
+def package_tasks() -> tuple[int, dict, int, dict]:
+    (play,) = load(TESTS / "github-runner-verify.yml")
+    tasks = play["tasks"]
+    facts = next(i for i, t in enumerate(tasks) if "ansible.builtin.package_facts" in t)
+    check = next(i for i, t in enumerate(tasks) if t.get("loop") == "{{ github_runner_packages }}")
+    return facts, tasks[facts], check, tasks[check]
+
+
+def render(template: str, **context) -> str:
+    return jinja2.Environment(autoescape=True).from_string(template).render(**context)
+
+
+def evaluate(expression: str, **context) -> bool:
+    return render("{{ " + expression + " }}", **context) == "True"
+
+
+def test_package_facts_reads_apt_before_the_per_package_assert():
+    facts, facts_task, check, _ = package_tasks()
+    assert facts_task["ansible.builtin.package_facts"]["manager"] == "apt"
+    assert facts < check
+
+
+def test_package_assert_loops_over_the_role_defaults_the_install_uses():
+    (play,) = load(TESTS / "github-runner-verify.yml")
+    assert "../roles/github_runner/defaults/main.yml" in play["vars_files"]
+    install = load(ROLE / "tasks" / "install.yml")
+    (apt,) = [t for t in install if "ansible.builtin.apt" in t]
+    assert apt["ansible.builtin.apt"]["name"] == "{{ github_runner_packages }}"
+
+
+@pytest.mark.parametrize("missing", load(ROLE / "defaults" / "main.yml")["github_runner_packages"])
+def test_package_assert_fails_when_any_runner_package_is_missing(missing):
+    _, _, _, check = package_tasks()
+    packages = load(ROLE / "defaults" / "main.yml")["github_runner_packages"]
+    installed = {p: [{"version": "1"}] for p in packages if p != missing}
+    expression = check["ansible.builtin.assert"]["that"]
+    assert not evaluate(expression, item=missing, ansible_facts={"packages": installed})
+    for present in installed:
+        assert evaluate(expression, item=present, ansible_facts={"packages": installed})
+    message = render(check["ansible.builtin.assert"]["fail_msg"], item=missing)
+    assert missing in message
