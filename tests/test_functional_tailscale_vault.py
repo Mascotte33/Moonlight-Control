@@ -134,3 +134,23 @@ def test_vault_password_is_never_configured_from_the_repo():
         check=False,
     )
     assert ignored.returncode == 0
+
+
+def test_ansible_parses_the_vault_envelope_and_mac():
+    vault = pytest.importorskip("ansible.parsing.vault")
+    vaulttext, version, cipher, vault_id = vault.parse_vaulttext_envelope(VAULT.read_bytes())
+    assert (version, cipher, vault_id) == (b"1.1", "AES256", "default")
+    ciphertext, salt, mac = vault.parse_vaulttext(vaulttext)
+    assert len(salt) == 32
+    assert re.fullmatch(rb"[0-9a-f]{64}", mac)
+    assert len(ciphertext) >= 32
+    assert len(ciphertext) % 16 == 0
+
+
+def test_vault_has_the_layout_ansible_vault_writes():
+    raw = VAULT.read_text()
+    assert raw.endswith("\n")
+    assert not raw.endswith("\n\n")
+    body = raw.splitlines()[1:]
+    assert all(len(line) == 80 for line in body[:-1])
+    assert 0 < len(body[-1]) <= 80
