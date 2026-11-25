@@ -80,5 +80,23 @@ def test_changes_requested_counts_listed_items():
     assert blocking(body) == (2, True)
 
 
+def test_indented_evidence_bullets_are_not_findings():
+    body = (
+        "### BLOCKING\n1. **x**\n   - a\n   - b\n   - c\n**Fix:** y\n\n"
+        "### NON-BLOCKING\n1. y\n\nREVIEW: CHANGES-REQUESTED"
+    )
+    assert blocking(body) == (1, True)
+
+
+def test_bold_none_line_is_not_an_item_next_to_a_real_one():
+    body = "BLOCKING: x\n**BLOCKING:** none.\nREVIEW: CHANGES-REQUESTED"
+    assert blocking(body) == (1, True)
+
+
+def test_two_inline_formats_count_two():
+    body = "**BLOCKING:** x\n- BLOCKING: y\nREVIEW: CHANGES-REQUESTED"
+    assert blocking(body) == (2, True)
+
+
 def test_changes_requested_counts_at_least_one():
     assert blocking("see above\n\nREVIEW: CHANGES-REQUESTED") == (1, True)
