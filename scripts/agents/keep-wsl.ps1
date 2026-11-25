@@ -1,1 +1,1 @@
-wsl.exe -d Ubuntu-22.04 -e sleep infinity
+wsl.exe -d Ubuntu-24.04 -e sleep infinity
