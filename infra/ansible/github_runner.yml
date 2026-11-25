@@ -1,0 +1,6 @@
+---
+- name: GitHub Actions runner on Moonlight laptops
+  hosts: laptops
+  become: true
+  roles:
+    - role: github_runner

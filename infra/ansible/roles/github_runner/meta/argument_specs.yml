@@ -1,0 +1,44 @@
+---
+argument_specs:
+  main:
+    short_description: Install and register a GitHub Actions self-hosted runner as a systemd service
+    options:
+      github_runner_repo:
+        type: str
+        description: owner/name of the repository the runner serves.
+      github_runner_token:
+        type: str
+        no_log: true
+        description: >-
+          Registration token; empty means it is fetched live on the control node with gh while the
+          runner is not registered. Never stored in the repo or in Vault.
+      github_runner_name:
+        type: str
+        description: Runner name shown in GitHub.
+      github_runner_labels:
+        type: list
+        elements: str
+        description: Runner labels; must include moonlight.
+      github_runner_user:
+        type: str
+        description: Dedicated unprivileged system user that runs the runner.
+      github_runner_groups:
+        type: list
+        elements: str
+        description: Extra groups for the runner user (dialout for the Arduino).
+      github_runner_dir:
+        type: path
+        description: Install and working directory of the runner.
+      github_runner_version:
+        type: str
+        description: Pinned actions/runner release.
+      github_runner_sha256:
+        type: str
+        description: sha256 of the pinned linux-x64 tarball.
+      github_runner_service:
+        type: str
+        description: systemd unit name.
+      github_runner_packages:
+        type: list
+        elements: str
+        description: Runtime dependencies of the runner on Ubuntu noble.

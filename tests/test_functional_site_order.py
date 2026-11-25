@@ -52,9 +52,9 @@ def listed_plays():
     return plays
 
 
-def test_site_runs_base_then_arduino_udev_then_tailscale_roles():
+def test_site_runs_base_then_arduino_udev_then_tailscale_then_github_runner_roles():
     roles = [play["tasks"][0][0] for play in listed_plays()]
-    assert roles == ["base", "arduino_udev", "tailscale"]
+    assert roles == ["base", "arduino_udev", "tailscale", "github_runner"]
 
 
 def test_every_site_play_resolves_to_the_laptops_group_and_its_hosts():

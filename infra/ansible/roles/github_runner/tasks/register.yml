@@ -1,0 +1,61 @@
+---
+- name: Read the runner registration state
+  ansible.builtin.stat:
+    path: "{{ github_runner_dir }}/.runner"
+  register: github_runner_state
+
+- name: Register with a short-lived token
+  when: not github_runner_state.stat.exists
+  vars:
+    github_runner_registration_token: "{{ github_runner_token if github_runner_token | length > 0 else github_runner_fetched.stdout | default('') }}"
+  block:
+    - name: Fetch a registration token live on the control node
+      ansible.builtin.command:
+        argv:
+          - gh
+          - api
+          - -X
+          - POST
+          - repos/{{ github_runner_repo }}/actions/runners/registration-token
+          - --jq
+          - .token
+      delegate_to: localhost
+      become: false
+      register: github_runner_fetched
+      changed_when: false
+      no_log: true
+      when: github_runner_token | length == 0
+
+    - name: Require a registration token
+      ansible.builtin.assert:
+        that:
+          - github_runner_registration_token | length > 0
+        fail_msg: >-
+          No registration token: authenticate gh on the control node with admin access to
+          {{ github_runner_repo }}
+        quiet: true
+      when: not ansible_check_mode
+
+    - name: Configure the runner
+      ansible.builtin.command:
+        argv:
+          - "{{ github_runner_dir }}/config.sh"
+          - --unattended
+          - --replace
+          - --url
+          - https://github.com/{{ github_runner_repo }}
+          - --token
+          - "{{ github_runner_registration_token }}"
+          - --name
+          - "{{ github_runner_name }}"
+          - --labels
+          - "{{ github_runner_labels | join(',') }}"
+          - --work
+          - _work
+        chdir: "{{ github_runner_dir }}"
+        creates: "{{ github_runner_dir }}/.runner"
+      become: true
+      become_user: "{{ github_runner_user }}"
+      no_log: true
+      when: not ansible_check_mode
+      notify: Restart the runner
