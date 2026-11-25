@@ -51,14 +51,34 @@ def test_safety_critical_label_is_high_risk():
     assert pr_metrics.summarize(info, [], [])["risk"] == "high"
 
 
-def test_non_blocking_findings_are_not_counted():
-    body = "NON-BLOCKING: a\nNON-BLOCKING: b\nNON-BLOCKING: c\nREVIEW: APPROVE"
+def blocking(body):
     row = pr_metrics.summarize(INFO, [run("CI", "success", "1")], [comment(body)])
-    assert row["blocking_findings"] == 0
-    assert row["needs_retro"] is False
+    return row["blocking_findings"], row["needs_retro"]
 
 
-def test_mixed_findings_count_only_blocking():
-    body = "BLOCKING: a\nNON-BLOCKING: b\n- BLOCKING: c\nREVIEW: CHANGES-REQUESTED"
-    row = pr_metrics.summarize(INFO, [run("CI", "success", "1")], [comment(body)])
-    assert row["blocking_findings"] == 2
+def test_none_line_with_approve_is_zero():
+    assert blocking("No BLOCKING findings.\n\nNON-BLOCKING: a\n\nREVIEW: APPROVE") == (0, False)
+
+
+def test_bold_none_with_approve_is_zero():
+    assert blocking("**BLOCKING:** none.\n**NON-BLOCKING:** a\n\nREVIEW: APPROVE") == (0, False)
+
+
+def test_empty_header_and_fixed_recap_with_approve_is_zero():
+    body = (
+        "### BLOCKING\nNone.\n\n### NON-BLOCKING\n1. a\n\n"
+        "1. BLOCKING, x: **fixed.**\n\nREVIEW: APPROVE"
+    )
+    assert blocking(body) == (0, False)
+
+
+def test_changes_requested_counts_listed_items():
+    body = (
+        "### BLOCKING\n1. **`a.py:1`: x.**\n2. **`b.py:2`: y.**\n\n"
+        "### NON-BLOCKING\n1. z\n\nREVIEW: CHANGES-REQUESTED"
+    )
+    assert blocking(body) == (2, True)
+
+
+def test_changes_requested_counts_at_least_one():
+    assert blocking("see above\n\nREVIEW: CHANGES-REQUESTED") == (1, True)
