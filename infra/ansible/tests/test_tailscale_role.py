@@ -1,5 +1,6 @@
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -17,9 +18,6 @@ TESTS = ANSIBLE / "tests"
 PLAYBOOK_BIN = Path(sys.executable).parent / "ansible-playbook"
 HEADSCALE_IMAGE = "headscale/headscale:0.26.1"
 LAPTOP_IMAGE = "mlc-laptop-test"
-SUBNET = "172.30.77.0/24"
-HEADSCALE_IP = "172.30.77.10"
-LAPTOP_IP = "172.30.77.20"
 
 
 def sh(*args: str, check: bool = True, timeout: int = 600) -> subprocess.CompletedProcess:
@@ -45,7 +43,25 @@ class Lab:
             str(TESTS / "laptop.Dockerfile"),
             str(TESTS),
         )
-        sh("docker", "network", "create", "--subnet", SUBNET, self.network)
+        for octet in random.sample(range(16, 250), 20):
+            created = sh(
+                "docker",
+                "network",
+                "create",
+                "--subnet",
+                f"172.30.{octet}.0/24",
+                self.network,
+                check=False,
+            )
+            if created.returncode == 0:
+                break
+        else:
+            raise RuntimeError(created.stderr)
+        self.headscale_ip = f"172.30.{octet}.10"
+        config = self.workdir / "headscale.yaml"
+        config.write_text(
+            (TESTS / "headscale.yaml").read_text().replace("172.30.77.10", self.headscale_ip)
+        )
         sh(
             "docker",
             "run",
@@ -55,9 +71,9 @@ class Lab:
             "--network",
             self.network,
             "--ip",
-            HEADSCALE_IP,
+            self.headscale_ip,
             "-v",
-            f"{TESTS / 'headscale.yaml'}:/etc/headscale/config.yaml:ro",
+            f"{config}:/etc/headscale/config.yaml:ro",
             HEADSCALE_IMAGE,
             "serve",
         )
@@ -72,7 +88,7 @@ class Lab:
             "--network",
             self.network,
             "--ip",
-            LAPTOP_IP,
+            f"172.30.{octet}.20",
             "--privileged",
             "--cgroupns=host",
             "-v",
@@ -136,7 +152,7 @@ class Lab:
         extra_vars.write_text(
             json.dumps(
                 {
-                    "tailscale_login_server": f"http://{HEADSCALE_IP}:8080",
+                    "tailscale_login_server": f"http://{self.headscale_ip}:8080",
                     **extra,
                 }
             )
@@ -215,7 +231,7 @@ def test_a_node_joined_without_the_tag_fails_the_key_expiry_check(lab):
         "tailscale",
         "up",
         f"--auth-key={key}",
-        f"--login-server=http://{HEADSCALE_IP}:8080",
+        f"--login-server=http://{lab.headscale_ip}:8080",
         "--hostname=laptop-01",
         check=True,
     )
