@@ -92,6 +92,13 @@ def test_converge_image_keeps_apt_lists_like_a_real_worker():
     assert "/var/lib/apt/lists" not in dockerfile
 
 
+def test_runner_verify_asserts_every_runner_package_is_installed():
+    (play,) = yaml.safe_load((ANSIBLE / "tests" / "github-runner-verify.yml").read_text())
+    assert any(t.get("ansible.builtin.package_facts") for t in play["tasks"])
+    (check,) = [t for t in play["tasks"] if t.get("loop") == "{{ github_runner_packages }}"]
+    assert check["ansible.builtin.assert"]["that"] == "item in ansible_facts.packages"
+
+
 def test_unit_runs_as_the_runner_user_without_new_privileges():
     unit = (ROLE / "templates" / "actions-runner.service.j2").read_text()
     assert "User={{ github_runner_user }}" in unit

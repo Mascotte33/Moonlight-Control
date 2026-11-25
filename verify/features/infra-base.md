@@ -49,7 +49,7 @@ Preconditions:
   `runner-converge-1.log`, `runner-converge-2.log`, `runner-verify.log`, and the `runner` lines in
   `summary.txt`. A pass needs the same changed/idempotent/failed checks as base and prints
   `PASS runner install, idempotence and jq`.
-- What runner verify proves: every package in `github_runner_packages` is installed (`jq` and
+- What runner verify proves: `package_facts` shows every package in `github_runner_packages` installed (`jq` and
   `ca-certificates` included, so `pr-gate.sh` runs and the release download validates TLS), and the
   runner user gets `high` from the same `jq` label filter `pr-gate.sh` uses.
 

@@ -6,6 +6,17 @@
   vars_files:
     - ../roles/github_runner/defaults/main.yml
   tasks:
+    - name: Read the installed packages
+      ansible.builtin.package_facts:
+        manager: apt
+
+    - name: Assert every runner package is installed
+      ansible.builtin.assert:
+        that: item in ansible_facts.packages
+        fail_msg: "{{ item }} from github_runner_packages is not installed"
+        quiet: true
+      loop: "{{ github_runner_packages }}"
+
     - name: Parse a pull request payload with jq as the runner user
       ansible.builtin.shell: |
         set -o pipefail
