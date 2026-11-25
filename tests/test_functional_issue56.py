@@ -149,3 +149,48 @@ def test_carry_over_comment_satisfies_the_gate_so_no_loop(tmp_path):
     again.mkdir()
     got = gate(again, _api(OWN_SUBJECT, ["tests/test_a.py"], bodies=[*bodies, carried]))
     assert got["tested"] == "true"
+
+
+def _own_commit_with(tmp_path, files):
+    api = _api(OWN_SUBJECT, [], bodies=[f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {OLD} -->"])
+    api["commit"]["files"] = files
+    return gate(tmp_path, api)
+
+
+def test_own_head_true_for_a_genuine_tests_only_commit_after_a_tested_parent(tmp_path):
+    got = _own_commit_with(tmp_path, [{"filename": "tests/test_a.py", "status": "added"}])
+    assert got["own_head"] == "true"
+    assert got["parent"] == OLD
+
+
+def test_moving_application_code_into_tests_is_not_a_tests_only_commit(tmp_path):
+    files = [
+        {
+            "filename": "tests/agent_app.py",
+            "previous_filename": "src/moonlight_control/agent/app.py",
+            "status": "renamed",
+        }
+    ]
+    assert _own_commit_with(tmp_path, files)["own_head"] == "false"
+
+
+def test_deleting_application_code_is_not_a_tests_only_commit(tmp_path):
+    files = [
+        {"filename": "tests/test_a.py", "status": "modified"},
+        {"filename": "src/moonlight_control/safety/estop.py", "status": "removed"},
+    ]
+    assert _own_commit_with(tmp_path, files)["own_head"] == "false"
+
+
+def test_verdict_line_inside_a_quote_does_not_mark_the_head_tested(tmp_path):
+    bodies = [f"> FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {HEAD} -->"]
+    assert gate(tmp_path, _api("fix: x\n", ["src/a.py"], bodies=bodies))["tested"] == "false"
+
+
+def test_carry_over_uses_the_parent_verdict_not_a_later_one(tmp_path):
+    other = "2" * 40
+    bodies = [
+        f"FUNCTIONAL-TEST: FAIL\n<!-- tested-sha: {OLD} -->",
+        f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {other} -->",
+    ]
+    assert verdict(tmp_path, bodies, "own-head").startswith("FUNCTIONAL-TEST: FAIL")
