@@ -51,10 +51,14 @@ def stack(tmp_path):
         f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
     )
     (scripts / "start-auditor.ps1").write_text(f'Add-Content "{data}/started.txt" "auditor"\n')
+    (scripts / "notify-user.ps1").write_text(
+        f'param($Title, $Text, $Url)\nAdd-Content "{data}/toasts.txt" "$Title | $Text | $Url"\n'
+    )
     (bin_dir / "gh").write_text(
         "#!/bin/bash\n"
         f'case "$1 $2" in\n'
         f'  "pr list") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/prs.json";;\n'
+        f'  "issue list") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/issues.json";;\n'
         f'  "pr merge") echo "$3" >> "{data}/merged.txt";;\n'
         f'  "pr view") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/view.json";;\n'
         '  "run list") echo \'[{"databaseId": 7}]\';;\n'
@@ -74,6 +78,7 @@ def stack(tmp_path):
     for name in ("usage.txt", "running.txt", "exits.txt"):
         (data / name).write_text("")
     (data / "prs.json").write_text("[]")
+    (data / "issues.json").write_text("[]")
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
 
     def run(prs=None, **files):
@@ -196,6 +201,38 @@ def test_needs_human_pr_is_not_merged(stack):
     p["labels"] = [{"name": "needs-human"}]
     run([p])
     assert not (data / "merged.txt").exists()
+
+
+def test_needs_human_tells_lead_and_owner_once_per_labelling(stack):
+    run, _, inbox, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["labels"] = [{"name": "needs-human"}]
+    p["comments"].append(
+        {"createdAt": LATER, "body": "needs-human: Lead: edit .claude/settings.json\nmore"}
+    )
+    held = [{"number": 29, "title": "Two disagreements", "url": "i29"}]
+    run([p], issues_json=json.dumps(held))
+    run([p])
+    toasts = (data / "toasts.txt").read_text().splitlines()
+    assert toasts == [
+        "Moonlight Control needs you: PR #15 | needs-human: Lead: edit .claude/settings.json | https://example.test/pull/15",
+        "Moonlight Control needs you: issue #29 | Two disagreements | i29",
+    ]
+    asked = [m.split(" | ")[1:3] for m in inbox()]
+    assert asked == [["PR #15", "NEEDS-HUMAN"], ["issue #29", "NEEDS-HUMAN"]]
+    run([pr(review="APPROVE")], issues_json="[]")
+    run([p])
+    assert len((data / "toasts.txt").read_text().splitlines()) == 3
+
+
+def test_needs_human_not_repeated_when_issue_list_fails(stack):
+    run, _, _, data, *_ = stack
+    p = pr()
+    p["labels"] = [{"name": "needs-human"}]
+    run([p])
+    (data / "issues.json").write_text("")
+    run([p])
+    assert len((data / "toasts.txt").read_text().splitlines()) == 1
 
 
 def test_one_free_retry_after_crash_second_crash_climbs(stack):
@@ -540,3 +577,57 @@ def test_wait_inbox_ignores_a_pause_that_already_ended(stack):
         [*argv, "-PollSeconds", "1"], env=env, capture_output=True, text=True, timeout=30
     )
     assert out.stdout.split() == ["now"]
+
+
+def test_needs_human_not_repeated_when_gh_issue_list_exits_nonzero(stack):
+    run, _, inbox, data, _, _, env = stack
+    gh = Path(env["PATH"].split(":")[0]) / "gh"
+    gh.write_text(
+        gh.read_text().replace(
+            f'"issue list") [ -e "{data}/gh-down" ]',
+            f'"issue list") [ -e "{data}/issues-down" ]',
+        )
+    )
+    p = pr()
+    p["labels"] = [{"name": "needs-human"}]
+    held = [{"number": 29, "title": "Two disagreements", "url": "i29"}]
+    run([p], issues_json=json.dumps(held))
+    (data / "issues-down").write_text("")
+    run([p])
+    (data / "issues-down").unlink()
+    run([p], issues_json=json.dumps(held))
+    assert len((data / "toasts.txt").read_text().splitlines()) == 2
+    assert len(inbox()) == 2
+
+
+def test_stall_timer_is_timezone_independent(stack):
+    run, _, _, data, _, _, env = stack
+    recent = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 600))
+    for tz in ("Pacific/Kiritimati", "Pacific/Pago_Pago"):
+        env["TZ"] = tz
+        p = pr(head=f"tz{tz[-3:]}", review="APPROVE")
+        p["commits"] = [human(p["headRefOid"], at=recent)]
+        run([p])
+    assert not (data / "rerun.txt").exists()
+
+
+def test_notify_user_unicode_quote_in_title_is_data_not_code(tmp_path):
+    script = AGENTS / "notify-user.ps1"
+    probe = (
+        "function Start-Process { param($f, $WindowStyle, $ArgumentList)"
+        " $e = $ArgumentList[-1];"
+        " $c = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($e));"
+        " $c = $c.Replace('Add-Type -AssemblyName PresentationFramework',"
+        " 'Write-Output \"T=$Title\"; return');"
+        " Invoke-Expression $c };"
+        f" & '{script}' -Title \"x\u2019; Write-Output INJECTED; \u2019\" -Text t -Url https://github.com/a"
+    )
+    out = subprocess.run(  # noqa: S603 - fixed argv
+        [PWSH, "-NoProfile", "-Command", probe],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+    ).stdout
+    assert "INJECTED" not in out.replace("; Write-Output INJECTED; ", "")
+    assert "T=x\u2019; Write-Output INJECTED; \u2019" in out

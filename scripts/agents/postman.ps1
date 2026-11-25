@@ -1,10 +1,11 @@
 param([string]$StateDir = (Join-Path $env:LOCALAPPDATA "moonlight-control"))
 Set-Location (Split-Path (Split-Path $PSScriptRoot))
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $inbox = Join-Path $StateDir "inbox"
 New-Item -ItemType Directory -Force $inbox | Out-Null
 $dbFile = Join-Path $StateDir "postman.json"
 $db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow") {
+foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman") {
     if (-not ($db.PSObject.Properties.Name -contains $key)) { $db | Add-Member $key $null }
 }
 if (-not $db.issues) { $db.issues = [pscustomobject]@{} }
@@ -56,7 +57,7 @@ foreach ($e in $exits | Where-Object { $_ }) {
     $running += "$n"
 }
 
-$prs = @(gh pr list --state open --limit 20 --json number,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })
+$prs = @(gh pr list --state open --limit 20 --json number,title,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
 foreach ($pr in $prs) {
     if ($pr.isDraft) { continue }
@@ -81,7 +82,7 @@ foreach ($pr in $prs) {
     $n = if ($fromBuilder) { $Matches[1] } else { "pr$($pr.number)" }
     $s = Get-IssueState $n
     if (-not $red) {
-        $stalled = $ciGreen -and (-not $review -or -not $test) -and ([DateTime]::Now - $headAt).TotalMinutes -gt 30
+        $stalled = $ciGreen -and (-not $review -or -not $test) -and ([DateTime]::UtcNow - $headAt.ToUniversalTime()).TotalMinutes -gt 30
         if ($stalled -and $s.rerunHead -ne $pr.headRefOid) {
             $s | Add-Member rerunHead $pr.headRefOid -Force
             $ci = gh run list --commit $pr.headRefOid --workflow ci.yml --limit 1 --json databaseId | ConvertFrom-Json | ForEach-Object { $_ }
@@ -104,6 +105,19 @@ foreach ($gone in @($db.openPrs | Where-Object { $_ -and $openNow -notcontains $
     if ($p.headRefName -match '^claude/issue-(\d+)(\D|$)') { $db.issues.PSObject.Properties.Remove($Matches[1]) }
 }
 $db.openPrs = $openNow
+
+$heldIssues = @(gh issue list --label needs-human --state open --json number,title,url | ConvertFrom-Json | ForEach-Object { $_ })
+if ($LASTEXITCODE -eq 0) {
+    $asks = @($prs | Where-Object { $_.labels.name -contains "needs-human" } | ForEach-Object {
+            $c = @($_.comments | Where-Object { $_.body -match "needs-human" })[-1]; $why = if ($c) { ($c.body -split "`n")[0] } else { $_.title }; if ($why.Length -gt 200) { $why = $why.Substring(0, 200) }
+            [pscustomobject]@{ key = "pr$($_.number)"; ref = "PR #$($_.number)"; why = $why; url = $_.url }
+        }) + @($heldIssues | ForEach-Object { [pscustomobject]@{ key = "issue$($_.number)"; ref = "issue #$($_.number)"; why = $_.title; url = $_.url } })
+    foreach ($a in $asks | Where-Object { @($db.needsHuman) -notcontains $_.key }) {
+        Send-Message "postman" $a.ref "NEEDS-HUMAN" $a.why $a.url
+        & (Join-Path $PSScriptRoot "notify-user.ps1") -Title "Moonlight Control needs you: $($a.ref)" -Text $a.why -Url $a.url
+    }
+    $db.needsHuman = @($asks | ForEach-Object { $_.key })
+}
 
 if ($usage -and $usage.unifiedWindows.seven_day) {
     $week = $usage.unifiedWindows.seven_day
