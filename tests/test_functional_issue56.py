@@ -63,10 +63,12 @@ def _api(message, commit_files, pr_files=("src/a.py", "tests/test_a.py"), bodies
     return {
         "pr": {"draft": False, "head": {"sha": HEAD}, "labels": []},
         "pr_files": [{"filename": f} for f in pr_files],
-        "comments": [{"body": b} for b in bodies],
+        "comments": [{"user": {"login": "claude[bot]"}, "body": b} for b in bodies],
         "commit": {
             "sha": HEAD,
             "commit": {"message": message},
+            "author": {"login": "github-actions[bot]"},
+            "parents": [{"sha": OLD}],
             "files": [{"filename": f} for f in commit_files],
         },
     }
@@ -80,13 +82,15 @@ def gate(tmp_path, api):
 
 def verdict(tmp_path, bodies, outcome):
     env = _env(tmp_path, _api("feat: x\n", ["src/a.py"], bodies=bodies))
-    subprocess.run(["bash", str(VERDICT), "57", HEAD, outcome], env=env, check=True)  # noqa: S603, S607 - fixed script path, stubbed gh
+    argv = ["bash", str(VERDICT), "57", HEAD, outcome] + ([OLD] if outcome == "own-head" else [])
+    subprocess.run(argv, env=env, check=True)  # noqa: S603 - fixed script path, stubbed gh
     args = [a for a in (tmp_path / "posted").read_text().split("\0") if a]
     return args[args.index("--body") + 1] if args else None
 
 
 def test_testers_own_commit_with_only_tests_is_own_head(tmp_path):
-    got = gate(tmp_path, _api(OWN_SUBJECT, ["tests/test_functional_issue56.py"]))
+    bodies = [f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {OLD} -->"]
+    got = gate(tmp_path, _api(OWN_SUBJECT, ["tests/test_functional_issue56.py"], bodies=bodies))
     assert got["own_head"] == "true"
 
 
