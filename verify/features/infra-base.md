@@ -21,6 +21,9 @@ sleeps, including with the lid closed. Running it twice changes nothing.
 - From WSL on the PC: `cd infra/ansible && uv run ansible-playbook -i <inventory> base.yml`, with
   `base_autologin_user` set per host. `laptops` is the inventory group for every worker machine (all
   playbooks target it), whatever its form factor.
+- `base.yml` and `arduino_udev.yml` need no vault password: the encrypted `secrets/vault.yml` is loaded
+  only by the tailscale role, and only when the node must join (`include_vars`, falling back to
+  `secrets/empty.yml` when the vault file is absent).
 - `site.yml` runs `base.yml`, then `arduino_udev.yml`, then `tailscale.yml`, then `github_runner.yml`. The Leonardo udev rule
   and ModemManager masking come from `arduino_udev`, proven by the CI `ansible-role` job, not here.
 

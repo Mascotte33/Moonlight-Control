@@ -12,7 +12,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 ANSIBLE = REPO / "infra" / "ansible"
-VAULT = ANSIBLE / "group_vars" / "laptops" / "vault.yml"
+VAULT = ANSIBLE / "secrets" / "vault.yml"
 CONVERGE = REPO / "scripts" / "ci" / "ansible-converge.sh"
 INVENTORY_BIN = Path(sys.executable).parent / "ansible-inventory"
 ADHOC_BIN = Path(sys.executable).parent / "ansible"
@@ -53,18 +53,62 @@ def test_vault_is_a_well_formed_aes256_envelope_with_no_plaintext():
 
 
 @needs_ansible
-def test_laptop_vars_refuse_to_resolve_without_the_vault_password():
+def test_laptop_vars_resolve_without_the_vault_password():
     result = laptop_vars(ANSIBLE)
-    assert result.returncode != 0
-    assert "no vault secrets" in result.stderr + result.stdout
+    assert result.returncode == 0, result.stderr
     assert "tskey-" not in result.stdout + result.stderr
+
+
+def test_only_the_tailscale_play_loads_the_vault():
+    loaders = [
+        p.relative_to(ANSIBLE).as_posix()
+        for p in ANSIBLE.rglob("*.yml")
+        if ".collections" not in p.parts and "secrets/vault.yml" in p.read_text()
+    ]
+    assert loaders == ["roles/tailscale/tasks/join.yml"]
+    assert not list((ANSIBLE / "group_vars").rglob("vault*"))
+
+
+@needs_ansible
+@pytest.mark.parametrize("playbook", ["base.yml", "arduino_udev.yml"])
+def test_playbooks_pass_syntax_check_with_the_vault_present_and_no_password(playbook):
+    result = subprocess.run(  # noqa: S603
+        [
+            str(Path(sys.executable).parent / "ansible-playbook"),
+            "-i",
+            "tests/base-inventory.yml",
+            "--syntax-check",
+            playbook,
+        ],
+        cwd=ANSIBLE,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env={
+            **{k: v for k, v in os.environ.items() if not k.startswith("ANSIBLE_VAULT")},
+            "ANSIBLE_NOCOLOR": "1",
+        },
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 @needs_ansible
 def test_a_wrong_vault_password_does_not_decrypt(tmp_path):
     wrong = tmp_path / "wrong.vault-pass"
     wrong.write_text("not-the-password\n")
-    result = laptop_vars(ANSIBLE, "--vault-password-file", str(wrong))
+    result = subprocess.run(  # noqa: S603
+        [
+            str(Path(sys.executable).parent / "ansible-vault"),
+            "view",
+            "--vault-password-file",
+            str(wrong),
+            str(VAULT),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
     assert result.returncode != 0
     assert "Decryption failed" in result.stderr + result.stdout
     assert "tskey-" not in result.stdout + result.stderr
@@ -99,7 +143,7 @@ def test_tree_without_the_vault_falls_back_to_an_empty_key(tree_without_vault):
 def test_converge_drops_the_vault_before_any_playbook_runs():
     script = CONVERGE.read_text()
     copy = script.index('cp -r "$ansible_dir" "$play_dir"')
-    drop = script.index('rm -f "$play_dir"/group_vars/*/vault.yml')
+    drop = script.index('rm -f "$play_dir"/secrets/vault.yml')
     first_play = script.index("refused base_autologin_user")
     assert copy < drop < first_play
     playbook_fn = re.search(r"playbook\(\) \{\n(.*?)\n\}", script, re.S).group(1)
@@ -120,7 +164,7 @@ def test_converge_glob_matches_every_tracked_vault_file():
     ]
     assert vaults
     for name in vaults:
-        assert re.fullmatch(r"infra/ansible/group_vars/[^/]+/vault\.yml", name), name
+        assert re.fullmatch(r"infra/ansible/secrets/vault\.yml", name), name
 
 
 def test_vault_password_is_never_configured_from_the_repo():
