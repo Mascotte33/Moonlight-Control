@@ -49,3 +49,16 @@ def test_agent_comments_posted_as_user_are_not_human():
 def test_safety_critical_label_is_high_risk():
     info = {**INFO, "labels": [{"name": "safety-critical"}]}
     assert pr_metrics.summarize(info, [], [])["risk"] == "high"
+
+
+def test_non_blocking_findings_are_not_counted():
+    body = "NON-BLOCKING: a\nNON-BLOCKING: b\nNON-BLOCKING: c\nREVIEW: APPROVE"
+    row = pr_metrics.summarize(INFO, [run("CI", "success", "1")], [comment(body)])
+    assert row["blocking_findings"] == 0
+    assert row["needs_retro"] is False
+
+
+def test_mixed_findings_count_only_blocking():
+    body = "BLOCKING: a\nNON-BLOCKING: b\n- BLOCKING: c\nREVIEW: CHANGES-REQUESTED"
+    row = pr_metrics.summarize(INFO, [run("CI", "success", "1")], [comment(body)])
+    assert row["blocking_findings"] == 2
