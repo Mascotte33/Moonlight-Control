@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -11,6 +12,14 @@ SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "ci" / "pr-gate.sh
 HEAD = "a" * 40
 PARENT = "p" * 40
 TESTER = "github-actions[bot]"
+
+
+@pytest.fixture(autouse=True)
+def require_gate_tools():
+    missing = [tool for tool in ("jq", "git", "bash") if shutil.which(tool) is None]
+    if missing:
+        pytest.fail(f"pr-gate.sh needs {', '.join(missing)} on PATH; install it on this machine")
+
 
 GH_STUB = """#!/usr/bin/env bash
 filter=""
