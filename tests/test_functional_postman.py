@@ -223,6 +223,24 @@ def test_infra_state_from_an_older_postman_does_not_stall_at_once(stack):
     assert "infraAt" in json.loads((state / "postman.json").read_text())["issues"]["13"]
 
 
+def test_infra_state_from_an_older_postman_stalls_once_after_the_restarted_clock(stack):
+    run, started, inbox, data, _, state, _ = stack
+    run([pr(head="f2", review="APPROVE", test="INFRA")])
+    db = json.loads((state / "postman.json").read_text())
+    del db["issues"]["13"]["infraAt"]
+    (state / "postman.json").write_text(json.dumps(db))
+    run([pr(head="f2", review="APPROVE", test="INFRA")])
+    db = json.loads((state / "postman.json").read_text())
+    db["issues"]["13"]["infraAt"] -= 1801
+    (state / "postman.json").write_text(json.dumps(db))
+    for _ in range(3):
+        run([pr(head="f2", review="APPROVE", test="INFRA")])
+    assert started() == []
+    assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]
+    assert "tester rerun gave no verdict" in inbox()[0]
+    assert set((data / "rerun.txt").read_text().split()) == {"7"}
+
+
 def test_running_builder_is_left_alone(stack):
     run, started, *_ = stack
     run([pr(checks="FAILURE")], running_txt="13\n")
