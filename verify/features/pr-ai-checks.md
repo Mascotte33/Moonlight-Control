@@ -9,10 +9,12 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
 - `ai-any-actor` the job condition has no actor filter; bot pushes and reruns trigger both jobs.
 - `ai-green-pr-only` both jobs still need `workflow_run.event == pull_request`, CI success and a linked PR.
 - `ai-no-drafts` the agent steps are skipped while `pr-gate.sh` reports `draft=true`.
-- `ai-once-per-sha` `pr-gate.sh` reports `reviewed`/`tested=true` when a comment carries
-  `reviewed-sha`/`tested-sha` for the head; the agent step is then skipped, so nothing loops.
-- `ai-own-commit` a head whose subject is `test: functional coverage for #<n>` (the tester's own commit) is not
-  retested; the last verdict is carried over with the new `tested-sha`.
+- `ai-once-per-sha` `pr-gate.sh` reports `reviewed`/`tested=true` when a comment by `claude[bot]` or
+  `github-actions[bot]` has a verdict at a line start and `reviewed-sha`/`tested-sha` for the head; the agent
+  step is then skipped, so nothing loops. Other authors and quoted verdicts never count.
+- `ai-own-commit` the head is not retested only when its subject starts `test: functional coverage for #<n>`,
+  its GitHub author is one of those bots, it changes only `tests/`, and its parent has a trusted PASS or FAIL;
+  that parent verdict is carried over with the new `tested-sha`. Anything else runs the tester.
 - `ai-verdict-always` `require-test-verdict.sh` runs after the tester unless cancelled and posts
   `FUNCTIONAL-TEST: FAIL` with `tester-fallback-sha` when no verdict exists for the head.
 

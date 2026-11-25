@@ -15,17 +15,29 @@ while IFS= read -r f; do
     *) testable=true ;;
   esac
 done <<<"$files"
-comments=$(gh api --paginate "repos/$repo/issues/$pr/comments" --jq '.[].body')
-since=$(grep -o 'reviewed-sha: [0-9a-f]\{40\}' <<<"$comments" | tail -n1 | cut -d' ' -f2 || true)
+trusted='["claude[bot]","github-actions[bot]"]'
+bodies=$(gh api --paginate "repos/$repo/issues/$pr/comments" \
+  --jq ".[] | select(.user.login as \$u | $trusted | index(\$u)) | .body | @json")
+has_verdict() {
+  jq -e -s --arg v "(?m)^$1: ($2)" --arg m "$3-sha: $4" \
+    'any(.[]; test($v) and contains($m))' <<<"$bodies" >/dev/null
+}
+since=$(jq -r -s '[.[] | match("reviewed-sha: ([0-9a-f]{40})"; "g").captures[0].string] | last // ""' <<<"$bodies")
 reviewed=false
 tested=false
-if grep -q "reviewed-sha: $head" <<<"$comments"; then reviewed=true; fi
-if grep -q "tested-sha: $head" <<<"$comments"; then tested=true; fi
+if has_verdict REVIEW "APPROVE|CHANGES-REQUESTED" reviewed "$head"; then reviewed=true; fi
+if has_verdict FUNCTIONAL-TEST "PASS|FAIL|SKIPPED" tested "$head"; then tested=true; fi
+commit=$(gh api "repos/$repo/commits/$head")
+parent=$(jq -r '.parents[0].sha // ""' <<<"$commit")
 own_head=false
-subject=$(gh api "repos/$repo/commits/$head" --jq .commit.message)
-case "${subject%%$'\n'*}" in
-  "test: functional coverage for #"*) own_head=true ;;
-esac
+if jq -e --argjson t "$trusted" '
+    (.commit.message | startswith("test: functional coverage for #"))
+    and ((.author.login // "") as $a | $t | index($a))
+    and (.files | length > 0)
+    and all(.files[]; .filename | startswith("tests/"))' <<<"$commit" >/dev/null \
+  && [ -n "$parent" ] && has_verdict FUNCTIONAL-TEST "PASS|FAIL" tested "$parent"; then
+  own_head=true
+fi
 {
   echo "draft=$draft"
   echo "head=$head"
@@ -35,4 +47,5 @@ esac
   echo "reviewed=$reviewed"
   echo "tested=$tested"
   echo "own_head=$own_head"
+  echo "parent=$parent"
 } >>"$GITHUB_OUTPUT"

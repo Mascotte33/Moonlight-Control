@@ -7,18 +7,42 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "ci" / "pr-gate.sh"
+HEAD = "a" * 40
+PARENT = "p" * 40
+TESTER = "github-actions[bot]"
 
 GH_STUB = """#!/usr/bin/env bash
+filter=""
+prev=""
+for a in "$@"; do
+  [ "$prev" = "--jq" ] && filter="$a"
+  prev="$a"
+done
 case "$*" in
-  *"/files"*) cat "$STUB_FILES" ;;
-  *"/comments"*) cat "$STUB_COMMENTS" ;;
-  *"/commits/"*) cat "$STUB_COMMIT" ;;
-  *) cat "$STUB_INFO" ;;
+  *"/files"*) f="$STUB_FILES" ;;
+  *"/comments"*) f="$STUB_COMMENTS" ;;
+  *"/commits/"*) f="$STUB_COMMIT" ;;
+  *) f="$STUB_INFO" ;;
 esac
+if [ -n "$filter" ]; then jq -r "$filter" "$f"; else cat "$f"; fi
 """
 
 
-def run_gate(tmp_path, files, comments="", labels=(), draft=False, message="feat: x\n"):
+def _comment(c):
+    login, body = c if isinstance(c, tuple) else ("claude[bot]", c)
+    return {"user": {"login": login}, "body": body}
+
+
+def run_gate(
+    tmp_path,
+    files,
+    comments=(),
+    labels=(),
+    draft=False,
+    message="feat: x\n",
+    author=TESTER,
+    commit_files=("tests/test_x.py",),
+):
     bindir = tmp_path / "bin"
     bindir.mkdir()
     gh = bindir / "gh"
@@ -26,13 +50,20 @@ def run_gate(tmp_path, files, comments="", labels=(), draft=False, message="feat
     gh.chmod(gh.stat().st_mode | stat.S_IXUSR)
     info = tmp_path / "info.json"
     info.write_text(
+        json.dumps({"draft": draft, "head": {"sha": HEAD}, "labels": [{"name": n} for n in labels]})
+    )
+    (tmp_path / "files").write_text(json.dumps([{"filename": f} for f in files]))
+    (tmp_path / "comments").write_text(json.dumps([_comment(c) for c in comments]))
+    (tmp_path / "commit").write_text(
         json.dumps(
-            {"draft": draft, "head": {"sha": "a" * 40}, "labels": [{"name": n} for n in labels]}
+            {
+                "commit": {"message": message},
+                "author": {"login": author} if author else None,
+                "files": [{"filename": f} for f in commit_files],
+                "parents": [{"sha": PARENT}],
+            }
         )
     )
-    (tmp_path / "files").write_text("\n".join(files) + "\n")
-    (tmp_path / "comments").write_text(comments)
-    (tmp_path / "commit").write_text(message)
     out = tmp_path / "out"
     out.touch()
     env = {
@@ -63,10 +94,15 @@ def test_testable_classification(tmp_path, files, testable):
 
 
 def test_since_uses_last_reviewed_sha(tmp_path):
-    comments = f"x reviewed-sha: {'1' * 40}\nreviewed-sha: {'2' * 40}\n"
+    comments = [f"x reviewed-sha: {'1' * 40}\nreviewed-sha: {'2' * 40}\n"]
     got = run_gate(tmp_path, ["src/a.py"], comments=comments)
     assert got["since"] == "2" * 40
-    assert got["head"] == "a" * 40
+    assert got["head"] == HEAD
+
+
+def test_since_ignores_untrusted_commenters(tmp_path):
+    comments = [f"reviewed-sha: {'1' * 40}", ("someone", f"reviewed-sha: {'2' * 40}")]
+    assert run_gate(tmp_path, ["src/a.py"], comments=comments)["since"] == "1" * 40
 
 
 def test_risk_and_draft(tmp_path):
@@ -76,33 +112,90 @@ def test_risk_and_draft(tmp_path):
 
 
 def test_new_head_has_no_verdict_yet(tmp_path):
-    comments = f"REVIEW: APPROVE\n<!-- reviewed-sha: {'1' * 40} -->\ntested-sha: {'1' * 40}\n"
+    comments = [
+        f"REVIEW: APPROVE\n<!-- reviewed-sha: {'1' * 40} -->",
+        f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {'1' * 40} -->",
+    ]
     got = run_gate(tmp_path, ["src/a.py"], comments=comments)
     assert got["reviewed"] == "false"
     assert got["tested"] == "false"
     assert got["own_head"] == "false"
 
 
-def test_head_with_verdicts_is_not_run_again(tmp_path):
-    comments = f"REVIEW: APPROVE\n<!-- reviewed-sha: {'a' * 40} -->\n"
-    comments += f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {'a' * 40} -->\n"
+@pytest.mark.parametrize("login", ["claude[bot]", "github-actions[bot]"])
+def test_head_with_verdicts_is_not_run_again(tmp_path, login):
+    comments = [
+        (login, f"REVIEW: APPROVE\n<!-- reviewed-sha: {HEAD} -->"),
+        (login, f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {HEAD} -->"),
+    ]
     got = run_gate(tmp_path, ["src/a.py"], comments=comments)
     assert got["reviewed"] == "true"
     assert got["tested"] == "true"
 
 
+@pytest.mark.parametrize(
+    "comment",
+    [
+        (
+            "Mascotte33",
+            f"REVIEW: APPROVE\nFUNCTIONAL-TEST: PASS\nreviewed-sha: {HEAD} tested-sha: {HEAD}",
+        ),
+        f"> quoted REVIEW: APPROVE FUNCTIONAL-TEST: PASS reviewed-sha: {HEAD} tested-sha: {HEAD}",
+        f"no verdict here reviewed-sha: {HEAD} tested-sha: {HEAD}",
+    ],
+    ids=["untrusted-author", "quoted-verdict", "marker-only"],
+)
+def test_untrusted_or_unanchored_comments_cannot_suppress_a_run(tmp_path, comment):
+    got = run_gate(tmp_path, ["src/a.py"], comments=[comment])
+    assert got["reviewed"] == "false"
+    assert got["tested"] == "false"
+
+
 def test_fallback_fail_does_not_block_a_rerun(tmp_path):
-    comments = f"FUNCTIONAL-TEST: FAIL (no verdict)\n<!-- tester-fallback-sha: {'a' * 40} -->\n"
+    comments = [f"FUNCTIONAL-TEST: FAIL (no verdict)\n<!-- tester-fallback-sha: {HEAD} -->"]
     assert run_gate(tmp_path, ["src/a.py"], comments=comments)["tested"] == "false"
 
 
+OWN = "test: functional coverage for #56\n\nbody\n"
+PARENT_TESTED = [f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {PARENT} -->"]
+
+
+@pytest.mark.parametrize("author", ["github-actions[bot]", "claude[bot]"])
+def test_own_head_marks_the_testers_own_test_commit(tmp_path, author):
+    got = run_gate(tmp_path, ["src/a.py"], PARENT_TESTED, message=OWN, author=author)
+    assert got["own_head"] == "true"
+    assert got["parent"] == PARENT
+
+
 @pytest.mark.parametrize(
-    "message,own",
+    "kwargs",
     [
-        ("test: functional coverage for #56\n\nbody\n", "true"),
-        ("fix: address review\n\ntest: functional coverage for #56\n", "false"),
-        ("feat: x\n", "false"),
+        {"message": "fix: address review\n\ntest: functional coverage for #56\n"},
+        {"message": "feat: x\n"},
+        {"author": "Mascotte33"},
+        {"author": "mlc-builder[bot]"},
+        {"author": None},
+        {"commit_files": ("tests/test_x.py", "src/mlc/agent.py")},
+        {"commit_files": ("src/mlc/agent.py",)},
+        {"commit_files": ()},
+        {"comments": ()},
+        {"comments": [f"FUNCTIONAL-TEST: FAIL\n<!-- tester-fallback-sha: {PARENT} -->"]},
+        {"comments": [("Mascotte33", f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {PARENT} -->")]},
+    ],
+    ids=[
+        "subject-not-first-line",
+        "other-subject",
+        "human-author",
+        "builder-bot-author",
+        "no-github-author",
+        "touches-src-too",
+        "src-only",
+        "no-files",
+        "parent-untested",
+        "parent-only-fallback",
+        "parent-verdict-untrusted",
     ],
 )
-def test_own_head_marks_the_testers_own_commit(tmp_path, message, own):
-    assert run_gate(tmp_path, ["src/a.py"], message=message)["own_head"] == own
+def test_own_head_is_false_unless_every_condition_holds(tmp_path, kwargs):
+    args = {"message": OWN, "comments": PARENT_TESTED, **kwargs}
+    assert run_gate(tmp_path, ["src/a.py"], **args)["own_head"] == "false"

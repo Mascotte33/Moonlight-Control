@@ -76,7 +76,7 @@ def evaluate(expr, ctx):
                 "startsWith": lambda a, b: str(a or "").lower().startswith(b.lower()),
                 "contains": lambda a, b: b.lower() in str(a or "").lower(),
                 "always": lambda *_: True,
-                "cancelled": lambda *_: False,
+                "cancelled": lambda *_: bool(ctx.get("cancelled")),
             }[name](*args)
         if name in ("true", "false"):
             return name == "true"
@@ -228,6 +228,18 @@ def _verdict_step():
 )
 def test_tester_verdict_fallback_runs_whenever_the_agent_could_have_run(outputs, runs):
     assert evaluate(_verdict_step()["if"], _gate(**outputs)) is runs
+
+
+def test_tester_verdict_fallback_is_skipped_when_a_newer_push_cancels_the_run():
+    cond = _verdict_step()["if"]
+    assert evaluate(cond, {**_gate(), "cancelled": False})
+    assert not evaluate(cond, {**_gate(), "cancelled": True})
+
+
+def test_tester_verdict_fallback_passes_the_parent_for_carry_over():
+    step = _verdict_step()
+    assert step["env"]["PARENT_SHA"] == "${{ steps.gate.outputs.parent }}"
+    assert '"$PARENT_SHA"' in step["run"]
 
 
 def test_tester_verdict_fallback_runs_after_agent_failure_and_uses_main_script():

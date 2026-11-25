@@ -9,41 +9,55 @@ import pytest
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "ci" / "require-test-verdict.sh"
 HEAD = "a" * 40
 OLD = "1" * 40
+PARENT = "p" * 40
 
 GH_STUB = """#!/usr/bin/env bash
+filter=""
+prev=""
+for a in "$@"; do
+  [ "$prev" = "--jq" ] && filter="$a"
+  prev="$a"
+done
 case "$1 $2" in
-  "api "*) jq -r '.[].body | @json' "$STUB_COMMENTS" ;;
+  "api "*) jq -r "$filter" "$STUB_COMMENTS" ;;
   "pr comment") shift 2; printf '%s\\0' "$@" >> "$STUB_POSTED" ;;
 esac
 """
 
 
-def run(tmp_path, bodies, outcome="success"):
+def _comment(c):
+    login, body = c if isinstance(c, tuple) else ("claude[bot]", c)
+    return {"user": {"login": login}, "body": body}
+
+
+def run(tmp_path, comments, outcome="success", parent=None):
     bindir = tmp_path / "bin"
     bindir.mkdir()
     gh = bindir / "gh"
     gh.write_text(GH_STUB)
     gh.chmod(gh.stat().st_mode | stat.S_IXUSR)
-    comments = tmp_path / "comments.json"
-    comments.write_text(json.dumps([{"body": b} for b in bodies]))
+    stub = tmp_path / "comments.json"
+    stub.write_text(json.dumps([_comment(c) for c in comments]))
     posted = tmp_path / "posted"
     posted.touch()
     env = {
         **os.environ,
         "PATH": f"{bindir}:{os.environ['PATH']}",
         "GITHUB_REPOSITORY": "o/r",
-        "STUB_COMMENTS": str(comments),
+        "STUB_COMMENTS": str(stub),
         "STUB_POSTED": str(posted),
     }
-    subprocess.run(["bash", str(SCRIPT), "7", HEAD, outcome], env=env, check=True)  # noqa: S603, S607 - fixed script path, stubbed gh
+    argv = ["bash", str(SCRIPT), "7", HEAD, outcome] + ([parent] if parent else [])
+    subprocess.run(argv, env=env, check=True)  # noqa: S603 - fixed script path, stubbed gh
     args = [a for a in posted.read_text().split("\0") if a]
     return args[args.index("--body") + 1] if args else None
 
 
 @pytest.mark.parametrize("verdict", ["PASS", "FAIL", "SKIPPED"])
-def test_existing_verdict_for_head_posts_nothing(tmp_path, verdict):
+@pytest.mark.parametrize("login", ["claude[bot]", "github-actions[bot]"])
+def test_existing_verdict_for_head_posts_nothing(tmp_path, verdict, login):
     body = f"| c | ok |\nFUNCTIONAL-TEST: {verdict}\n<!-- tested-sha: {HEAD} -->"
-    assert run(tmp_path, [body]) is None
+    assert run(tmp_path, [(login, body)]) is None
 
 
 @pytest.mark.parametrize("outcome", ["failure", "success", "skipped"])
@@ -60,21 +74,44 @@ def test_verdict_and_marker_must_be_in_the_same_comment(tmp_path):
     assert run(tmp_path, bodies).startswith("FUNCTIONAL-TEST: FAIL")
 
 
+@pytest.mark.parametrize(
+    "comment",
+    [
+        ("Mascotte33", f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {HEAD} -->"),
+        f"> quoted FUNCTIONAL-TEST: PASS <!-- tested-sha: {HEAD} -->",
+    ],
+    ids=["untrusted-author", "quoted-verdict"],
+)
+def test_untrusted_or_quoted_verdict_does_not_count(tmp_path, comment):
+    assert run(tmp_path, [comment]).startswith("FUNCTIONAL-TEST: FAIL")
+
+
 def test_no_comments_at_all_posts_fail(tmp_path):
     assert run(tmp_path, []).startswith("FUNCTIONAL-TEST: FAIL")
 
 
-@pytest.mark.parametrize("last", ["PASS", "FAIL"])
-def test_own_head_carries_the_last_verdict_forward(tmp_path, last):
-    bodies = [
-        f"FUNCTIONAL-TEST: FAIL\n<!-- tested-sha: {'0' * 40} -->",
-        f"FUNCTIONAL-TEST: {last}\n<!-- tested-sha: {OLD} -->",
+@pytest.mark.parametrize("verdict", ["PASS", "FAIL"])
+def test_own_head_carries_the_parents_verdict(tmp_path, verdict):
+    other = "FAIL" if verdict == "PASS" else "PASS"
+    comments = [
+        f"FUNCTIONAL-TEST: {verdict}\n<!-- tested-sha: {PARENT} -->",
+        f"FUNCTIONAL-TEST: {other}\n<!-- tested-sha: {OLD} -->",
     ]
-    body = run(tmp_path, bodies, "own-head")
-    assert body.startswith(f"FUNCTIONAL-TEST: {last} (carried over")
+    body = run(tmp_path, comments, "own-head", PARENT)
+    assert body.startswith(f"FUNCTIONAL-TEST: {verdict} (carried over from {PARENT}")
     assert f"tested-sha: {HEAD}" in body
 
 
-def test_own_head_without_any_earlier_verdict_fails_safe(tmp_path):
-    body = run(tmp_path, ["REVIEW: APPROVE"], "own-head")
+@pytest.mark.parametrize(
+    "comments,parent",
+    [
+        ([f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {OLD} -->"], PARENT),
+        ([("Mascotte33", f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {PARENT} -->")], PARENT),
+        ([f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {PARENT} -->"], None),
+        (["REVIEW: APPROVE"], PARENT),
+    ],
+    ids=["other-sha-pass", "untrusted-parent-pass", "no-parent", "no-verdict"],
+)
+def test_own_head_without_a_trusted_parent_verdict_fails_safe(tmp_path, comments, parent):
+    body = run(tmp_path, comments, "own-head", parent)
     assert body.startswith("FUNCTIONAL-TEST: FAIL (carried over")
