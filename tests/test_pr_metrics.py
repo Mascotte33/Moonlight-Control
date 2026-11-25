@@ -49,3 +49,63 @@ def test_agent_comments_posted_as_user_are_not_human():
 def test_safety_critical_label_is_high_risk():
     info = {**INFO, "labels": [{"name": "safety-critical"}]}
     assert pr_metrics.summarize(info, [], [])["risk"] == "high"
+
+
+def blocking(body):
+    row = pr_metrics.summarize(INFO, [run("CI", "success", "1")], [comment(body)])
+    return row["blocking_findings"], row["needs_retro"]
+
+
+def test_none_line_with_approve_is_zero():
+    assert blocking("No BLOCKING findings.\n\nNON-BLOCKING: a\n\nREVIEW: APPROVE") == (0, False)
+
+
+def test_bold_none_with_approve_is_zero():
+    assert blocking("**BLOCKING:** none.\n**NON-BLOCKING:** a\n\nREVIEW: APPROVE") == (0, False)
+
+
+def test_empty_header_and_fixed_recap_with_approve_is_zero():
+    body = (
+        "### BLOCKING\nNone.\n\n### NON-BLOCKING\n1. a\n\n"
+        "1. BLOCKING, x: **fixed.**\n\nREVIEW: APPROVE"
+    )
+    assert blocking(body) == (0, False)
+
+
+def test_changes_requested_counts_listed_items():
+    body = (
+        "### BLOCKING\n1. **`a.py:1`: x.**\n2. **`b.py:2`: y.**\n\n"
+        "### NON-BLOCKING\n1. z\n\nREVIEW: CHANGES-REQUESTED"
+    )
+    assert blocking(body) == (2, True)
+
+
+def test_indented_evidence_bullets_are_not_findings():
+    body = (
+        "### BLOCKING\n1. **x**\n   - a\n   - b\n   - c\n**Fix:** y\n\n"
+        "### NON-BLOCKING\n1. y\n\nREVIEW: CHANGES-REQUESTED"
+    )
+    assert blocking(body) == (1, True)
+
+
+def test_bold_none_line_is_not_an_item_next_to_a_real_one():
+    body = "BLOCKING: x\n**BLOCKING:** none.\nREVIEW: CHANGES-REQUESTED"
+    assert blocking(body) == (1, True)
+
+
+def test_two_inline_formats_count_two():
+    body = "**BLOCKING:** x\n- BLOCKING: y\nREVIEW: CHANGES-REQUESTED"
+    assert blocking(body) == (2, True)
+
+
+def test_changes_requested_counts_at_least_one():
+    assert blocking("see above\n\nREVIEW: CHANGES-REQUESTED") == (1, True)
+
+
+def test_nested_numbered_item_under_bullet_is_not_a_finding():
+    body = "### BLOCKING\n- a\n  1. nested\n- b\n\nREVIEW: CHANGES-REQUESTED"
+    assert blocking(body) == (2, True)
+
+
+def test_approved_review_counts_no_blocking_items():
+    assert blocking("### BLOCKING\n1. a\n2. b\n\nREVIEW: APPROVED") == (0, False)
