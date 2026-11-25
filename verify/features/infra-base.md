@@ -19,7 +19,8 @@ sleeps, including with the lid closed. Running it twice changes nothing.
 ## How to get to it (user POV)
 
 - From WSL on the PC: `cd infra/ansible && uv run ansible-playbook -i <inventory> base.yml`, with
-  `base_autologin_user` set per host. `laptops` is the inventory group for every worker machine (all
+  `base_autologin_user` defaulting to `mascotte` from the group vars file `base.yml` of the inventory group (override per host
+  in the inventory; no `-e` needed). `laptops` is the inventory group for every worker machine (all
   playbooks target it), whatever its form factor.
 - `base.yml` and `arduino_udev.yml` need no vault password: the encrypted `secrets/vault.yml` is loaded
   only by the tailscale role, and only when the node must join (`include_vars`, falling back to
