@@ -24,11 +24,13 @@ $window = {
     $w.FindName("C").Content = "Zamknij"
     $w.FindName("O").Content = "Otw$([char]0xF3)rz"
     $w.FindName("C").Add_Click({ $w.Close() })
-    $w.FindName("O").Add_Click({ Start-Process $Url; $w.Close() })
+    $w.FindName("O").Add_Click({ if ($Url -match '^https://github\.com/') { Start-Process $Url }; $w.Close() })
     $w.Add_MouseLeftButtonDown({ $w.DragMove() })
     $w.ShowDialog() | Out-Null
 }
-$q = { param($s) "'" + ("$s" -replace "'", "''") + "'" }
-$cmd = "& { $window } $(& $q $Title) $(& $q $Text) $(& $q $Url)"
+$b64 = { param($s) "'" + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$s")) + "'" }
+$dec = { param($s) "([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($s)))" }
+$args3 = @($Title, $Text, $Url) | ForEach-Object { & $dec (& $b64 $_) }
+$cmd = "& { $window } $($args3 -join ' ')"
 $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
 Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile", "-STA", "-EncodedCommand", $encoded

@@ -57,7 +57,7 @@ foreach ($e in $exits | Where-Object { $_ }) {
     $running += "$n"
 }
 
-$prs = @(gh pr list --state open --limit 20 --json number,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })
+$prs = @(gh pr list --state open --limit 20 --json number,title,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
 foreach ($pr in $prs) {
     if ($pr.isDraft) { continue }
@@ -109,7 +109,7 @@ $db.openPrs = $openNow
 $heldIssues = @(gh issue list --label needs-human --state open --json number,title,url | ConvertFrom-Json | ForEach-Object { $_ })
 if ($LASTEXITCODE -eq 0) {
     $asks = @($prs | Where-Object { $_.labels.name -contains "needs-human" } | ForEach-Object {
-            $why = if ($_.comments) { ($_.comments[-1].body -split "`n")[0] } else { $_.title }
+            $c = @($_.comments | Where-Object { $_.body -match "needs-human" })[-1]; $why = if ($c) { ($c.body -split "`n")[0] } else { $_.title }; if ($why.Length -gt 200) { $why = $why.Substring(0, 200) }
             [pscustomobject]@{ key = "pr$($_.number)"; ref = "PR #$($_.number)"; why = $why; url = $_.url }
         }) + @($heldIssues | ForEach-Object { [pscustomobject]@{ key = "issue$($_.number)"; ref = "issue #$($_.number)"; why = $_.title; url = $_.url } })
     foreach ($a in $asks | Where-Object { @($db.needsHuman) -notcontains $_.key }) {
