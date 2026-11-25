@@ -192,6 +192,17 @@ def test_stalled_pr_without_verdicts_reruns_ci_once_per_head(stack):
     assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]
 
 
+def test_infra_verdict_reruns_the_tester_once_then_stalls(stack):
+    run, started, inbox, data, *_ = stack
+    run([pr(head="f1", review="APPROVE", test="INFRA")])
+    assert (data / "rerun.txt").read_text().split() == ["7"]
+    assert inbox() == []
+    run([pr(head="f1", review="APPROVE", test="INFRA")])
+    run([pr(head="f1", review="APPROVE", test="INFRA")])
+    assert started() == []
+    assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]
+
+
 def test_running_builder_is_left_alone(stack):
     run, started, *_ = stack
     run([pr(checks="FAILURE")], running_txt="13\n")

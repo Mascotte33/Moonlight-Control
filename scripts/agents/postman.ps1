@@ -90,7 +90,16 @@ foreach ($pr in $prs) {
     $n = if ($fromBuilder) { $Matches[1] } else { "pr$($pr.number)" }
     $s = Get-IssueState $n
     if (-not $red) {
-        $old = ([DateTime]::UtcNow - $headAt.ToUniversalTime()).TotalMinutes -gt 30
+        if ($test -eq "INFRA") {
+            if ($s.infraHead -ne $pr.headRefOid) {
+                $s | Add-Member infraHead $pr.headRefOid -Force
+                $tester = gh run list --commit $pr.headRefOid --workflow functional-test.yml --limit 1 --json databaseId | ConvertFrom-Json | ForEach-Object { $_ }
+                if ($tester) { gh run rerun $tester.databaseId | Out-Null }
+                continue
+            }
+            $test = $null
+        }
+        $old =([DateTime]::UtcNow - $headAt.ToUniversalTime()).TotalMinutes -gt 30
         $stalled = $ciGreen -and (-not $review -or -not $test) -and $old
         if ($stalled -and $s.rerunHead -ne $pr.headRefOid) {
             $s | Add-Member rerunHead $pr.headRefOid -Force
