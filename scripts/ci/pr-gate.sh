@@ -15,12 +15,24 @@ while IFS= read -r f; do
     *) testable=true ;;
   esac
 done <<<"$files"
-since=$(gh api --paginate "repos/$repo/issues/$pr/comments" --jq '.[].body' \
-  | grep -o 'reviewed-sha: [0-9a-f]\{40\}' | tail -n1 | cut -d' ' -f2 || true)
+comments=$(gh api --paginate "repos/$repo/issues/$pr/comments" --jq '.[].body')
+since=$(grep -o 'reviewed-sha: [0-9a-f]\{40\}' <<<"$comments" | tail -n1 | cut -d' ' -f2 || true)
+reviewed=false
+tested=false
+if grep -q "reviewed-sha: $head" <<<"$comments"; then reviewed=true; fi
+if grep -q "tested-sha: $head" <<<"$comments"; then tested=true; fi
+own_head=false
+subject=$(gh api "repos/$repo/commits/$head" --jq .commit.message)
+case "${subject%%$'\n'*}" in
+  "test: functional coverage for #"*) own_head=true ;;
+esac
 {
   echo "draft=$draft"
   echo "head=$head"
   echo "risk=$risk"
   echo "testable=$testable"
   echo "since=$since"
+  echo "reviewed=$reviewed"
+  echo "tested=$tested"
+  echo "own_head=$own_head"
 } >>"$GITHUB_OUTPUT"

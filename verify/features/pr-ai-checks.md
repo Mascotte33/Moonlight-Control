@@ -1,0 +1,45 @@
+# PR review and functional test triggers
+
+After CI goes green on a pull request, the reviewer and the functional tester run for the new head SHA no
+matter who pushed it (a person, the builder bot, or a CI rerun). Each runs at most once per head SHA, never on
+drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
+
+## Sub-features
+
+- `ai-any-actor` the job condition has no actor filter; bot pushes and reruns trigger both jobs.
+- `ai-green-pr-only` both jobs still need `workflow_run.event == pull_request`, CI success and a linked PR.
+- `ai-no-drafts` the agent steps are skipped while `pr-gate.sh` reports `draft=true`.
+- `ai-once-per-sha` `pr-gate.sh` reports `reviewed`/`tested=true` when a comment carries
+  `reviewed-sha`/`tested-sha` for the head; the agent step is then skipped, so nothing loops.
+- `ai-own-commit` a head whose subject is `test: functional coverage for #<n>` (the tester's own commit) is not
+  retested; the last verdict is carried over with the new `tested-sha`.
+- `ai-verdict-always` `require-test-verdict.sh` runs after the tester unless cancelled and posts
+  `FUNCTIONAL-TEST: FAIL` with `tester-fallback-sha` when no verdict exists for the head.
+
+## How to get to it (user POV)
+
+- Push to a non-draft PR branch (or rerun CI); after CI passes, the `Independent review` and
+  `Functional testing agent` runs appear under Actions and each posts a comment for that head SHA.
+
+## Driving it with mlc-verify
+
+Preconditions:
+
+- A fresh launch of `hunt`; doctor passes. These are CI workflows, so the proof is the test suite plus
+  `actionlint`; the bot is only checked to be untouched.
+
+- **Trigger matrix.** `uv run pytest -q tests/test_ai_job_triggers.py` evaluates each job `if` for bot, human
+  and rerun actors and for red CI, push to main and no PR.
+- **Gate outputs.** `uv run pytest -q tests/test_pr_gate_functional.py` covers `reviewed`, `tested`, `own_head`.
+- **Verdict fallback.** `uv run pytest -q tests/test_require_test_verdict.py` covers present, missing and
+  carried verdicts.
+- **Lint.** `uv run actionlint` passes.
+- **Safety.** `mlc-verify http /state ai-checks-state`; `live_mode` is `false`.
+
+## Gotchas
+
+- Both workflows run `pr-gate.sh` and `require-test-verdict.sh` from the default branch, not the PR, so a PR that
+  changes them is gated by the old copy until it merges; missing outputs read as "not yet run".
+- A rerun of CI on a head that already has a real verdict does not run the agent again; a fallback FAIL does
+  not count as a verdict, so a rerun after it does retest.
+- A newer push cancels the older run; a cancelled run posts no fallback.
