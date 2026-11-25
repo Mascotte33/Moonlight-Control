@@ -20,7 +20,7 @@ docker run -d --name "$name" --privileged --cgroupns=host \
 docker exec "$name" systemctl is-system-running --wait >/dev/null || true
 
 playbook() {
-  (cd "$play_dir" && ANSIBLE_NOCOLOR=1 uv run --quiet ansible-playbook -i tests/base-inventory.yml "$@")
+  (cd "$play_dir" && ANSIBLE_NOCOLOR=1 uv run --quiet --project "$repo" ansible-playbook -i tests/base-inventory.yml "$@")
 }
 
 recap() {
