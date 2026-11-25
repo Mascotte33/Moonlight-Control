@@ -8,7 +8,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   python:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -17,7 +17,7 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest -q
   ansible:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     defaults:
       run:
         working-directory: infra/ansible
@@ -36,7 +36,7 @@ jobs:
           name: ansible-converge
           path: ${{ runner.temp }}/ansible-converge
   ansible-role:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

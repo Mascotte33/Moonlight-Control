@@ -13,3 +13,4 @@ $panelReady = (Test-HiddenTask "Moonlight Control Panel" "write-panel.ps1") -and
 if (-not $panelReady) { & (Join-Path $PSScriptRoot "install-panel-task.ps1") | Out-Null }
 if (-not (Test-HiddenTask "Moonlight Control Postman" "postman.ps1")) { & (Join-Path $PSScriptRoot "install-postman-task.ps1") | Out-Null }
 if (-not (Test-HiddenTask "Moonlight Control Token Export" "run-tokens.ps1")) { & (Join-Path $PSScriptRoot "install-tokens-task.ps1") | Out-Null }
+if (-not (Test-HiddenTask "Moonlight Control WSL" "keep-wsl.ps1")) { & (Join-Path $PSScriptRoot "install-wsl-task.ps1") | Out-Null }
