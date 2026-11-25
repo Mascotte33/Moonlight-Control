@@ -20,6 +20,15 @@
 - name: Join with the tagged auth key from Ansible Vault
   when: (tailscale_status_before.stdout | from_json).BackendState != "Running"
   block:
+    - name: Load the vault only now that a join is needed
+      ansible.builtin.include_vars:
+        file: "{{ lookup('ansible.builtin.first_found', tailscale_vault_files) }}"
+      vars:
+        tailscale_vault_files:
+          - "{{ playbook_dir }}/secrets/vault.yml"
+          - "{{ playbook_dir }}/secrets/empty.yml"
+      no_log: true
+
     - name: Require the auth key
       ansible.builtin.assert:
         that:
