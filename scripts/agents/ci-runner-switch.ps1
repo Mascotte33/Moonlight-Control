@@ -30,7 +30,9 @@ foreach ($run in $failed) {
 $State.ciRunsSeen = @(($seen + @($failed | ForEach-Object { $_.databaseId })) | Select-Object -Last 50)
 if (-not $hit) { return }
 
-gh variable set CI_RUNNER --body $local | Out-Null
+$body = $local
+if ($PSVersionTable.PSVersion.Major -lt 7) { $body = $local -replace '"', '\"' }
+gh variable set CI_RUNNER --body $body | Out-Null
 if ($LASTEXITCODE -ne 0) { & $Send "postman" "CI runner" "FAILED" "GitHub Actions billing blocked, but setting CI_RUNNER failed" ""; return }
 $State.ciRunnerProbe = $today
 foreach ($id in $hit | Select-Object -Unique) { gh run rerun $id --failed | Out-Null }
