@@ -1,0 +1,147 @@
+import json
+import os
+import stat
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+GATE = ROOT / "scripts" / "ci" / "pr-gate.sh"
+VERDICT = ROOT / "scripts" / "ci" / "require-test-verdict.sh"
+HEAD = "a" * 40
+OLD = "1" * 40
+OWN_SUBJECT = "test: functional coverage for #56\n"
+
+GH_STUB = """#!/usr/bin/env bash
+set -euo pipefail
+if [ "$1" = "pr" ] && [ "$2" = "comment" ]; then
+  shift 2
+  printf '%s\\0' "$@" >> "$STUB_POSTED"
+  exit 0
+fi
+shift
+path="" filter="."
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --jq) filter="$2"; shift 2 ;;
+    --*) shift ;;
+    *) path="$1"; shift ;;
+  esac
+done
+case "$path" in
+  */pulls/*/files*) doc=$(jq '.pr_files' "$STUB_API") ;;
+  */pulls/*) doc=$(jq '.pr' "$STUB_API") ;;
+  */issues/*/comments*) doc=$(jq '.comments' "$STUB_API") ;;
+  */commits/*) doc=$(jq '.commit' "$STUB_API") ;;
+  *) echo "unexpected gh api $path" >&2; exit 1 ;;
+esac
+jq -r "$filter" <<<"$doc"
+"""
+
+
+def _env(tmp_path, api):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    gh = bindir / "gh"
+    gh.write_text(GH_STUB)
+    gh.chmod(gh.stat().st_mode | stat.S_IXUSR)
+    (tmp_path / "api.json").write_text(json.dumps(api))
+    (tmp_path / "out").touch()
+    (tmp_path / "posted").touch()
+    return {
+        **os.environ,
+        "PATH": f"{bindir}:{os.environ['PATH']}",
+        "GITHUB_REPOSITORY": "o/r",
+        "GITHUB_OUTPUT": str(tmp_path / "out"),
+        "STUB_API": str(tmp_path / "api.json"),
+        "STUB_POSTED": str(tmp_path / "posted"),
+    }
+
+
+def _api(message, commit_files, pr_files=("src/a.py", "tests/test_a.py"), bodies=()):
+    return {
+        "pr": {"draft": False, "head": {"sha": HEAD}, "labels": []},
+        "pr_files": [{"filename": f} for f in pr_files],
+        "comments": [{"body": b} for b in bodies],
+        "commit": {
+            "sha": HEAD,
+            "commit": {"message": message},
+            "files": [{"filename": f} for f in commit_files],
+        },
+    }
+
+
+def gate(tmp_path, api):
+    env = _env(tmp_path, api)
+    subprocess.run(["bash", str(GATE), "57"], env=env, check=True)  # noqa: S603, S607 - fixed script path, stubbed gh
+    return dict(line.split("=", 1) for line in (tmp_path / "out").read_text().splitlines())
+
+
+def verdict(tmp_path, bodies, outcome):
+    env = _env(tmp_path, _api("feat: x\n", ["src/a.py"], bodies=bodies))
+    subprocess.run(["bash", str(VERDICT), "57", HEAD, outcome], env=env, check=True)  # noqa: S603, S607 - fixed script path, stubbed gh
+    args = [a for a in (tmp_path / "posted").read_text().split("\0") if a]
+    return args[args.index("--body") + 1] if args else None
+
+
+def test_testers_own_commit_with_only_tests_is_own_head(tmp_path):
+    got = gate(tmp_path, _api(OWN_SUBJECT, ["tests/test_functional_issue56.py"]))
+    assert got["own_head"] == "true"
+
+
+@pytest.mark.parametrize(
+    "commit_files",
+    [
+        ["src/moonlight_control/agent/app.py"],
+        ["tests/test_x.py", "scripts/ci/pr-gate.sh"],
+        [".github/workflows/functional-test.yml"],
+    ],
+)
+def test_tester_subject_on_a_commit_that_changes_code_is_still_tested(tmp_path, commit_files):
+    got = gate(tmp_path, _api(OWN_SUBJECT, commit_files))
+    assert got["own_head"] == "false"
+    assert got["tested"] == "false"
+
+
+def test_new_head_after_real_verdict_is_tested_again(tmp_path):
+    bodies = [f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {OLD} -->"]
+    got = gate(tmp_path, _api("fix: address review\n", ["src/a.py"], bodies=bodies))
+    assert got["tested"] == "false"
+    assert got["own_head"] == "false"
+
+
+def test_carry_over_ignores_verdict_words_quoted_in_other_comments(tmp_path):
+    bodies = [
+        f"| c | FAIL |\nFUNCTIONAL-TEST: FAIL\n<!-- tested-sha: {OLD} -->",
+        "REVIEW: REQUEST_CHANGES\nMerge needs FUNCTIONAL-TEST: PASS first.\n<!-- reviewed-sha: "
+        + OLD
+        + " -->",
+    ]
+    body = verdict(tmp_path, bodies, "own-head")
+    assert body.startswith("FUNCTIONAL-TEST: FAIL")
+
+
+def test_carry_over_ignores_a_human_saying_pass(tmp_path):
+    bodies = [
+        f"FUNCTIONAL-TEST: FAIL\n<!-- tested-sha: {OLD} -->",
+        "Can we get FUNCTIONAL-TEST: PASS on this today?",
+    ]
+    assert verdict(tmp_path, bodies, "own-head").startswith("FUNCTIONAL-TEST: FAIL")
+
+
+def test_fallback_comment_does_not_satisfy_the_gate_or_itself(tmp_path):
+    first = verdict(tmp_path, [], "failure")
+    assert first.startswith("FUNCTIONAL-TEST: FAIL")
+    rerun = tmp_path / "rerun"
+    rerun.mkdir()
+    assert gate(rerun, _api("feat: x\n", ["src/a.py"], bodies=[first]))["tested"] == "false"
+
+
+def test_carry_over_comment_satisfies_the_gate_so_no_loop(tmp_path):
+    bodies = [f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {OLD} -->"]
+    carried = verdict(tmp_path, bodies, "own-head")
+    again = tmp_path / "again"
+    again.mkdir()
+    got = gate(again, _api(OWN_SUBJECT, ["tests/test_a.py"], bodies=[*bodies, carried]))
+    assert got["tested"] == "true"
