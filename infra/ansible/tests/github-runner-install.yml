@@ -1,0 +1,14 @@
+---
+- name: Install the GitHub runner and its dependencies without registering it
+  hosts: laptops
+  become: true
+  tasks:
+    - name: Create the runner user
+      ansible.builtin.include_role:
+        name: github_runner
+        tasks_from: user.yml
+
+    - name: Install the runner
+      ansible.builtin.include_role:
+        name: github_runner
+        tasks_from: install.yml

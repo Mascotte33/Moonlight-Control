@@ -43,6 +43,15 @@ Preconditions:
 - What verify proves: `gsettings get` as the bot user returns the awake values and `gsettings writable`
   is `false` for each; `lightdm --show-config` shows autologin into `cinnamon` and no `wayland`;
   logind over D-Bus reports `ignore` for the lid and idle; every sleep target is `masked`.
+- **GitHub runner install.** The same run then applies the `github_runner` role's `user.yml` and
+  `install.yml` through `tests/github-runner-install.yml`, twice, and `tests/github-runner-verify.yml`
+  once. Registration and the service are skipped (they need a live token). Evidence:
+  `runner-converge-1.log`, `runner-converge-2.log`, `runner-verify.log`, and the `runner` lines in
+  `summary.txt`. A pass needs the same changed/idempotent/failed checks as base and prints
+  `PASS runner install, idempotence and jq`.
+- What runner verify proves: `package_facts` shows every package in `github_runner_packages` installed (`jq` and
+  `ca-certificates` included, so `pr-gate.sh` runs and the release download validates TLS), and the
+  runner user gets `high` from the same `jq` label filter `pr-gate.sh` uses.
 
 ## Gotchas
 

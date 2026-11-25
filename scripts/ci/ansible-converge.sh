@@ -56,3 +56,17 @@ grep -Eq 'changed=[1-9]' <<<"$first" || { echo "FAIL first run changed nothing" 
 grep -Eq 'changed=0 .*failed=0' <<<"$second" || { echo "FAIL second run is not idempotent" >&2; exit 1; }
 grep -Eq 'failed=0' <<<"$checked" || { echo "FAIL verify" >&2; exit 1; }
 echo "PASS converge, idempotence and verify" | tee -a "$out/summary.txt"
+
+playbook tests/github-runner-install.yml | tee "$out/runner-converge-1.log"
+playbook tests/github-runner-install.yml | tee "$out/runner-converge-2.log"
+playbook tests/github-runner-verify.yml | tee "$out/runner-verify.log"
+
+first="$(recap "$out/runner-converge-1.log")"
+second="$(recap "$out/runner-converge-2.log")"
+checked="$(recap "$out/runner-verify.log")"
+printf 'runner first:  %s\nrunner second: %s\nrunner verify: %s\n' "$first" "$second" "$checked" | tee -a "$out/summary.txt"
+
+grep -Eq 'changed=[1-9]' <<<"$first" || { echo "FAIL runner first run changed nothing" >&2; exit 1; }
+grep -Eq 'changed=0 .*failed=0' <<<"$second" || { echo "FAIL runner second run is not idempotent" >&2; exit 1; }
+grep -Eq 'failed=0' <<<"$checked" || { echo "FAIL runner verify" >&2; exit 1; }
+echo "PASS runner install, idempotence and jq" | tee -a "$out/summary.txt"
