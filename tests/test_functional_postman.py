@@ -655,7 +655,11 @@ def unstarted_jobs():
 def test_billing_block_moves_ci_to_the_local_runner_and_reruns_once(stack):
     run, _, inbox, data, *_ = stack
     billing = "The job was not started because recent account payments have failed."
-    files = {"failed-runs_json": failed_run(), "run-view_json": unstarted_jobs(), "annotations_txt": billing}
+    files = {
+        "failed-runs_json": failed_run(),
+        "run-view_json": unstarted_jobs(),
+        "annotations_txt": billing,
+    }
     run([], **files)
     run([], **files)
     assert (data / "var.txt").read_text().strip() == LOCAL_RUNNER
