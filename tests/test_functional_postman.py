@@ -211,6 +211,18 @@ def test_infra_verdict_reruns_the_tester_once_then_stalls(stack):
     ]
 
 
+def test_infra_state_from_an_older_postman_does_not_stall_at_once(stack):
+    run, _, inbox, data, _, state, _ = stack
+    run([pr(head="f1", review="APPROVE", test="INFRA")])
+    db = json.loads((state / "postman.json").read_text())
+    del db["issues"]["13"]["infraAt"]
+    (state / "postman.json").write_text(json.dumps(db))
+    run([pr(head="f1", review="APPROVE", test="INFRA")])
+    run([pr(head="f1", review="APPROVE", test="INFRA")])
+    assert inbox() == []
+    assert "infraAt" in json.loads((state / "postman.json").read_text())["issues"]["13"]
+
+
 def test_running_builder_is_left_alone(stack):
     run, started, *_ = stack
     run([pr(checks="FAILURE")], running_txt="13\n")

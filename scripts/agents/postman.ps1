@@ -94,7 +94,7 @@ foreach ($pr in $prs) {
     $s = Get-IssueState $n
     if (-not $red) {
         if ($test -eq "INFRA") {
-            if ($s.infraHead -ne $pr.headRefOid) {
+            if ($s.infraHead -ne $pr.headRefOid -or -not $s.infraAt) {
                 $s | Add-Member infraHead $pr.headRefOid -Force
                 $s | Add-Member infraAt $now -Force
                 $tester = gh run list --commit $pr.headRefOid --workflow functional-test.yml --limit 1 --json databaseId | ConvertFrom-Json | ForEach-Object { $_ }
