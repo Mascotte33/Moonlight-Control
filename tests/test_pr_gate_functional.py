@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from git_commit_repo import make_commit
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "ci" / "pr-gate.sh"
 HEAD = "a" * 40
@@ -41,8 +42,13 @@ def run_gate(
     draft=False,
     message="feat: x\n",
     author=TESTER,
-    commit_files=("tests/test_x.py",),
+    write=("tests/test_x.py",),
+    delete=(),
+    rename=(),
+    merge=False,
 ):
+    repo, parent, head = make_commit(tmp_path, message, write, delete, rename, merge)
+    real = {HEAD: head, PARENT: parent}
     bindir = tmp_path / "bin"
     bindir.mkdir()
     gh = bindir / "gh"
@@ -50,20 +56,15 @@ def run_gate(
     gh.chmod(gh.stat().st_mode | stat.S_IXUSR)
     info = tmp_path / "info.json"
     info.write_text(
-        json.dumps({"draft": draft, "head": {"sha": HEAD}, "labels": [{"name": n} for n in labels]})
+        json.dumps({"draft": draft, "head": {"sha": head}, "labels": [{"name": n} for n in labels]})
     )
     (tmp_path / "files").write_text(json.dumps([{"filename": f} for f in files]))
-    (tmp_path / "comments").write_text(json.dumps([_comment(c) for c in comments]))
-    (tmp_path / "commit").write_text(
-        json.dumps(
-            {
-                "commit": {"message": message},
-                "author": {"login": author} if author else None,
-                "files": [{"filename": f} for f in commit_files],
-                "parents": [{"sha": PARENT}],
-            }
-        )
-    )
+    comments = [_comment(c) for c in comments]
+    for c in comments:
+        for token, sha in real.items():
+            c["body"] = c["body"].replace(token, sha)
+    (tmp_path / "comments").write_text(json.dumps(comments))
+    (tmp_path / "commit").write_text(json.dumps({"author": {"login": author} if author else None}))
     out = tmp_path / "out"
     out.touch()
     env = {
@@ -76,8 +77,11 @@ def run_gate(
         "STUB_INFO": str(info),
         "STUB_COMMIT": str(tmp_path / "commit"),
     }
-    subprocess.run(["bash", str(SCRIPT), "1"], env=env, check=True)  # noqa: S603, S607 - fixed script path, stubbed gh
-    return dict(line.split("=", 1) for line in out.read_text().splitlines())
+    subprocess.run(["bash", str(SCRIPT), "1"], env=env, cwd=repo, check=True)  # noqa: S603, S607 - fixed script path, stubbed gh
+    back = {sha: token for token, sha in real.items()}
+    return {
+        k: back.get(v, v) for k, v in (line.split("=", 1) for line in out.read_text().splitlines())
+    }
 
 
 @pytest.mark.parametrize(
@@ -167,6 +171,44 @@ def test_own_head_marks_the_testers_own_test_commit(tmp_path, author):
     assert got["parent"] == PARENT
 
 
+def test_own_head_covers_renames_and_deletes_inside_tests(tmp_path):
+    got = run_gate(
+        tmp_path,
+        ["src/a.py"],
+        PARENT_TESTED,
+        message=OWN,
+        write=("tests/test_x.py",),
+        rename=(("tests/test_a.py", "tests/test_b.py"),),
+    )
+    assert got["own_head"] == "true"
+
+
+def test_own_head_is_false_when_the_head_is_not_in_the_checkout(tmp_path):
+    got = run_gate(tmp_path, ["src/a.py"], PARENT_TESTED, message=OWN)
+    other = tmp_path / "other"
+    other.mkdir()
+    subprocess.run(["git", "init", "-q", str(other)], check=True)  # noqa: S603, S607 - fixed argv
+    assert got["own_head"] == "true"
+    info = json.loads((tmp_path / "info.json").read_text())
+    out = tmp_path / "out2"
+    out.touch()
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}",
+        "GITHUB_REPOSITORY": "o/r",
+        "GITHUB_OUTPUT": str(out),
+        "STUB_FILES": str(tmp_path / "files"),
+        "STUB_COMMENTS": str(tmp_path / "comments"),
+        "STUB_INFO": str(tmp_path / "info.json"),
+        "STUB_COMMIT": str(tmp_path / "commit"),
+    }
+    subprocess.run(["bash", str(SCRIPT), "1"], env=env, cwd=other, check=True)  # noqa: S603, S607 - fixed script path, stubbed gh
+    got = dict(line.split("=", 1) for line in out.read_text().splitlines())
+    assert got["head"] == info["head"]["sha"]
+    assert got["own_head"] == "false"
+    assert got["parent"] == ""
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [
@@ -175,9 +217,16 @@ def test_own_head_marks_the_testers_own_test_commit(tmp_path, author):
         {"author": "Mascotte33"},
         {"author": "mlc-builder[bot]"},
         {"author": None},
-        {"commit_files": ("tests/test_x.py", "src/mlc/agent.py")},
-        {"commit_files": ("src/mlc/agent.py",)},
-        {"commit_files": ()},
+        {"write": ("tests/test_x.py", "src/a.py")},
+        {"write": ("src/a.py",)},
+        {"write": ()},
+        {"write": ("tests/test_x.py",), "delete": ("src/moonlight_control/safety/estop.py",)},
+        {"write": (), "rename": (("src/moonlight_control/agent/app.py", "tests/agent_app.py"),)},
+        {
+            "write": ("tests/test_x.py",),
+            "rename": ((".github/workflows/functional-test.yml", "tests/wf.yml"),),
+        },
+        {"merge": True},
         {"comments": ()},
         {"comments": [f"FUNCTIONAL-TEST: FAIL\n<!-- tester-fallback-sha: {PARENT} -->"]},
         {"comments": [("Mascotte33", f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {PARENT} -->")]},
@@ -191,6 +240,10 @@ def test_own_head_marks_the_testers_own_test_commit(tmp_path, author):
         "touches-src-too",
         "src-only",
         "no-files",
+        "deletes-src",
+        "renames-src-into-tests",
+        "renames-workflow-into-tests",
+        "merge-commit",
         "parent-untested",
         "parent-only-fallback",
         "parent-verdict-untrusted",

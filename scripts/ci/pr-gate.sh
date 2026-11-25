@@ -27,15 +27,24 @@ reviewed=false
 tested=false
 if has_verdict REVIEW "APPROVE|CHANGES-REQUESTED" reviewed "$head"; then reviewed=true; fi
 if has_verdict FUNCTIONAL-TEST "PASS|FAIL|SKIPPED" tested "$head"; then tested=true; fi
-commit=$(gh api "repos/$repo/commits/$head")
-parent=$(jq -r '.parents[0].sha // ""' <<<"$commit")
+parent=""
+subject=""
+changed=""
+if ids=$(git rev-list --parents -n1 "$head" 2>/dev/null); then
+  read -r -a ids <<<"$ids"
+  if [ "${#ids[@]}" -eq 2 ]; then
+    parent="${ids[1]}"
+    subject=$(git log -1 --format=%s "$head")
+    changed=$(git diff --no-renames --name-only "$parent" "$head" 2>/dev/null || true)
+  fi
+fi
+tests_only=false
+if [ -n "$changed" ] && ! grep -qv '^tests/' <<<"$changed"; then tests_only=true; fi
 own_head=false
-if jq -e --argjson t "$trusted" '
-    (.commit.message | startswith("test: functional coverage for #"))
-    and ((.author.login // "") as $a | $t | index($a))
-    and (.files | length > 0)
-    and all(.files[]; .filename | startswith("tests/"))' <<<"$commit" >/dev/null \
-  && [ -n "$parent" ] && has_verdict FUNCTIONAL-TEST "PASS|FAIL" tested "$parent"; then
+if [ "$tests_only" = true ] && [[ "$subject" == "test: functional coverage for #"* ]] \
+  && author=$(gh api "repos/$repo/commits/$head" --jq '.author.login // ""') \
+  && jq -e --arg a "$author" --argjson t "$trusted" '$t | index($a)' <<<null >/dev/null \
+  && has_verdict FUNCTIONAL-TEST "PASS|FAIL" tested "$parent"; then
   own_head=true
 fi
 {

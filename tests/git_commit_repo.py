@@ -1,0 +1,52 @@
+import subprocess
+
+BASE_FILES = {
+    "src/moonlight_control/agent/app.py": "app\n",
+    "src/moonlight_control/safety/estop.py": "estop\n",
+    "src/a.py": "a\n",
+    "scripts/ci/pr-gate.sh": "gate\n",
+    ".github/workflows/functional-test.yml": "wf\n",
+    "tests/test_a.py": "t\n",
+}
+
+
+def _git(repo, *args):
+    return subprocess.run(  # noqa: S603 - fixed git argv in a temp repo
+        ["git", "-C", str(repo), *args],  # noqa: S607 - git from PATH
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def make_commit(root, message, write=(), delete=(), rename=(), merge=False):
+    repo = root / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "t@example.invalid")
+    _git(repo, "config", "user.name", "t")
+    _git(repo, "config", "commit.gpgsign", "false")
+    for path, text in BASE_FILES.items():
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "base")
+    if merge:
+        _git(repo, "checkout", "-q", "-b", "side")
+        (repo / "tests" / "test_side.py").write_text("s\n")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "-m", "side")
+        _git(repo, "checkout", "-q", "main")
+        _git(repo, "merge", "-q", "--no-ff", "-m", message, "side")
+        return repo, _git(repo, "rev-parse", "HEAD^1"), _git(repo, "rev-parse", "HEAD")
+    for path in write:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(f"changed {path}\n")
+    for path in delete:
+        _git(repo, "rm", "-q", path)
+    for old, new in rename:
+        (repo / new).parent.mkdir(parents=True, exist_ok=True)
+        _git(repo, "mv", old, new)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", message)
+    return repo, _git(repo, "rev-parse", "HEAD^"), _git(repo, "rev-parse", "HEAD")

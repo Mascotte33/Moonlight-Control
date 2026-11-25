@@ -13,8 +13,10 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   `github-actions[bot]` has a verdict at a line start and `reviewed-sha`/`tested-sha` for the head; the agent
   step is then skipped, so nothing loops. Other authors and quoted verdicts never count.
 - `ai-own-commit` the head is not retested only when its subject starts `test: functional coverage for #<n>`,
-  its GitHub author is one of those bots, it changes only `tests/`, and its parent has a trusted PASS or FAIL;
-  that parent verdict is carried over with the new `tested-sha`. Anything else runs the tester.
+  its GitHub author is one of those bots, it is not a merge, `git diff --no-renames --name-only <parent> <head>`
+  in the checkout lists only `tests/` paths (a rename out of `src/` shows the deleted `src/` path), and its
+  parent has a trusted PASS or FAIL; that parent verdict is carried over with the new `tested-sha`. Anything
+  else, including a head missing from the checkout, runs the tester.
 - `ai-verdict-always` `require-test-verdict.sh` runs after the tester unless cancelled and posts
   `FUNCTIONAL-TEST: FAIL` with `tester-fallback-sha` when no verdict exists for the head.
 

@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from git_commit_repo import make_commit
 
 ROOT = Path(__file__).resolve().parent.parent
 GATE = ROOT / "scripts" / "ci" / "pr-gate.sh"
@@ -74,10 +75,34 @@ def _api(message, commit_files, pr_files=("src/a.py", "tests/test_a.py"), bodies
     }
 
 
+def _real_commit(tmp_path, commit):
+    files = commit["files"]
+    return make_commit(
+        tmp_path,
+        commit["commit"]["message"],
+        write=[f["filename"] for f in files if f.get("status") not in ("removed", "renamed")],
+        delete=[f["filename"] for f in files if f.get("status") == "removed"],
+        rename=[
+            (f["previous_filename"], f["filename"]) for f in files if f.get("status") == "renamed"
+        ],
+    )
+
+
 def gate(tmp_path, api):
+    repo, parent, head = _real_commit(tmp_path, api["commit"])
+    real = {HEAD: head, OLD: parent}
+
+    def swap(text, table):
+        for a, b in table.items():
+            text = text.replace(a, b)
+        return text
+
+    api = json.loads(swap(json.dumps(api), real))
     env = _env(tmp_path, api)
-    subprocess.run(["bash", str(GATE), "57"], env=env, check=True)  # noqa: S603, S607 - fixed script path, stubbed gh
-    return dict(line.split("=", 1) for line in (tmp_path / "out").read_text().splitlines())
+    subprocess.run(["bash", str(GATE), "57"], env=env, cwd=repo, check=True)  # noqa: S603, S607 - fixed script path, stubbed gh
+    back = {b: a for a, b in real.items()}
+    lines = (tmp_path / "out").read_text().splitlines()
+    return {k: swap(v, back) for k, v in (line.split("=", 1) for line in lines)}
 
 
 def verdict(tmp_path, bodies, outcome):
