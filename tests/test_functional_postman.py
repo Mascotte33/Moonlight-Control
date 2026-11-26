@@ -919,3 +919,12 @@ def test_postman_leaves_a_dirty_or_branch_checkout_alone(stack, tmp_path, setup)
     before = _git(repo, "rev-parse", "HEAD")
     _run_postman(repo, state, env)
     assert _git(repo, "rev-parse", "HEAD") == before
+
+
+def test_postman_keeps_checkout_when_origin_is_unreachable(stack, tmp_path):
+    *_, scripts, state, env = stack
+    repo, _ = _postman_checkout(tmp_path, scripts)
+    _git(repo, "remote", "set-url", "origin", str(tmp_path / "missing.git"))
+    before = _git(repo, "rev-parse", "HEAD")
+    _run_postman(repo, state, env)
+    assert _git(repo, "rev-parse", "HEAD") == before
