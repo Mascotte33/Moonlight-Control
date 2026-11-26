@@ -71,7 +71,8 @@ def stack(tmp_path):
         f'  "variable set") [ -e "{data}/var-locked" ] && exit 1; echo "$5" > "{data}/var.txt";;\n'
         f'  "variable delete") rm -f "{data}/var.txt";;\n'
         f'  "project item-list") cat "{data}/board.json";;\n'
-        f'  "project item-edit") echo "$*" >> "{data}/edits.txt";;\n'
+        f'  "project item-edit") [ -e "{data}/edit-down" ] && exit 1; '
+        f'echo "$*" >> "{data}/edits.txt";;\n'
         "esac\n"
     )
     (bin_dir / "wsl.exe").write_text(
@@ -260,6 +261,7 @@ def board(*items):
                         "number": n,
                         "body": body,
                         "url": f"https://example.test/issues/{n}",
+                        "repository": "Mascotte33/Moonlight-Control",
                     },
                 }
                 for n, status, body in items
@@ -302,6 +304,39 @@ def test_dispatcher_sends_an_issue_without_definition_of_ready_back(stack):
     assert any(
         "issue #25 | SKIPPED | not ready, missing a test, a file scope" in m for m in inbox()
     )
+
+
+def test_dispatcher_skips_an_issue_whose_builder_already_runs(stack):
+    run, started, inbox, data, *_ = stack
+    run(running_txt="22\n", board_json=board((22, "Ready", READY_BODY)))
+    assert started() == []
+    assert not (data / "edits.txt").exists()
+    assert inbox() == []
+
+
+def test_dispatcher_starts_nothing_when_the_board_move_fails(stack):
+    run, started, inbox, data, *_ = stack
+    (data / "edit-down").write_text("")
+    run(board_json=board((22, "Ready", READY_BODY), (25, "Ready", "## Acceptance criteria\n")))
+    assert started() == []
+    assert inbox() == []
+
+
+def test_dispatcher_does_not_count_latest_as_a_test(stack):
+    run, started, inbox, *_ = stack
+    body = "## Acceptance criteria\n- use the latest image\n\n## Files\n- a.py\n"
+    run(board_json=board((26, "Ready", body)))
+    assert started() == []
+    assert any("issue #26 | SKIPPED | not ready, missing a test" in m for m in inbox())
+
+
+def test_dispatcher_ignores_issues_from_other_repos(stack):
+    run, started, inbox, *_ = stack
+    other = json.loads(board((27, "Ready", READY_BODY)))
+    other["items"][0]["content"]["repository"] = "someone/else"
+    run(board_json=json.dumps(other))
+    assert started() == []
+    assert inbox() == []
 
 
 def test_dispatcher_does_nothing_when_the_board_is_unreachable(stack):
