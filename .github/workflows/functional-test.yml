@@ -38,7 +38,7 @@ jobs:
           claude_args: >-
             --model ${{ steps.gate.outputs.risk == 'high' && 'claude-opus-5-5' || 'claude-sonnet-5-5' }}
             --effort medium
-            --max-turns 40
+            --max-turns 80
             --allowedTools "Bash(uv *),Bash(curl *),Bash(git *),Bash(verify/scripts/mlc-verify *),Read,Write,Edit,Glob,Grep"
           prompt: |
             Follow .claude/skills/functional-test/SKILL.md for PR #${{ env.PR }}.
