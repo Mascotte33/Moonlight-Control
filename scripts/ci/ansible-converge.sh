@@ -4,7 +4,8 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 out="${1:-$(mktemp -d)}"
 mkdir -p "$out"
-name=mlc-ansible-target
+name="mlc-ansible-target-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+export MLC_ANSIBLE_TARGET="$name"
 image=mlc-ansible-target:24.04
 ansible_dir="$repo/infra/ansible"
 
@@ -13,7 +14,6 @@ play_dir="$out/ansible"
 cp -r "$ansible_dir" "$play_dir"
 rm -f "$play_dir"/secrets/vault.yml
 docker build -q -t "$image" -f "$ansible_dir/tests/base.Dockerfile" "$ansible_dir/tests" >/dev/null
-docker rm -f "$name" >/dev/null 2>&1 || true
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
 docker run -d --name "$name" --privileged --cgroupns=host \
   -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock "$image" >/dev/null

@@ -3,6 +3,7 @@ import re
 import shutil
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,7 @@ REPO = Path(__file__).resolve().parents[1]
 ANSIBLE = REPO / "infra" / "ansible"
 BIN = Path(sys.executable).parent
 INVENTORY = "tests/base-inventory.yml"
-CONTAINER = "mlc-ansible-target"
+CONTAINER = f"mlc-ansible-target-{uuid.uuid4().hex[:8]}"
 IMAGE = "mlc-ansible-target:24.04"
 CONTINUE_ON_FAILURE_KEYS = {"ignore_errors", "ignore_unreachable", "max_fail_percentage"}
 
@@ -26,7 +27,7 @@ def ansible_playbook(*args):
     return subprocess.run(  # noqa: S603 - fixed argv built from repo paths
         [str(BIN / "ansible-playbook"), "-i", INVENTORY, *args],
         cwd=ANSIBLE,
-        env={**os.environ, "ANSIBLE_NOCOLOR": "1"},
+        env={**os.environ, "ANSIBLE_NOCOLOR": "1", "MLC_ANSIBLE_TARGET": CONTAINER},
         capture_output=True,
         text=True,
         check=False,
@@ -104,7 +105,6 @@ def fresh_machine():
     context = ANSIBLE / "tests"
     built = docker("build", "-q", "-t", IMAGE, "-f", str(context / "base.Dockerfile"), str(context))
     assert built.returncode == 0, built.stderr
-    docker("rm", "-f", CONTAINER)
     started = docker(
         "run", "-d", "--name", CONTAINER, "--privileged", "--cgroupns=host",
         "-v", "/sys/fs/cgroup:/sys/fs/cgroup:rw", "--tmpfs", "/run", "--tmpfs", "/run/lock", IMAGE,
