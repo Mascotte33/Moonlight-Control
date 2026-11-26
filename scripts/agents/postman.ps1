@@ -5,7 +5,7 @@ $inbox = Join-Path $StateDir "inbox"
 New-Item -ItemType Directory -Force $inbox | Out-Null
 $dbFile = Join-Path $StateDir "postman.json"
 $db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman") {
+foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman", "finished") {
     if (-not ($db.PSObject.Properties.Name -contains $key)) { $db | Add-Member $key $null }
 }
 if (-not $db.issues) { $db.issues = [pscustomobject]@{} }
@@ -47,20 +47,29 @@ if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
 }
 
 $running = @(wsl.exe -e bash -lc "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]\+' | grep -o '[0-9]\+' | sort -u")
+$finished = @()
 $exits = @(wsl.exe -e bash -lc "for f in ~/mlc-builder-*.exit; do [ -e `"`$f`" ] && echo `$(basename `"`$f`" .exit | tr -dc 0-9) `$(cat `"`$f`") && rm `"`$f`"; done")
 foreach ($e in $exits | Where-Object { $_ }) {
     $n, $code = $e -split " "
     $s = Get-IssueState $n
-    if ($code -eq "0") { $s.crashes = 0; continue }
+    if ($code -eq "0") { $s.crashes = 0; $finished += $n; continue }
     $s.crashes++
     if ($s.crashes -eq 1) { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $n -Round ([Math]::Min($s.rung, 2)); $running += "$n"; continue }
     $s.crashes = 0
     Start-Rung $n $s "builder crashed twice (exit $code)" ""
     $running += "$n"
 }
+$db.finished = @(@($db.finished) + $finished | Where-Object { $_ } | Select-Object -Unique)
 
 $prs = @(gh pr list --state open --limit 20 --json number,title,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
+foreach ($n in $db.finished | Where-Object { $_ }) {
+    $own = @($prs | Where-Object { $_.headRefName -match "^claude/issue-$n(\D|$)" })[0]
+    if (-not $own) { Send-Message "postman" "issue #$n" "STALLED" "builder exited without a PR" "" }
+    elseif ($own.isDraft) { Send-Message "postman" "issue #$n" "STALLED" "builder exited, PR #$($own.number) is still a draft" $own.url }
+    else { Send-Message "builder" "issue #$n" "READY" "builder finished, PR #$($own.number) waits for CI and verdicts" $own.url }
+}
+$db.finished = @()
 foreach ($pr in $prs) {
     if ($pr.isDraft) { continue }
     $last = $pr.commits.Count - 1
@@ -84,11 +93,30 @@ foreach ($pr in $prs) {
     $n = if ($fromBuilder) { $Matches[1] } else { "pr$($pr.number)" }
     $s = Get-IssueState $n
     if (-not $red) {
-        $stalled = $ciGreen -and (-not $review -or -not $test) -and ([DateTime]::UtcNow - $headAt.ToUniversalTime()).TotalMinutes -gt 30
+        if ($test -eq "INFRA") {
+            if ($s.infraHead -ne $pr.headRefOid -or -not $s.infraAt) {
+                $s | Add-Member infraHead $pr.headRefOid -Force
+                $s | Add-Member infraAt $now -Force
+                $tester = gh run list --commit $pr.headRefOid --workflow functional-test.yml --limit 1 --json databaseId | ConvertFrom-Json | ForEach-Object { $_ }
+                if ($tester) { gh run rerun $tester.databaseId | Out-Null }
+            }
+            elseif ($now - $s.infraAt -gt 1800 -and $s.rerunHead -ne $pr.headRefOid) {
+                $s | Add-Member rerunHead $pr.headRefOid -Force
+                Send-Message "postman" "PR #$($pr.number)" "STALLED" "tester rerun gave no verdict 30 min later" $pr.url
+            }
+            continue
+        }
+        $old = ([DateTime]::UtcNow - $headAt.ToUniversalTime()).TotalMinutes -gt 30
+        $stalled = $ciGreen -and (-not $review -or -not $test) -and $old
         if ($stalled -and $s.rerunHead -ne $pr.headRefOid) {
             $s | Add-Member rerunHead $pr.headRefOid -Force
             $ci = gh run list --commit $pr.headRefOid --workflow ci.yml --limit 1 --json databaseId | ConvertFrom-Json | ForEach-Object { $_ }
             if ($ci) { gh run rerun $ci.databaseId | Out-Null }
+            Send-Message "postman" "PR #$($pr.number)" "STALLED" "CI green but no verdict 30 min after the head, CI rerun" $pr.url
+        }
+        if ($checks.Count -eq 0 -and $old -and $s.noCiHead -ne $pr.headRefOid) {
+            $s | Add-Member noCiHead $pr.headRefOid -Force
+            Send-Message "postman" "PR #$($pr.number)" "STALLED" "no CI run 30 min after the head" $pr.url
         }
         continue
     }

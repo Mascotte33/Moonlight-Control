@@ -1,0 +1,32 @@
+# Lead inbox watchdog
+
+The postman tells the Lead when work stops moving, so nothing waits silently: a builder that exits gets READY or
+STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and an idle inbox sends a HEARTBEAT.
+
+## Sub-features
+
+- `inbox-ready` a builder exit with a ready PR sends `builder | issue #n | READY`.
+- `inbox-stalled-exit` a builder exit with no PR, or a draft PR, sends `STALLED`.
+- `inbox-outage` an exit seen while `gh` fails is kept in `postman.json` `finished` and sent once on the next good poll.
+- `inbox-infra` `FUNCTIONAL-TEST: INFRA` reruns the tester once per head, then `STALLED` after 30 min without a verdict.
+- `inbox-heartbeat` `wait-inbox.ps1` prints `HEARTBEAT` after 30 min with no messages, never while paused, never
+  before waiting messages.
+
+## How to get to it (user POV)
+
+- The Lead chat's background `wait-inbox.ps1` output, and `%LOCALAPPDATA%\moonlight-control\inbox`.
+
+## Driving it with mlc-verify
+
+Preconditions:
+
+- A fresh launch of `hunt`; doctor passes. The postman runs against a fake `gh`, so the proof is the test suite;
+  the bot is only checked to be untouched.
+
+- **All cases.** `uv run pytest -q tests/test_functional_postman.py` (PowerShell 5.1 or pwsh required).
+- **Safety.** `mlc-verify http /state lead-inbox-state`; `live_mode` is `false`.
+
+## Gotchas
+
+- Nothing posts `FUNCTIONAL-TEST: INFRA` until the tester infrastructure verdict lands (PR #61).
+- A `postman.json` from an older postman with `infraHead` but no `infraAt` restarts the 30 min clock.
