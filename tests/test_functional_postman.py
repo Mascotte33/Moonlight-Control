@@ -244,7 +244,12 @@ def test_infra_state_from_an_older_postman_stalls_once_after_the_restarted_clock
     assert set((data / "rerun.txt").read_text().split()) == {"7"}
 
 
-READY_BODY = "## Acceptance criteria\n- x works, a test covers it\n\n## Files likely touched\n- a.py\n"
+READY_BODY = "## Acceptance criteria
+- x works, a test covers it
+
+## Files
+- a.py
+"
 
 
 def board(*items):
