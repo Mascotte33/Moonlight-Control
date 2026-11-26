@@ -45,7 +45,8 @@ def stack(tmp_path):
     state = tmp_path / "state"
     for d in (bin_dir, scripts, data, state):
         d.mkdir()
-    for name in ("postman.ps1", "usage.ps1", "wait-inbox.ps1", "ci-runner-switch.ps1", "dispatch.ps1"):
+    agents = ("postman", "usage", "wait-inbox", "ci-runner-switch", "dispatch")
+    for name in (f"{a}.ps1" for a in agents):
         shutil.copy(AGENTS / name, scripts / name)
     (scripts / "start-builder.ps1").write_text(
         f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
@@ -244,12 +245,7 @@ def test_infra_state_from_an_older_postman_stalls_once_after_the_restarted_clock
     assert set((data / "rerun.txt").read_text().split()) == {"7"}
 
 
-READY_BODY = "## Acceptance criteria
-- x works, a test covers it
-
-## Files
-- a.py
-"
+READY_BODY = "## Acceptance criteria\n- x works, a test covers it\n\n## Files\n- a.py\n"
 
 
 def board(*items):
