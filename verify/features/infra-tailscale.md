@@ -26,21 +26,30 @@ of about two minutes, so a laptop on bad Wi-Fi still converges.
 Preconditions:
 
 - Docker can start privileged containers and the lab can pull `headscale/headscale:0.26.1`.
+- The host running the tests can reach pkgs.tailscale.com (the lab containers do not need to).
 
 - **Lab run.** `mlc-verify` has no tailscale target; the lab is the recipe. Run
-  `cd infra/ansible && uv run pytest -q tests/test_tailscale_role.py`. It starts a headscale container
-  and an Ubuntu 24.04 systemd laptop on a private Docker network and runs `tailscale.yml` against it.
-- **Outage proof.** `test_first_install_rides_out_a_30_second_egress_outage` deletes the laptop's
-  default route, puts it back after 30 s, and runs the role. A pass needs `FAILED - RETRYING` on the
-  key download and an installed `tailscale` binary. Removing the retries makes it fail within seconds
-  with `Network is unreachable`.
+  `cd infra/ansible && uv run pytest -q tests/test_tailscale_role.py`. On a private Docker network it
+  starts headscale, a repository mirror and an Ubuntu 24.04 systemd laptop, then runs `tailscale.yml`.
+- **Mirror.** `tests/tailscale_mirror.py` downloads, on the host, the pinned key, the signed
+  `InRelease`, the amd64 and all `Packages` indexes and the newest `tailscale` and
+  `tailscale-archive-keyring` packages (sha256 checked against the index; packages cached in
+  `~/.cache/mlc-tailscale-mirror`). A container serves them over HTTPS as `pkgs.tailscale.com` on its
+  lab IP only, with a lab-only CA the laptop trusts. The role's URLs, key checksum and apt signature
+  check are unchanged.
+- **Outage proof.** `test_first_install_rides_out_a_30_second_repository_outage` pauses the mirror,
+  unpauses it after 30 s, and runs the role. A pass needs `FAILED - RETRYING` on the key download and
+  an installed `tailscale` binary. Removing the retries makes it fail.
 - **Under load.** Run `uv run python verify/scripts/mlc-verify ansible base` in parallel with the lab
   run 5 times in a row; all runs must pass.
 
 ## Gotchas
 
-- The lab needs internet access to pkgs.tailscale.com; with no network at all the retries run out after
-  about two minutes plus the per-try timeouts, and the run fails at the key download.
+- Lab containers on some CI runners lose outbound IPv4 for over an hour, which no retry can cover, so
+  the lab never fetches from the internet: only the host does, with its own retries.
+- The laptop image carries `iptables` (the package dependency) and has no Ubuntu sources, so apt in the
+  lab sees only the mirror. The image tag is a hash of `laptop.Dockerfile`, so branches with
+  different Dockerfiles do not overwrite each other's image.
 - The outage test must stay first in the module: it covers the first install, and later tests reuse
   the installed laptop.
 - Never print the auth key; tests assert it is absent from the play output.

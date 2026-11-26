@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import random
@@ -5,11 +6,13 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
 
 import pytest
+import tailscale_mirror
 
 from mlc.agent.bind import allowed_bind_host
 
@@ -17,7 +20,9 @@ ANSIBLE = Path(__file__).resolve().parents[1]
 TESTS = ANSIBLE / "tests"
 PLAYBOOK_BIN = Path(sys.executable).parent / "ansible-playbook"
 HEADSCALE_IMAGE = "headscale/headscale:0.26.1"
-LAPTOP_IMAGE = "mlc-laptop-test"
+LAPTOP_DOCKERFILE = TESTS / "laptop.Dockerfile"
+LAPTOP_IMAGE = f"mlc-laptop-test:{hashlib.sha256(LAPTOP_DOCKERFILE.read_bytes()).hexdigest()[:12]}"
+LAB_CA = "/usr/local/share/ca-certificates/mlc-tailscale-lab.crt"
 
 
 def sh(*args: str, check: bool = True, timeout: int = 120) -> subprocess.CompletedProcess:
@@ -30,6 +35,7 @@ class Lab:
         self.network = f"mlc-ts-{tag}"
         self.headscale = f"mlc-headscale-{tag}"
         self.laptop = f"mlc-laptop-{tag}"
+        self.mirror = f"mlc-ts-mirror-{tag}"
         self.workdir = workdir
 
     def start(self) -> None:
@@ -40,7 +46,7 @@ class Lab:
             "-t",
             LAPTOP_IMAGE,
             "-f",
-            str(TESTS / "laptop.Dockerfile"),
+            str(LAPTOP_DOCKERFILE),
             str(TESTS),
             timeout=600,
         )
@@ -78,6 +84,8 @@ class Lab:
             HEADSCALE_IMAGE,
             "serve",
         )
+        tls = self.workdir / "tls"
+        self.start_mirror(f"172.30.{octet}.30", tls)
         sh(
             "docker",
             "run",
@@ -92,10 +100,14 @@ class Lab:
             f"172.30.{octet}.20",
             "--dns",
             "127.0.0.1",
+            "--add-host",
+            f"{tailscale_mirror.HOSTNAME}:{self.mirror_ip}",
             "--privileged",
             "--cgroupns=host",
             "-v",
             "/sys/fs/cgroup:/sys/fs/cgroup:rw",
+            "-v",
+            f"{tls / 'ca.crt'}:{LAB_CA}:ro",
             LAPTOP_IMAGE,
         )
         self.wait_for(lambda: "listening and serving HTTP" in self.logs(self.headscale))
@@ -116,11 +128,49 @@ class Lab:
             ),
             failure=f"laptop cannot reach headscale on {self.network}; docker lost bridge rules",
         )
-        self.on_laptop("touch", "/var/lib/apt/periodic/update-success-stamp", check=True)
+        self.on_laptop("update-ca-certificates", check=True)
+        self.wait_for(self.mirror_answers)
         self.headscale_cli("users", "create", "moonlight")
 
+    def start_mirror(self, ip: str, tls: Path) -> None:
+        self.mirror_ip = ip
+        root = self.workdir / "mirror"
+        tailscale_mirror.fill(root, "noble")
+        tailscale_mirror.certificates(tls)
+        sh(
+            "docker",
+            "run",
+            "-d",
+            "--name",
+            self.mirror,
+            "--network",
+            self.network,
+            "--ip",
+            ip,
+            "-v",
+            f"{root}:/srv:ro",
+            "-v",
+            f"{tls}:/tls:ro",
+            "-v",
+            f"{TESTS / 'tailscale_mirror_serve.py'}:/serve.py:ro",
+            "--entrypoint",
+            "python3",
+            LAPTOP_IMAGE,
+            "-I",
+            "/serve.py",
+            ip,
+            "/srv",
+            "/tls/server.crt",
+            "/tls/server.key",
+        )
+
+    def mirror_answers(self) -> bool:
+        url = f"https://{tailscale_mirror.HOSTNAME}/{tailscale_mirror.SUITE}/dists/noble/InRelease"
+        probe = f"import urllib.request; urllib.request.urlopen('{url}', timeout=5)"
+        return self.on_laptop("python3", "-c", probe).returncode == 0
+
     def stop(self) -> None:
-        sh("docker", "rm", "-f", self.laptop, self.headscale, check=False)
+        sh("docker", "rm", "-f", self.laptop, self.headscale, self.mirror, check=False)
         sh("docker", "network", "rm", self.network, check=False)
 
     def logs(self, name: str) -> str:
@@ -205,23 +255,17 @@ def lab(tmp_path_factory):
         lab.stop()
 
 
-def test_first_install_rides_out_a_30_second_egress_outage(lab):
-    route = lab.on_laptop("ip", "route", "show", "default", check=True).stdout.split()
-    gateway = route[route.index("via") + 1]
-    lab.on_laptop("ip", "route", "del", "default", check=True)
+def test_first_install_rides_out_a_30_second_repository_outage(lab):
+    sh("docker", "pause", lab.mirror)
+    resume = threading.Timer(30, sh, ("docker", "unpause", lab.mirror), {"check": False})
+    resume.start()
     try:
-        sh(
-            "docker",
-            "exec",
-            "-d",
-            lab.laptop,
-            "sh",
-            "-c",
-            f"sleep 30 && ip route replace default via {gateway}",
-        )
         result = lab.play()
     finally:
-        lab.on_laptop("ip", "route", "replace", "default", "via", gateway, check=True)
+        resume.cancel()
+        resume.join()
+        sh("docker", "unpause", lab.mirror, check=False)
+    assert tailscale_mirror.HOSTNAME in lab.on_laptop("getent", "hosts", lab.mirror_ip).stdout
     retrying = "FAILED - RETRYING: [laptop-01]: tailscale : Install the pinned Tailscale apt"
     assert retrying in result.stdout, result.stdout + result.stderr
     assert "put a tagged auth key in vault_tailscale_authkey" in result.stdout, (
