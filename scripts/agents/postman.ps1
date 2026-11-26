@@ -108,6 +108,10 @@ foreach ($pr in $prs) {
             continue
         }
         $old = ([DateTime]::UtcNow - $headAt.ToUniversalTime()).TotalMinutes -gt 30
+        if (-not $old -and $ciGreen -and (-not $review -or -not $test)) {
+            $ai = @("functional-test.yml", "review.yml" | ForEach-Object { gh run list --commit $pr.headRefOid --workflow $_ --limit 1 --json status | ConvertFrom-Json | ForEach-Object { $_ } })
+            $old = $ai.Count -eq 2 -and @($ai | Where-Object { $_.status -ne "completed" }).Count -eq 0
+        }
         $stalled = $ciGreen -and (-not $review -or -not $test) -and $old
         if ($stalled -and $s.rerunHead -ne $pr.headRefOid) {
             $s | Add-Member rerunHead $pr.headRefOid -Force
@@ -123,6 +127,13 @@ foreach ($pr in $prs) {
     }
     if ($running -contains $n -or $s.handledHead -eq $pr.headRefOid) { continue }
     $s.handledHead = $pr.headRefOid
+    if ($ciRed -and $pr.mergeable -ne "CONFLICTING") {
+        $behind = "$(gh api "repos/{owner}/{repo}/compare/main...$($pr.headRefOid)" --jq .behind_by)".Trim()
+        if ($behind -match '^\d+$' -and [int]$behind -gt 0) {
+            gh pr update-branch $pr.number | Out-Null
+            if ($LASTEXITCODE -eq 0) { continue }
+        }
+    }
     $why = @(if ($ciRed) { "CI red" }; if ($pr.mergeable -eq "CONFLICTING") { "merge conflict" }; if ($review -eq "CHANGES-REQUESTED") { "REVIEW: CHANGES-REQUESTED" }; if ($test -eq "FAIL") { "FUNCTIONAL-TEST: FAIL" }) -join ", "
     if ($fromBuilder) { Start-Rung $n $s $why $pr.url } else { Send-Message "postman" "PR #$($pr.number)" "FAILED" "$why; your branch, fix it yourself" $pr.url }
 }

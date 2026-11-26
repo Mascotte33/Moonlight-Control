@@ -63,7 +63,10 @@ def stack(tmp_path):
         f'  "pr merge") echo "$3" >> "{data}/merged.txt";;\n'
         f'  "pr view") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/view.json";;\n'
         f'  "run list") case "$*" in *--status*) cat "{data}/failed-runs.json";; '
+        f'*"--json status"*) cat "{data}/ai-runs.json";; '
         "*) echo '[{\"databaseId\": 7}]';; esac;;\n"
+        f'  "pr update-branch") [ -e "{data}/update-fails" ] && exit 1; '
+        f'echo "$3" >> "{data}/updated.txt";;\n'
         f'  "run rerun") echo "$3" >> "{data}/rerun.txt";;\n'
         f'  "run view") cat "{data}/run-view.json";;\n'
         f'  "api "*) cat "{data}/annotations.txt";;\n'
@@ -89,6 +92,7 @@ def stack(tmp_path):
         (data / name).write_text("")
     (data / "prs.json").write_text("[]")
     (data / "issues.json").write_text("[]")
+    (data / "ai-runs.json").write_text('[{"status": "in_progress"}]')
     (data / "failed-runs.json").write_text("[]")
     (data / "board.json").write_text('{"items": []}')
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
@@ -739,6 +743,40 @@ def test_stalled_rerun_waits_thirty_minutes_after_the_head(stack):
     ]
     run([p])
     assert not (data / "rerun.txt").exists()
+
+
+def test_ai_runs_done_without_a_verdict_stall_at_once(stack):
+    run, _, inbox, data, *_ = stack
+    p = pr(head="r1", review="APPROVE")
+    p["commits"] = [
+        human("r1", at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 600)))
+    ]
+    (data / "ai-runs.json").write_text('[{"status": "completed"}]')
+    run([p])
+    assert (data / "rerun.txt").read_text().split() == ["7"]
+    assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]
+
+
+def test_red_ci_on_a_branch_behind_main_is_updated_not_sent_to_a_fix_round(stack):
+    run, started, inbox, data, *_ = stack
+    run([pr(head="u1", checks="FAILURE")], annotations_txt="3")
+    assert (data / "updated.txt").read_text().split() == ["15"]
+    assert started() == []
+    assert inbox() == []
+
+
+def test_red_ci_on_an_up_to_date_branch_still_gets_a_fix_round(stack):
+    run, started, _, data, *_ = stack
+    run([pr(head="u1", checks="FAILURE")], annotations_txt="0")
+    assert not (data / "updated.txt").exists()
+    assert started() != []
+
+
+def test_failed_branch_update_falls_back_to_a_fix_round(stack):
+    run, started, _, data, *_ = stack
+    (data / "update-fails").write_text("")
+    run([pr(head="u1", checks="FAILURE")], annotations_txt="3")
+    assert started() != []
 
 
 def test_stalled_rerun_happens_again_for_a_new_head(stack):

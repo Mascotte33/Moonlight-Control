@@ -102,6 +102,17 @@ class Lab:
                 in {"running", "degraded"}
             )
         )
+        self.wait_for(
+            lambda: (
+                self.on_laptop(
+                    "python3",
+                    "-c",
+                    f"import socket; socket.create_connection(('{self.headscale_ip}', 8080), 3)",
+                ).returncode
+                == 0
+            ),
+            failure=f"laptop cannot reach headscale on {self.network}; docker lost bridge rules",
+        )
         self.headscale_cli("users", "create", "moonlight")
 
     def stop(self) -> None:
@@ -112,11 +123,11 @@ class Lab:
         result = sh("docker", "logs", name, check=False)
         return result.stdout + result.stderr
 
-    def wait_for(self, ready, seconds: float = 60) -> None:
+    def wait_for(self, ready, seconds: float = 60, failure: str = "lab not ready") -> None:
         deadline = time.monotonic() + seconds
         while not ready():
             if time.monotonic() > deadline:
-                raise TimeoutError("lab did not become ready")
+                raise TimeoutError(failure)
             time.sleep(0.5)
 
     def headscale_cli(self, *args: str) -> dict:
