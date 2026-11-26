@@ -34,6 +34,26 @@ def laptop_vars(tree: Path, *args: str) -> subprocess.CompletedProcess:
     )
 
 
+TARGET = "mlc-ansible-target-1a2b3c4d"
+
+
+@needs_ansible
+def test_each_converge_run_targets_its_own_container(tree_without_vault):
+    shown = subprocess.run(  # noqa: S603
+        [str(ADHOC_BIN), "mint-sim", "-i", "tests/base-inventory.yml", "-m", "debug"]
+        + ["-a", "var=ansible_host", "-e", "ansible_connection=local"],
+        cwd=tree_without_vault,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env={**os.environ, "ANSIBLE_NOCOLOR": "1", "MLC_ANSIBLE_TARGET": TARGET},
+    )
+    assert f'"ansible_host": "{TARGET}"' in shown.stdout, shown.stdout + shown.stderr
+    script = CONVERGE.read_text()
+    assert 'name="mlc-ansible-target-$(od -An -N4 -tx1 /dev/urandom' in script
+    assert 'export MLC_ANSIBLE_TARGET="$name"' in script
+
+
 @pytest.fixture
 def tree_without_vault(tmp_path):
     tree = tmp_path / "ansible"
