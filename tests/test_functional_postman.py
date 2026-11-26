@@ -45,7 +45,7 @@ def stack(tmp_path):
     state = tmp_path / "state"
     for d in (bin_dir, scripts, data, state):
         d.mkdir()
-    for name in ("postman.ps1", "usage.ps1", "wait-inbox.ps1", "ci-runner-switch.ps1"):
+    for name in ("postman.ps1", "usage.ps1", "wait-inbox.ps1", "ci-runner-switch.ps1", "dispatch.ps1"):
         shutil.copy(AGENTS / name, scripts / name)
     (scripts / "start-builder.ps1").write_text(
         f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
@@ -69,6 +69,8 @@ def stack(tmp_path):
         f'  "variable get") [ -e "{data}/var.txt" ] && cat "{data}/var.txt" || exit 1;;\n'
         f'  "variable set") [ -e "{data}/var-locked" ] && exit 1; echo "$5" > "{data}/var.txt";;\n'
         f'  "variable delete") rm -f "{data}/var.txt";;\n'
+        f'  "project item-list") cat "{data}/board.json";;\n'
+        f'  "project item-edit") echo "$*" >> "{data}/edits.txt";;\n'
         "esac\n"
     )
     (bin_dir / "wsl.exe").write_text(
@@ -86,6 +88,7 @@ def stack(tmp_path):
     (data / "prs.json").write_text("[]")
     (data / "issues.json").write_text("[]")
     (data / "failed-runs.json").write_text("[]")
+    (data / "board.json").write_text('{"items": []}')
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
 
     def run(prs=None, **files):
@@ -239,6 +242,73 @@ def test_infra_state_from_an_older_postman_stalls_once_after_the_restarted_clock
     assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]
     assert "tester rerun gave no verdict" in inbox()[0]
     assert set((data / "rerun.txt").read_text().split()) == {"7"}
+
+
+READY_BODY = "## Acceptance criteria\n- x works, a test covers it\n\n## Files likely touched\n- a.py\n"
+
+
+def board(*items):
+    return json.dumps(
+        {
+            "items": [
+                {
+                    "id": f"item-{n}",
+                    "status": status,
+                    "content": {
+                        "type": "Issue",
+                        "number": n,
+                        "body": body,
+                        "url": f"https://example.test/issues/{n}",
+                    },
+                }
+                for n, status, body in items
+            ]
+        }
+    )
+
+
+def test_dispatcher_starts_ready_issues_up_to_two_slots(stack):
+    run, started, inbox, data, *_ = stack
+    run(
+        board_json=board(
+            (21, "Backlog", READY_BODY),
+            (22, "Ready", READY_BODY),
+            (23, "Ready", READY_BODY),
+            (24, "Ready", READY_BODY),
+        )
+    )
+    assert started() == ["22 0", "23 0"]
+    edits = (data / "edits.txt").read_text()
+    assert "--id item-22" in edits and "--id item-23" in edits and "item-24" not in edits
+    assert "e686d272" in edits
+    assert sum("| READY | builder started from the board" in m for m in inbox()) == 2
+
+
+def test_dispatcher_fills_only_free_slots(stack):
+    run, started, *_ = stack
+    run(running_txt="13\n", board_json=board((22, "Ready", READY_BODY), (23, "Ready", READY_BODY)))
+    assert started() == ["22 0"]
+    started_before = started()
+    run(running_txt="13\n22\n", board_json=board((23, "Ready", READY_BODY)))
+    assert started() == started_before
+
+
+def test_dispatcher_sends_an_issue_without_definition_of_ready_back(stack):
+    run, started, inbox, data, *_ = stack
+    run(board_json=board((25, "Ready", "## Acceptance criteria\n- x works\n")))
+    assert started() == []
+    assert "950dcb0a" in (data / "edits.txt").read_text()
+    assert any(
+        "issue #25 | SKIPPED | not ready, missing a test, a file scope" in m for m in inbox()
+    )
+
+
+def test_dispatcher_does_nothing_when_the_board_is_unreachable(stack):
+    run, started, inbox, data, *_ = stack
+    (data / "board.json").write_text("")
+    run()
+    assert started() == []
+    assert inbox() == []
 
 
 def test_running_builder_is_left_alone(stack):
