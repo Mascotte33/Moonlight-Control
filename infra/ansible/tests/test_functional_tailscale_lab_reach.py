@@ -2,6 +2,7 @@ import itertools
 import subprocess
 
 import pytest
+import tailscale_mirror
 import test_tailscale_role as role
 
 
@@ -27,9 +28,10 @@ def test_lab_without_a_route_to_headscale_fails_in_a_minute_not_at_tailscale_up(
     monkeypatch.setattr(role, "sh", lab_without_reach(calls))
     monkeypatch.setattr(role.time, "monotonic", lambda: next(clock))
     monkeypatch.setattr(role.time, "sleep", lambda _: None)
+    monkeypatch.setattr(tailscale_mirror, "fill", lambda root, codename: None)
     lab = role.Lab(tmp_path)
     with pytest.raises(TimeoutError, match="cannot reach headscale"):
         lab.start()
-    probe = next(c for c in calls if "python3" in c)
+    probe = next(c for c in calls if c[:3] == ("docker", "exec", lab.laptop) and "python3" in c)
     assert f"('{lab.headscale_ip}', 8080)" in probe[-1]
     assert not any("users" in c for c in calls)

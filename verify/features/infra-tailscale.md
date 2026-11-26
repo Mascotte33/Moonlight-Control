@@ -35,7 +35,10 @@ Preconditions:
   `InRelease`, the amd64 and all `Packages` indexes and the newest `tailscale` and
   `tailscale-archive-keyring` packages (sha256 checked against the index; packages cached in
   `~/.cache/mlc-tailscale-mirror`). A container serves them over HTTPS as `pkgs.tailscale.com` on its
-  lab IP only, with a lab-only CA the laptop trusts. The role's URLs, key checksum and apt signature
+  lab IP only, with a lab-only CA the laptop trusts. The files and the CA go into the containers with
+  `docker cp`, not bind mounts, so they arrive even when the daemon cannot see the runner's paths. If
+  the mirror does not answer within 60 s, setup fails with the laptop's probe error, the mirror
+  container's state and exit code, and its log. The role's URLs, key checksum and apt signature
   check are unchanged.
 - **Outage proof.** `test_first_install_rides_out_a_30_second_repository_outage` pauses the mirror,
   unpauses it after 30 s, and runs the role. A pass needs `FAILED - RETRYING` on the key download and

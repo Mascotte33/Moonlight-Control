@@ -110,10 +110,9 @@ class Lab:
             "--cgroupns=host",
             "-v",
             "/sys/fs/cgroup:/sys/fs/cgroup:rw",
-            "-v",
-            f"{tls / 'ca.crt'}:{LAB_CA}:ro",
             LAPTOP_IMAGE,
         )
+        sh("docker", "cp", str(tls / "ca.crt"), f"{self.laptop}:{LAB_CA}")
         self.wait_for(lambda: "listening and serving HTTP" in self.logs(self.headscale))
         self.wait_for(
             lambda: (
@@ -133,7 +132,7 @@ class Lab:
             failure=f"laptop cannot reach headscale on {self.network}; docker lost bridge rules",
         )
         self.on_laptop("update-ca-certificates", check=True)
-        self.wait_for(self.mirror_answers)
+        self.wait_for(self.mirror_answers, explain=self.mirror_problem)
         self.headscale_cli("users", "create", "moonlight")
 
     def start_mirror(self, ip: str, tls: Path) -> None:
@@ -143,20 +142,13 @@ class Lab:
         tailscale_mirror.certificates(tls)
         sh(
             "docker",
-            "run",
-            "-d",
+            "create",
             "--name",
             self.mirror,
             "--network",
             self.network,
             "--ip",
             ip,
-            "-v",
-            f"{root}:/srv:ro",
-            "-v",
-            f"{tls}:/tls:ro",
-            "-v",
-            f"{TESTS / 'tailscale_mirror_serve.py'}:/serve.py:ro",
             "--entrypoint",
             "python3",
             LAPTOP_IMAGE,
@@ -167,11 +159,28 @@ class Lab:
             "/tls/server.crt",
             "/tls/server.key",
         )
+        sh("docker", "cp", f"{root}/.", f"{self.mirror}:/srv")
+        sh("docker", "cp", f"{tls}/.", f"{self.mirror}:/tls")
+        sh("docker", "cp", str(TESTS / "tailscale_mirror_serve.py"), f"{self.mirror}:/serve.py")
+        sh("docker", "start", self.mirror)
 
-    def mirror_answers(self) -> bool:
+    def probe_mirror(self) -> subprocess.CompletedProcess:
         url = f"https://{tailscale_mirror.HOSTNAME}/{tailscale_mirror.SUITE}/dists/noble/InRelease"
         probe = f"import urllib.request; urllib.request.urlopen('{url}', timeout=5)"
-        return self.on_laptop("python3", "-c", probe).returncode == 0
+        return self.on_laptop("python3", "-c", probe)
+
+    def mirror_answers(self) -> bool:
+        return self.probe_mirror().returncode == 0
+
+    def mirror_problem(self) -> str:
+        state_format = "{{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}}"
+        state = sh("docker", "inspect", "-f", state_format, self.mirror, check=False)
+        return (
+            "the repository mirror did not answer"
+            f"\n--- probe from the laptop ---\n{self.probe_mirror().stderr[-2000:]}"
+            f"\n--- mirror container ---\n{state.stdout}{state.stderr}"
+            f"\n--- mirror log ---\n{self.logs(self.mirror)[-4000:]}"
+        )
 
     def stop(self) -> None:
         sh("docker", "rm", "-f", self.laptop, self.headscale, self.mirror, check=False)
@@ -188,11 +197,13 @@ class Lab:
             f"\n--- headscale log ---\n{self.logs(self.headscale)[-4000:]}"
         )
 
-    def wait_for(self, ready, seconds: float = 60, failure: str = "lab not ready") -> None:
+    def wait_for(
+        self, ready, seconds: float = 60, failure: str = "lab not ready", explain=None
+    ) -> None:
         deadline = time.monotonic() + seconds
         while not ready():
             if time.monotonic() > deadline:
-                raise TimeoutError(failure)
+                raise TimeoutError(explain() if explain else failure)
             time.sleep(0.5)
 
     def headscale_cli(self, *args: str) -> dict:
