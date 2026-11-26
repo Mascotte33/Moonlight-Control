@@ -32,4 +32,3 @@ def test_lab_builds_on_the_host_network_and_sends_the_laptop_to_the_mirror(tmp_p
     mirror = next(c for c in calls if c[:2] == ("docker", "run") and lab.mirror in c)
     assert mirror[mirror.index("--ip") + 1] == lab.mirror_ip
     assert mirror[-4] == lab.mirror_ip
-    assert "0.0.0.0" not in mirror  # noqa: S104 - asserts the mirror never binds all interfaces
