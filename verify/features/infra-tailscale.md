@@ -46,7 +46,8 @@ Preconditions:
 ## Gotchas
 
 - Lab containers on some CI runners lose outbound IPv4 for over an hour, which no retry can cover, so
-  the lab never fetches from the internet: only the host does, with its own retries.
+  no container fetches from the internet: the host fills the mirror, and the laptop image is built
+  with `docker build --network host` (apt retries 10 times), so a new Dockerfile also builds there.
 - The laptop image carries `iptables` (the package dependency) and has no Ubuntu sources, so apt in the
   lab sees only the mirror. The image tag is a hash of `laptop.Dockerfile`, so branches with
   different Dockerfiles do not overwrite each other's image.

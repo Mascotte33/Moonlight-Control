@@ -43,6 +43,8 @@ class Lab:
             "docker",
             "build",
             "-q",
+            "--network",
+            "host",
             "-t",
             LAPTOP_IMAGE,
             "-f",
