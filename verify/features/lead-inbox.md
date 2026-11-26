@@ -30,3 +30,4 @@ Preconditions:
 
 - Nothing posts `FUNCTIONAL-TEST: INFRA` until the tester infrastructure verdict lands (PR #61).
 - A `postman.json` from an older postman with `infraHead` but no `infraAt` restarts the 30 min clock.
+- The postman fast-forwards its own clean, detached checkout to origin/main each run; a dirty or branch checkout is left alone.

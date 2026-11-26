@@ -10,6 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = ROOT / "scripts" / "agents"
 PWSH = shutil.which("pwsh")
+GIT = shutil.which("git")
 
 pytestmark = pytest.mark.skipif(PWSH is None, reason="pwsh not installed")
 
@@ -852,3 +853,69 @@ def test_local_runner_probes_github_once_per_day(stack):
     run([])
     assert (data / "var.txt").read_text().strip() == LOCAL_RUNNER
     assert [m.split(" | ")[2] for m in inbox()] == ["INFO"]
+
+
+def _git(cwd, *args):
+    return subprocess.run(  # noqa: S603 - fixed git argv in a temp repo
+        [GIT, "-C", str(cwd), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def _postman_checkout(tmp_path, scripts):
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    repo = tmp_path / "repo"
+    agents = repo / "scripts" / "agents"
+    agents.mkdir(parents=True)
+    for f in scripts.iterdir():
+        shutil.copy(f, agents / f.name)
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "add", ".")
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one")
+    _git(repo, "remote", "add", "origin", str(origin))
+    _git(repo, "push", "-q", "origin", "main")
+    _git(repo, "switch", "-q", "--detach")
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "-q", str(origin), str(other))
+    (other / "new.txt").write_text("x")
+    _git(other, "add", ".")
+    _git(other, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "two")
+    _git(other, "push", "-q", "origin", "main")
+    return repo, _git(other, "rev-parse", "HEAD")
+
+
+def _run_postman(repo, state, env):
+    subprocess.run(  # noqa: S603 - fixed argv, stubbed tools
+        [
+            PWSH,
+            "-NoProfile",
+            "-File",
+            str(repo / "scripts" / "agents" / "postman.ps1"),
+            "-StateDir",
+            str(state),
+        ],
+        env=env,
+        check=True,
+        capture_output=True,
+        timeout=120,
+    )
+
+
+def test_postman_moves_a_clean_detached_checkout_to_latest_main(stack, tmp_path):
+    *_, scripts, state, env = stack
+    repo, latest = _postman_checkout(tmp_path, scripts)
+    _run_postman(repo, state, env)
+    assert _git(repo, "rev-parse", "HEAD") == latest
+
+
+@pytest.mark.parametrize("setup", ["dirty", "branch"])
+def test_postman_leaves_a_dirty_or_branch_checkout_alone(stack, tmp_path, setup):
+    *_, scripts, state, env = stack
+    repo, _ = _postman_checkout(tmp_path, scripts)
+    if setup == "dirty":
+        (repo / "wip.txt").write_text("x")
+    else:
+        _git(repo, "switch", "-q", "-c", "work")
+    before = _git(repo, "rev-parse", "HEAD")
+    _run_postman(repo, state, env)
+    assert _git(repo, "rev-parse", "HEAD") == before
