@@ -11,9 +11,14 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
 - `inbox-infra` `FUNCTIONAL-TEST: INFRA` reruns the tester once per head, then `STALLED` after 30 min without a verdict.
 - `inbox-heartbeat` `wait-inbox.ps1` prints `HEARTBEAT` after 30 min with no messages, never while paused, never
   before waiting messages.
+- `board-dispatch` each postman run starts builders for the top `Ready` issues on project board 1 while fewer
+  than 2 builders run, moves them to `In progress` and sends `dispatcher | issue #n | READY`. An issue without
+  `## Acceptance criteria`, a test or `## Files` goes back to `Backlog` with `SKIPPED`. An issue whose builder already runs, or of another repo, is
+  skipped; a failed board move starts nothing. "Top" is the order `gh project item-list` returns (first 200).
 
 ## How to get to it (user POV)
 
+- https://github.com/users/Mascotte33/projects/1 (board columns).
 - The Lead chat's background `wait-inbox.ps1` output, and `%LOCALAPPDATA%\moonlight-control\inbox`.
 
 ## Driving it with mlc-verify
