@@ -205,6 +205,31 @@ def lab(tmp_path_factory):
         lab.stop()
 
 
+def test_first_install_rides_out_a_30_second_egress_outage(lab):
+    route = lab.on_laptop("ip", "route", "show", "default", check=True).stdout.split()
+    gateway = route[route.index("via") + 1]
+    lab.on_laptop("ip", "route", "del", "default", check=True)
+    try:
+        sh(
+            "docker",
+            "exec",
+            "-d",
+            lab.laptop,
+            "sh",
+            "-c",
+            f"sleep 30 && ip route replace default via {gateway}",
+        )
+        result = lab.play()
+    finally:
+        lab.on_laptop("ip", "route", "replace", "default", "via", gateway, check=True)
+    retrying = "FAILED - RETRYING: [laptop-01]: tailscale : Install the pinned Tailscale apt"
+    assert retrying in result.stdout, result.stdout + result.stderr
+    assert "put a tagged auth key in vault_tailscale_authkey" in result.stdout, (
+        result.stdout + result.stderr
+    )
+    assert lab.on_laptop("tailscale", "version").returncode == 0
+
+
 def test_an_unresponsive_tailscaled_stops_the_role_with_a_clear_message(lab):
     shim = "/usr/local/bin/tailscale"
     lab.on_laptop(

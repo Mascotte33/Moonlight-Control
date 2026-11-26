@@ -7,6 +7,10 @@
     owner: root
     group: root
     mode: "0644"
+  register: tailscale_apt_key_download
+  until: tailscale_apt_key_download is succeeded
+  retries: "{{ tailscale_network_retries }}"
+  delay: "{{ tailscale_network_retry_delay }}"
 
 - name: Add the Tailscale apt repository
   ansible.builtin.apt_repository:
@@ -15,12 +19,20 @@
       https://pkgs.tailscale.com/stable/ubuntu {{ tailscale_apt_codename }} main
     filename: tailscale
     state: present
+  register: tailscale_apt_repository
+  until: tailscale_apt_repository is succeeded
+  retries: "{{ tailscale_network_retries }}"
+  delay: "{{ tailscale_network_retry_delay }}"
 
 - name: Install Tailscale
   ansible.builtin.apt:
     name: tailscale
     state: present
     cache_valid_time: 3600
+  register: tailscale_apt_install
+  until: tailscale_apt_install is succeeded
+  retries: "{{ tailscale_network_retries }}"
+  delay: "{{ tailscale_network_retry_delay }}"
 
 - name: Run tailscaled at boot
   ansible.builtin.systemd_service:
