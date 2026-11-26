@@ -923,3 +923,23 @@ def test_local_runner_probes_github_once_per_day(stack):
     run([])
     assert (data / "var.txt").read_text().strip() == LOCAL_RUNNER
     assert [m.split(" | ")[2] for m in inbox()] == ["INFO"]
+
+
+def test_dispatcher_skipped_issue_does_not_use_a_slot(stack):
+    run, started, inbox, data, *_ = stack
+    run(
+        board_json=board(
+            (31, "Ready", "no sections"),
+            (32, "Ready", READY_BODY),
+            (33, "Ready", READY_BODY),
+        )
+    )
+    assert started() == ["32 0", "33 0"]
+    assert any("issue #31 | SKIPPED" in m for m in inbox())
+
+
+def test_dispatcher_ignores_issues_not_in_ready(stack):
+    run, started, inbox, data, *_ = stack
+    run(board_json=board((41, "In progress", READY_BODY), (42, "Review", READY_BODY)))
+    assert started() == []
+    assert inbox() == []
