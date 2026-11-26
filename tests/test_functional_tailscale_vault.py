@@ -218,3 +218,29 @@ def test_vault_has_the_layout_ansible_vault_writes():
     body = raw.splitlines()[1:]
     assert all(len(line) == 80 for line in body[:-1])
     assert 0 < len(body[-1]) <= 80
+
+
+@needs_ansible
+def test_inventory_default_target_unchanged_without_env(tree_without_vault):
+    env = {k: v for k, v in os.environ.items() if k != "MLC_ANSIBLE_TARGET"}
+    env["ANSIBLE_NOCOLOR"] = "1"
+    shown = subprocess.run(  # noqa: S603
+        [str(ADHOC_BIN), "mint-sim", "-i", "tests/base-inventory.yml", "-m", "debug"]
+        + ["-a", "var=ansible_host", "-e", "ansible_connection=local"],
+        cwd=tree_without_vault,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env=env,
+    )
+    assert '"ansible_host": "mlc-ansible-target"' in shown.stdout, shown.stdout + shown.stderr
+
+
+def test_converge_name_suffix_differs_between_runs():
+    cmd = "od -An -N4 -tx1 /dev/urandom | tr -d ' \\n'"
+    names = {
+        subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, check=True).stdout  # noqa: S603, S607
+        for _ in range(5)
+    }
+    assert len(names) == 5
+    assert all(len(n) == 8 for n in names)
