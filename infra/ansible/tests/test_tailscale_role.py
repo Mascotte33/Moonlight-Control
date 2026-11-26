@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+import tailscale_lab_janitor
 import tailscale_mirror
 
 from mlc.agent.bind import allowed_bind_host
@@ -39,6 +40,7 @@ class Lab:
         self.workdir = workdir
 
     def start(self) -> None:
+        tailscale_lab_janitor.remove_stale_labs(sh)
         sh(
             "docker",
             "build",
@@ -178,6 +180,13 @@ class Lab:
     def logs(self, name: str) -> str:
         result = sh("docker", "logs", name, check=False)
         return result.stdout + result.stderr
+
+    def diagnostics(self) -> str:
+        journal = self.on_laptop("journalctl", "-u", "tailscaled", "--no-pager", "-n", "80")
+        return (
+            f"\n--- tailscaled journal ---\n{journal.stdout}"
+            f"\n--- headscale log ---\n{self.logs(self.headscale)[-4000:]}"
+        )
 
     def wait_for(self, ready, seconds: float = 60, failure: str = "lab not ready") -> None:
         deadline = time.monotonic() + seconds
@@ -324,15 +333,15 @@ def reset_tailscaled(lab: Lab) -> None:
 def test_a_node_joined_without_the_tag_fails_the_key_expiry_check(lab):
     key = lab.auth_key()
     reset_tailscaled(lab)
-    lab.on_laptop(
+    up = lab.on_laptop(
         "tailscale",
         "up",
         f"--auth-key={key}",
         f"--login-server=http://{lab.headscale_ip}:8080",
         "--hostname=laptop-01",
         "--timeout=60s",
-        check=True,
     )
+    assert up.returncode == 0, up.stdout + up.stderr + lab.diagnostics()
     result = lab.play()
     assert result.returncode != 0
     assert "Node key expiry is not disabled" in result.stdout
@@ -342,7 +351,7 @@ def test_a_node_joined_without_the_tag_fails_the_key_expiry_check(lab):
 def test_first_run_joins_tagged_without_key_expiry_and_binds_the_agent(lab):
     key = lab.auth_key("tag:moonlight")
     result = lab.play(tailscale_authkey=key)
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == 0, result.stdout + result.stderr + lab.diagnostics()
     assert recap(result)["changed"] > 0
     assert key not in result.stdout + result.stderr
 
@@ -359,12 +368,12 @@ def test_first_run_joins_tagged_without_key_expiry_and_binds_the_agent(lab):
 
 def test_second_run_changes_nothing(lab):
     result = lab.play(tailscale_authkey=lab.auth_key("tag:moonlight"))
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == 0, result.stdout + result.stderr + lab.diagnostics()
     assert recap(result)["changed"] == 0
     assert recap(result)["failed"] == 0
 
 
 def test_rerun_without_the_vault_key_is_fine_once_joined(lab):
     result = lab.play()
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == 0, result.stdout + result.stderr + lab.diagnostics()
     assert recap(result)["changed"] == 0

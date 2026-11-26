@@ -51,6 +51,11 @@ Preconditions:
 - The laptop image carries `iptables` (the package dependency) and has no Ubuntu sources, so apt in the
   lab sees only the mirror. The image tag is a hash of `laptop.Dockerfile`, so branches with
   different Dockerfiles do not overwrite each other's image.
+- A cancelled or timed-out job never runs the lab's cleanup, so each lab start first removes lab
+  containers and networks (`mlc-ts-*`, `mlc-headscale-*`, `mlc-laptop-*`, `mlc-ts-mirror-*` with an
+  8-hex tag) older than 1 h, unpausing a mirror left paused. Younger labs may belong to a parallel job.
+- A failed join prints the laptop's `tailscaled` journal and the headscale log, and the test's own
+  `tailscale up` gives up after 120 s instead of hanging.
 - The outage test must stay first in the module: it covers the first install, and later tests reuse
   the installed laptop.
 - Never print the auth key; tests assert it is absent from the play output.
