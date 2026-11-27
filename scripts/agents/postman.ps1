@@ -50,9 +50,9 @@ if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
     exit 0
 }
 
-$running = @(wsl.exe -e bash -lc "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]\+' | grep -o '[0-9]\+' | sort -u")
+$running = @(wsl.exe -d Ubuntu-24.04 -e bash -lc "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]\+' | grep -o '[0-9]\+' | sort -u")
 $finished = @()
-$exits = @(wsl.exe -e bash -lc "for f in ~/mlc-builder-*.exit; do [ -e `"`$f`" ] && echo `$(basename `"`$f`" .exit | tr -dc 0-9) `$(cat `"`$f`") && rm `"`$f`"; done")
+$exits = @(wsl.exe -d Ubuntu-24.04 -e bash -lc "for f in ~/mlc-builder-*.exit; do [ -e `"`$f`" ] && echo `$(basename `"`$f`" .exit | tr -dc 0-9) `$(cat `"`$f`") && rm `"`$f`"; done")
 foreach ($e in $exits | Where-Object { $_ }) {
     $n, $code = $e -split " "
     $s = Get-IssueState $n
@@ -64,6 +64,7 @@ foreach ($e in $exits | Where-Object { $_ }) {
     $running += "$n"
 }
 $db.finished = @(@($db.finished) + $finished | Where-Object { $_ } | Select-Object -Unique)
+& (Join-Path $PSScriptRoot "dispatch.ps1") -Running $running -Send ${function:Send-Message}
 
 $prs = @(gh pr list --state open --limit 20 --json number,title,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
@@ -96,6 +97,15 @@ foreach ($pr in $prs) {
     $fromBuilder = $pr.headRefName -match '^claude/issue-(\d+)(\D|$)'
     $n = if ($fromBuilder) { $Matches[1] } else { "pr$($pr.number)" }
     $s = Get-IssueState $n
+    $waiting = @($checks | Where-Object { -not $_.conclusion }).Count -gt 0 -or ($ciGreen -and (-not $review -or -not $test))
+    if ($pr.mergeable -ne "CONFLICTING" -and -not $waiting -and $running -notcontains $n -and $s.updatedHead -ne $pr.headRefOid) {
+        $behind = "$(gh api "repos/{owner}/{repo}/compare/main...$($pr.headRefOid)" --jq .behind_by)".Trim()
+        if ($behind -match '^\d+$' -and [int]$behind -gt 0) {
+            $s | Add-Member updatedHead $pr.headRefOid -Force
+            gh pr update-branch $pr.number | Out-Null
+            if ($LASTEXITCODE -eq 0) { continue }
+        }
+    }
     if (-not $red) {
         if ($test -eq "INFRA") {
             if ($s.infraHead -ne $pr.headRefOid -or -not $s.infraAt) {
@@ -111,6 +121,10 @@ foreach ($pr in $prs) {
             continue
         }
         $old = ([DateTime]::UtcNow - $headAt.ToUniversalTime()).TotalMinutes -gt 30
+        if (-not $old -and $ciGreen -and (-not $review -or -not $test)) {
+            $ai = @("functional-test.yml", "review.yml" | ForEach-Object { gh run list --commit $pr.headRefOid --workflow $_ --limit 1 --json status | ConvertFrom-Json | ForEach-Object { $_ } })
+            $old = $ai.Count -eq 2 -and @($ai | Where-Object { $_.status -ne "completed" }).Count -eq 0
+        }
         $stalled = $ciGreen -and (-not $review -or -not $test) -and $old
         if ($stalled -and $s.rerunHead -ne $pr.headRefOid) {
             $s | Add-Member rerunHead $pr.headRefOid -Force
@@ -127,7 +141,8 @@ foreach ($pr in $prs) {
     if ($running -contains $n -or $s.handledHead -eq $pr.headRefOid) { continue }
     $s.handledHead = $pr.headRefOid
     $why = @(if ($ciRed) { "CI red" }; if ($pr.mergeable -eq "CONFLICTING") { "merge conflict" }; if ($review -eq "CHANGES-REQUESTED") { "REVIEW: CHANGES-REQUESTED" }; if ($test -eq "FAIL") { "FUNCTIONAL-TEST: FAIL" }) -join ", "
-    if ($fromBuilder) { Start-Rung $n $s $why $pr.url } else { Send-Message "postman" "PR #$($pr.number)" "FAILED" "$why; your branch, fix it yourself" $pr.url }
+    if ($fromBuilder -and $why -eq "merge conflict") { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $n -Round 3 }
+    elseif ($fromBuilder) { Start-Rung $n $s $why $pr.url } else { Send-Message "postman" "PR #$($pr.number)" "FAILED" "$why; your branch, fix it yourself" $pr.url }
 }
 
 $openNow = @($prs | ForEach-Object { $_.number })

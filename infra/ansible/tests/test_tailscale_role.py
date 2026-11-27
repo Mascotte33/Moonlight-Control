@@ -20,7 +20,7 @@ HEADSCALE_IMAGE = "headscale/headscale:0.26.1"
 LAPTOP_IMAGE = "mlc-laptop-test"
 
 
-def sh(*args: str, check: bool = True, timeout: int = 600) -> subprocess.CompletedProcess:
+def sh(*args: str, check: bool = True, timeout: int = 120) -> subprocess.CompletedProcess:
     return subprocess.run(args, capture_output=True, text=True, check=check, timeout=timeout)  # noqa: S603
 
 
@@ -42,6 +42,7 @@ class Lab:
             "-f",
             str(TESTS / "laptop.Dockerfile"),
             str(TESTS),
+            timeout=600,
         )
         for octet in random.sample(range(16, 250), 20):
             created = sh(
@@ -89,6 +90,8 @@ class Lab:
             self.network,
             "--ip",
             f"172.30.{octet}.20",
+            "--dns",
+            "127.0.0.1",
             "--privileged",
             "--cgroupns=host",
             "-v",
@@ -102,6 +105,18 @@ class Lab:
                 in {"running", "degraded"}
             )
         )
+        self.wait_for(
+            lambda: (
+                self.on_laptop(
+                    "python3",
+                    "-c",
+                    f"import socket; socket.create_connection(('{self.headscale_ip}', 8080), 3)",
+                ).returncode
+                == 0
+            ),
+            failure=f"laptop cannot reach headscale on {self.network}; docker lost bridge rules",
+        )
+        self.on_laptop("touch", "/var/lib/apt/periodic/update-success-stamp", check=True)
         self.headscale_cli("users", "create", "moonlight")
 
     def stop(self) -> None:
@@ -112,11 +127,11 @@ class Lab:
         result = sh("docker", "logs", name, check=False)
         return result.stdout + result.stderr
 
-    def wait_for(self, ready, seconds: float = 60) -> None:
+    def wait_for(self, ready, seconds: float = 60, failure: str = "lab not ready") -> None:
         deadline = time.monotonic() + seconds
         while not ready():
             if time.monotonic() > deadline:
-                raise TimeoutError("lab did not become ready")
+                raise TimeoutError(failure)
             time.sleep(0.5)
 
     def headscale_cli(self, *args: str) -> dict:
@@ -165,7 +180,7 @@ class Lab:
             cwd=tree,
             capture_output=True,
             text=True,
-            timeout=900,
+            timeout=300,
             env={**os.environ, "ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_NOCOLOR": "1"},
         )
 
@@ -225,20 +240,32 @@ def test_an_untagged_key_is_refused_because_its_node_key_would_expire(lab):
     assert key not in result.stdout + result.stderr
 
 
+def reset_tailscaled(lab: Lab) -> None:
+    lab.on_laptop(
+        "sh",
+        "-c",
+        "systemctl stop tailscaled && rm -f /var/lib/tailscale/tailscaled.state"
+        " && systemctl start tailscaled",
+        check=True,
+    )
+
+
 def test_a_node_joined_without_the_tag_fails_the_key_expiry_check(lab):
     key = lab.auth_key()
+    reset_tailscaled(lab)
     lab.on_laptop(
         "tailscale",
         "up",
         f"--auth-key={key}",
         f"--login-server=http://{lab.headscale_ip}:8080",
         "--hostname=laptop-01",
+        "--timeout=60s",
         check=True,
     )
     result = lab.play()
     assert result.returncode != 0
     assert "Node key expiry is not disabled" in result.stdout
-    lab.on_laptop("tailscale", "logout", check=True)
+    reset_tailscaled(lab)
 
 
 def test_first_run_joins_tagged_without_key_expiry_and_binds_the_agent(lab):

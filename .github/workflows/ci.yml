@@ -9,6 +9,7 @@ concurrency:
 jobs:
   python:
     runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
@@ -18,25 +19,43 @@ jobs:
       - run: uv run pytest -q
   ansible:
     runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
+    timeout-minutes: 12
     defaults:
       run:
         working-directory: infra/ansible
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-      - run: uv sync
-      - run: uv run ansible-galaxy collection install -r requirements.yml
-      - run: uv run ansible-lint
-      - run: uv run pytest -q tests
-      - run: bash scripts/ci/ansible-converge.sh "$RUNNER_TEMP/ansible-converge"
+        with:
+          fetch-depth: 0
+      - id: infra
         working-directory: .
-      - if: always()
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ] || ! git diff --quiet "$BASE" HEAD -- infra scripts/ci .github/workflows/ci.yml src/mlc/agent/bind.py; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.infra.outputs.changed == 'true'
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - if: steps.infra.outputs.changed == 'true'
+        run: uv sync
+      - if: steps.infra.outputs.changed == 'true'
+        run: uv run ansible-galaxy collection install -r requirements.yml
+      - if: steps.infra.outputs.changed == 'true'
+        run: uv run ansible-lint
+      - if: steps.infra.outputs.changed == 'true'
+        run: uv run pytest -q tests
+      - if: steps.infra.outputs.changed == 'true'
+        run: bash scripts/ci/ansible-converge.sh "$RUNNER_TEMP/ansible-converge"
+        working-directory: .
+      - if: always() && steps.infra.outputs.changed == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ansible-converge
           path: ${{ runner.temp }}/ansible-converge
   ansible-role:
     runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0

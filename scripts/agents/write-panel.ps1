@@ -48,7 +48,7 @@ function Get-Activity($assistantLine) {
 function Get-Builders {
     $sh = (Get-Content (Join-Path $PSScriptRoot "builder-status.sh") -Raw) -replace "`r", ""
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($sh))
-    $lines = @(wsl.exe -e bash -c "echo $b64 | base64 -d | bash" 2>$null)
+    $lines = @(wsl.exe -d Ubuntu-24.04 -e bash -c "echo $b64 | base64 -d | bash" 2>$null)
     $info = @{ running = @(); logs = @{} }
     foreach ($line in $lines) {
         if ($line -notmatch '^(\w+) ?(\d*) ?(.*)$') { continue }
@@ -98,7 +98,7 @@ $milestones = @(gh api "repos/{owner}/{repo}/milestones?state=all" | ConvertFrom
 $builderInfo = Get-Builders
 $leadRuns = @(Get-LeadRuns)
 $tokenScript = "/mnt/" + $PSScriptRoot.Substring(0, 1).ToLower() + ($PSScriptRoot.Substring(2) -replace "\\", "/") + "/agent-tokens.py"
-$usage = (wsl.exe -e python3 $tokenScript 2>$null | Out-String | ConvertFrom-Json)
+$usage = (wsl.exe -d Ubuntu-24.04 -e python3 $tokenScript 2>$null | Out-String | ConvertFrom-Json)
 
 function ConvertTo-PrCard($pr) {
     if (-not $pr) { return $null }

@@ -27,11 +27,18 @@ jobs:
         run: |
           git show origin/${{ github.event.repository.default_branch }}:scripts/ci/pr-gate.sh > "$RUNNER_TEMP/pr-gate.sh"
           bash "$RUNNER_TEMP/pr-gate.sh" "$PR"
-      - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.reviewed != 'true'
+      - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.reviewed != 'true' && steps.gate.outputs.carry_review
+        run: |
+          gh pr comment "$PR" --body "REVIEW: ${{ steps.gate.outputs.carry_review }} (carried over from ${{ steps.gate.outputs.carry_from }}: the head only merges the base branch, the PR's own patch is unchanged)
+          <!-- reviewed-sha: ${{ steps.gate.outputs.head }} -->"
+      - id: agent
+        if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.reviewed != 'true' && !steps.gate.outputs.carry_review
+        continue-on-error: true
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          claude_args: --model ${{ steps.gate.outputs.risk == 'high' && 'claude-sonnet-5-5' || 'claude-opus-5-5' }} --effort medium --max-turns 25
+          allowed_bots: claude
+          claude_args: --model ${{ steps.gate.outputs.risk == 'high' && 'claude-sonnet-5-5' || 'claude-opus-5-5' }} --effort medium --max-turns 40
           prompt: |
             You are the independent reviewer for PR #${{ env.PR }}. You did not write this code and have no access
             to the author's reasoning. Read CLAUDE.md (hard rules, code rules) and the risk register in docs/plan.md.
@@ -49,3 +56,25 @@ jobs:
             Post one review comment. List findings as BLOCKING or NON-BLOCKING with file:line and a fix.
             End with exactly two lines: `REVIEW: APPROVE` or `REVIEW: CHANGES-REQUESTED`, then
             `<!-- reviewed-sha: ${{ steps.gate.outputs.head }} -->`. Any BLOCKING finding means CHANGES-REQUESTED.
+      - id: check
+        if: '!cancelled() && steps.agent.outcome != ''skipped'' && steps.agent.outcome'
+        run: |
+          git show origin/${{ github.event.repository.default_branch }}:scripts/ci/require-review-verdict.sh > "$RUNNER_TEMP/require-review-verdict.sh"
+          bash "$RUNNER_TEMP/require-review-verdict.sh" "$PR" "${{ steps.gate.outputs.head }}" check
+      - id: retry
+        if: '!cancelled() && steps.check.outputs.missing == ''true'''
+        continue-on-error: true
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_bots: claude
+          claude_args: --model ${{ steps.gate.outputs.risk == 'high' && 'claude-sonnet-5-5' || 'claude-opus-5-5' }} --effort medium --max-turns 40
+          prompt: |
+            You are the independent reviewer for PR #${{ env.PR }}. A first attempt ended without posting a verdict.
+            Read CLAUDE.md (hard rules, code rules), review `git diff origin/${{ github.event.repository.default_branch }}...HEAD`
+            for safety, security, correctness, tests and code rules, and post ONE review comment by turn 30 at the latest.
+            List findings as BLOCKING or NON-BLOCKING with file:line and a fix.
+            End with exactly two lines: `REVIEW: APPROVE` or `REVIEW: CHANGES-REQUESTED`, then
+            `<!-- reviewed-sha: ${{ steps.gate.outputs.head }} -->`. Any BLOCKING finding means CHANGES-REQUESTED.
+      - if: '!cancelled() && steps.check.outputs.missing == ''true'''
+        run: bash "$RUNNER_TEMP/require-review-verdict.sh" "$PR" "${{ steps.gate.outputs.head }}" "${{ steps.retry.outcome }}"

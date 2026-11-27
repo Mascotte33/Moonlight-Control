@@ -50,3 +50,33 @@ def make_commit(root, message, write=(), delete=(), rename=(), merge=False):
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "--allow-empty", "-m", message)
     return repo, _git(repo, "rev-parse", "HEAD^"), _git(repo, "rev-parse", "HEAD")
+
+
+def make_main_merge(root, edit_merge=False, main_ref=True):
+    repo = root / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "t@example.invalid")
+    _git(repo, "config", "user.name", "t")
+    _git(repo, "config", "commit.gpgsign", "false")
+    for path, text in BASE_FILES.items():
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "checkout", "-q", "-b", "feature")
+    (repo / "src/a.py").write_text("feature\n")
+    _git(repo, "commit", "-q", "-am", "feature")
+    own = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "main")
+    (repo / "tests/test_a.py").write_text("main moved\n")
+    _git(repo, "commit", "-q", "-am", "main")
+    if main_ref:
+        _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(repo, "checkout", "-q", "feature")
+    _git(repo, "merge", "-q", "--no-ff", "--no-commit", "main")
+    if edit_merge:
+        (repo / "src/a.py").write_text("sneaked in\n")
+        _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "Merge main")
+    return repo, own, _git(repo, "rev-parse", "HEAD")

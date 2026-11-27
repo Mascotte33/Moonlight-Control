@@ -46,7 +46,8 @@ def stack(tmp_path):
     state = tmp_path / "state"
     for d in (bin_dir, scripts, data, state):
         d.mkdir()
-    for name in ("postman.ps1", "usage.ps1", "wait-inbox.ps1", "ci-runner-switch.ps1"):
+    agents = ("postman", "usage", "wait-inbox", "ci-runner-switch", "dispatch")
+    for name in (f"{a}.ps1" for a in agents):
         shutil.copy(AGENTS / name, scripts / name)
     (scripts / "start-builder.ps1").write_text(
         f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
@@ -63,13 +64,19 @@ def stack(tmp_path):
         f'  "pr merge") echo "$3" >> "{data}/merged.txt";;\n'
         f'  "pr view") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/view.json";;\n'
         f'  "run list") case "$*" in *--status*) cat "{data}/failed-runs.json";; '
+        f'*"--json status"*) cat "{data}/ai-runs.json";; '
         "*) echo '[{\"databaseId\": 7}]';; esac;;\n"
+        f'  "pr update-branch") [ -e "{data}/update-fails" ] && exit 1; '
+        f'echo "$3" >> "{data}/updated.txt";;\n'
         f'  "run rerun") echo "$3" >> "{data}/rerun.txt";;\n'
         f'  "run view") cat "{data}/run-view.json";;\n'
         f'  "api "*) cat "{data}/annotations.txt";;\n'
         f'  "variable get") [ -e "{data}/var.txt" ] && cat "{data}/var.txt" || exit 1;;\n'
         f'  "variable set") [ -e "{data}/var-locked" ] && exit 1; echo "$5" > "{data}/var.txt";;\n'
         f'  "variable delete") rm -f "{data}/var.txt";;\n'
+        f'  "project item-list") cat "{data}/board.json";;\n'
+        f'  "project item-edit") [ -e "{data}/edit-down" ] && exit 1; '
+        f'echo "$*" >> "{data}/edits.txt";;\n'
         "esac\n"
     )
     (bin_dir / "wsl.exe").write_text(
@@ -86,7 +93,9 @@ def stack(tmp_path):
         (data / name).write_text("")
     (data / "prs.json").write_text("[]")
     (data / "issues.json").write_text("[]")
+    (data / "ai-runs.json").write_text('[{"status": "in_progress"}]')
     (data / "failed-runs.json").write_text("[]")
+    (data / "board.json").write_text('{"items": []}')
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
 
     def run(prs=None, **files):
@@ -240,6 +249,107 @@ def test_infra_state_from_an_older_postman_stalls_once_after_the_restarted_clock
     assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]
     assert "tester rerun gave no verdict" in inbox()[0]
     assert set((data / "rerun.txt").read_text().split()) == {"7"}
+
+
+READY_BODY = "## Acceptance criteria\n- x works, a test covers it\n\n## Files\n- a.py\n"
+
+
+def board(*items):
+    return json.dumps(
+        {
+            "items": [
+                {
+                    "id": f"item-{n}",
+                    "status": status,
+                    "content": {
+                        "type": "Issue",
+                        "number": n,
+                        "body": body,
+                        "url": f"https://example.test/issues/{n}",
+                        "repository": "Mascotte33/Moonlight-Control",
+                    },
+                }
+                for n, status, body in items
+            ]
+        }
+    )
+
+
+def test_dispatcher_starts_ready_issues_up_to_two_slots(stack):
+    run, started, inbox, data, *_ = stack
+    run(
+        board_json=board(
+            (21, "Backlog", READY_BODY),
+            (22, "Ready", READY_BODY),
+            (23, "Ready", READY_BODY),
+            (24, "Ready", READY_BODY),
+        )
+    )
+    assert started() == ["22 0", "23 0"]
+    edits = (data / "edits.txt").read_text()
+    assert "--id item-22" in edits and "--id item-23" in edits and "item-24" not in edits
+    assert "e686d272" in edits
+    assert sum("| READY | builder started from the board" in m for m in inbox()) == 2
+
+
+def test_dispatcher_fills_only_free_slots(stack):
+    run, started, *_ = stack
+    run(running_txt="13\n", board_json=board((22, "Ready", READY_BODY), (23, "Ready", READY_BODY)))
+    assert started() == ["22 0"]
+    started_before = started()
+    run(running_txt="13\n22\n", board_json=board((23, "Ready", READY_BODY)))
+    assert started() == started_before
+
+
+def test_dispatcher_sends_an_issue_without_definition_of_ready_back(stack):
+    run, started, inbox, data, *_ = stack
+    run(board_json=board((25, "Ready", "## Acceptance criteria\n- x works\n")))
+    assert started() == []
+    assert "950dcb0a" in (data / "edits.txt").read_text()
+    assert any(
+        "issue #25 | SKIPPED | not ready, missing a test, a file scope" in m for m in inbox()
+    )
+
+
+def test_dispatcher_skips_an_issue_whose_builder_already_runs(stack):
+    run, started, inbox, data, *_ = stack
+    run(running_txt="22\n", board_json=board((22, "Ready", READY_BODY)))
+    assert started() == []
+    assert not (data / "edits.txt").exists()
+    assert inbox() == []
+
+
+def test_dispatcher_starts_nothing_when_the_board_move_fails(stack):
+    run, started, inbox, data, *_ = stack
+    (data / "edit-down").write_text("")
+    run(board_json=board((22, "Ready", READY_BODY), (25, "Ready", "## Acceptance criteria\n")))
+    assert started() == []
+    assert inbox() == []
+
+
+def test_dispatcher_does_not_count_latest_as_a_test(stack):
+    run, started, inbox, *_ = stack
+    body = "## Acceptance criteria\n- use the latest image\n\n## Files\n- a.py\n"
+    run(board_json=board((26, "Ready", body)))
+    assert started() == []
+    assert any("issue #26 | SKIPPED | not ready, missing a test" in m for m in inbox())
+
+
+def test_dispatcher_ignores_issues_from_other_repos(stack):
+    run, started, inbox, *_ = stack
+    other = json.loads(board((27, "Ready", READY_BODY)))
+    other["items"][0]["content"]["repository"] = "someone/else"
+    run(board_json=json.dumps(other))
+    assert started() == []
+    assert inbox() == []
+
+
+def test_dispatcher_does_nothing_when_the_board_is_unreachable(stack):
+    run, started, inbox, data, *_ = stack
+    (data / "board.json").write_text("")
+    run()
+    assert started() == []
+    assert inbox() == []
 
 
 def test_running_builder_is_left_alone(stack):
@@ -562,7 +672,7 @@ def test_green_pr_that_now_conflicts_gets_a_rebase_round(stack):
     p["mergeable"] = "CONFLICTING"
     run([p])
     assert not (data / "merged.txt").exists()
-    assert started() == ["13 1"]
+    assert started() == ["13 3"]
 
 
 def test_open_pr_that_drops_off_the_list_is_not_reported_failed(stack):
@@ -634,6 +744,40 @@ def test_stalled_rerun_waits_thirty_minutes_after_the_head(stack):
     ]
     run([p])
     assert not (data / "rerun.txt").exists()
+
+
+def test_ai_runs_done_without_a_verdict_stall_at_once(stack):
+    run, _, inbox, data, *_ = stack
+    p = pr(head="r1", review="APPROVE")
+    p["commits"] = [
+        human("r1", at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 600)))
+    ]
+    (data / "ai-runs.json").write_text('[{"status": "completed"}]')
+    run([p])
+    assert (data / "rerun.txt").read_text().split() == ["7"]
+    assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]
+
+
+def test_red_ci_on_a_branch_behind_main_is_updated_not_sent_to_a_fix_round(stack):
+    run, started, inbox, data, *_ = stack
+    run([pr(head="u1", checks="FAILURE")], annotations_txt="3")
+    assert (data / "updated.txt").read_text().split() == ["15"]
+    assert started() == []
+    assert inbox() == []
+
+
+def test_red_ci_on_an_up_to_date_branch_still_gets_a_fix_round(stack):
+    run, started, _, data, *_ = stack
+    run([pr(head="u1", checks="FAILURE")], annotations_txt="0")
+    assert not (data / "updated.txt").exists()
+    assert started() != []
+
+
+def test_failed_branch_update_falls_back_to_a_fix_round(stack):
+    run, started, _, data, *_ = stack
+    (data / "update-fails").write_text("")
+    run([pr(head="u1", checks="FAILURE")], annotations_txt="3")
+    assert started() != []
 
 
 def test_stalled_rerun_happens_again_for_a_new_head(stack):
@@ -928,3 +1072,51 @@ def test_postman_keeps_checkout_when_origin_is_unreachable(stack, tmp_path):
     before = _git(repo, "rev-parse", "HEAD")
     _run_postman(repo, state, env)
     assert _git(repo, "rev-parse", "HEAD") == before
+
+
+def test_dispatcher_skipped_issue_does_not_use_a_slot(stack):
+    run, started, inbox, data, *_ = stack
+    run(
+        board_json=board(
+            (31, "Ready", "no sections"),
+            (32, "Ready", READY_BODY),
+            (33, "Ready", READY_BODY),
+        )
+    )
+    assert started() == ["32 0", "33 0"]
+    assert any("issue #31 | SKIPPED" in m for m in inbox())
+
+
+def test_dispatcher_ignores_issues_not_in_ready(stack):
+    run, started, inbox, data, *_ = stack
+    run(board_json=board((41, "In progress", READY_BODY), (42, "Review", READY_BODY)))
+    assert started() == []
+    assert inbox() == []
+
+
+def test_conflict_rebase_round_does_not_climb_the_ladder(stack):
+    run, started, *_ = stack
+    p = pr(head="c1", review="APPROVE", test="PASS")
+    p["mergeable"] = "CONFLICTING"
+    run([p])
+    run([pr(head="c2", checks="FAILURE")])
+    assert started() == ["13 3", "13 1"]
+
+
+def test_judged_pr_behind_main_is_updated_before_it_goes_red(stack):
+    run, started, inbox, data, *_ = stack
+    p = pr(head="b1", review="APPROVE", test="PASS")
+    p["statusCheckRollup"] = []
+    run([p], annotations_txt="4")
+    run([p], annotations_txt="4")
+    assert (data / "updated.txt").read_text().split() == ["15"]
+    assert started() == []
+
+
+def test_pr_with_pending_checks_or_missing_verdicts_is_not_updated(stack):
+    run, _, _, data, *_ = stack
+    pending = pr(head="p1")
+    pending["statusCheckRollup"].append({"name": "ansible", "conclusion": ""})
+    unjudged = pr(number=16, head="p2", branch="claude/issue-14", review="APPROVE")
+    run([pending, unjudged], annotations_txt="4")
+    assert not (data / "updated.txt").exists()

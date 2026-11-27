@@ -4,6 +4,7 @@ tailscale_hostname: "{{ inventory_hostname_short }}"
 tailscale_tags:
   - tag:moonlight
 tailscale_login_server: ""
+tailscale_up_timeout: 60s
 tailscale_apt_codename: noble
 tailscale_apt_key_sha256: 3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39
 tailscale_apt_keyring: /usr/share/keyrings/tailscale-archive-keyring.gpg

@@ -65,6 +65,7 @@
           - --auth-key=file:{{ tailscale_authkey_file.path }}
           - --hostname={{ tailscale_hostname }}
           - --advertise-tags={{ tailscale_tags | join(',') }}
+          - --timeout={{ tailscale_up_timeout }}
         tailscale_login_argv: "{{ ['--login-server=' ~ tailscale_login_server] if tailscale_login_server else [] }}"
       changed_when: true
 

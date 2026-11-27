@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from git_commit_repo import make_commit
+from git_commit_repo import make_commit, make_main_merge
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "ci" / "pr-gate.sh"
 HEAD = "a" * 40
@@ -55,8 +55,9 @@ def run_gate(
     delete=(),
     rename=(),
     merge=False,
+    made=None,
 ):
-    repo, parent, head = make_commit(tmp_path, message, write, delete, rename, merge)
+    repo, parent, head = made or make_commit(tmp_path, message, write, delete, rename, merge)
     real = {HEAD: head, PARENT: parent}
     bindir = tmp_path / "bin"
     bindir.mkdir()
@@ -261,3 +262,40 @@ def test_own_head_is_false_when_the_head_is_not_in_the_checkout(tmp_path):
 def test_own_head_is_false_unless_every_condition_holds(tmp_path, kwargs):
     args = {"message": OWN, "comments": PARENT_TESTED, **kwargs}
     assert run_gate(tmp_path, ["src/a.py"], **args)["own_head"] == "false"
+
+
+PARENT_JUDGED = [
+    f"REVIEW: APPROVE\n<!-- reviewed-sha: {PARENT} -->",
+    f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {PARENT} -->",
+]
+
+
+def test_merge_of_main_carries_the_verdicts_of_the_prs_own_head(tmp_path):
+    made = make_main_merge(tmp_path)
+    got = run_gate(tmp_path, ["src/a.py"], PARENT_JUDGED, made=made)
+    assert got["carry_from"] == PARENT
+    assert got["carry_review"] == "APPROVE"
+    assert got["carry_test"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "kwargs,comments",
+    [
+        ({"edit_merge": True}, PARENT_JUDGED),
+        ({"main_ref": False}, PARENT_JUDGED),
+        ({}, [("Mascotte33", c) for c in PARENT_JUDGED]),
+        ({}, [f"FUNCTIONAL-TEST: FAIL\n<!-- tester-fallback-sha: {PARENT} -->"]),
+    ],
+    ids=["merge-changes-the-patch", "merged-branch-not-main", "untrusted", "fallback-only"],
+)
+def test_no_carry_unless_the_merge_only_brings_main(tmp_path, kwargs, comments):
+    made = make_main_merge(tmp_path, **kwargs)
+    got = run_gate(tmp_path, ["src/a.py"], comments, made=made)
+    assert got["carry_review"] == ""
+    assert got["carry_test"] == ""
+
+
+def test_plain_commit_has_no_carry(tmp_path):
+    got = run_gate(tmp_path, ["src/a.py"], PARENT_JUDGED)
+    assert got["carry_from"] == ""
+    assert got["carry_review"] == ""

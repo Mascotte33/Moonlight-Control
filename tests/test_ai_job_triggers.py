@@ -211,9 +211,9 @@ def test_tester_runs_once_per_head_sha_and_not_on_its_own_commit():
 
 
 def _verdict_step():
-    return next(
+    return [
         s for s in _job("functional-test")["steps"] if "require-test-verdict.sh" in s.get("run", "")
-    )
+    ][-1]
 
 
 @pytest.mark.parametrize(
@@ -270,3 +270,43 @@ def test_evaluator_matches_the_old_actor_filter_so_this_suite_would_catch_it():
     )
     assert not evaluate(old, _run())
     assert evaluate(old, _run(actor="Mascotte33"))
+
+
+def _after(agent, missing=None):
+    ctx = _gate()
+    ctx["steps"]["agent"]["outcome"] = agent
+    ctx["steps"]["check"] = {"outputs": {"missing": missing}}
+    return ctx
+
+
+def _step(name, key):
+    return next(s for s in _job(name)["steps"] if s.get("id") == key)
+
+
+@pytest.mark.parametrize("name", WORKFLOWS)
+def test_agent_failure_does_not_stop_the_verdict_check(name):
+    assert _agent_step(name)["continue-on-error"] is True
+    assert _agent_step(name)["with"]["allowed_bots"] == "claude"
+
+
+@pytest.mark.parametrize("name", WORKFLOWS)
+def test_missing_verdict_gets_one_retry_then_a_fallback(name):
+    check, retry = _step(name, "check"), _step(name, "retry")
+    assert "check" in check["run"] and "git show origin/" in check["run"]
+    assert evaluate(check["if"], _after("failure"))
+    assert not evaluate(check["if"], _after("skipped"))
+    assert evaluate(retry["if"], _after("success", "true"))
+    assert not evaluate(retry["if"], _after("success", "false"))
+    assert "steps.gate.outputs.head" in retry["with"]["prompt"]
+    steps = _job(name)["steps"]
+    assert steps.index(check) < steps.index(retry) < len(steps) - 1
+
+
+@pytest.mark.parametrize("name,kind", [("review", "review"), ("functional-test", "test")])
+def test_merge_of_main_carries_the_verdict_instead_of_running_the_agent(name, kind):
+    carried = _gate(**{f"carry_{kind}": "APPROVE" if kind == "review" else "PASS"})
+    assert not evaluate(_agent_step(name)["if"], carried)
+    carry = next(s for s in _job(name)["steps"] if f"carry_{kind}" in s.get("run", ""))
+    assert evaluate(carry["if"], carried)
+    assert not evaluate(carry["if"], _gate())
+    assert "-sha: ${{ steps.gate.outputs.head }}" in carry["run"]
