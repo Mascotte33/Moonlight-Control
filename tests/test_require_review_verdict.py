@@ -13,7 +13,8 @@ def review_script(monkeypatch):
 @pytest.mark.parametrize("verdict", ["APPROVE", "CHANGES-REQUESTED"])
 @pytest.mark.parametrize("outcome", ["check", "failure"])
 def test_existing_review_for_head_posts_nothing(tmp_path, verdict, outcome):
-    assert base.run(tmp_path, [f"REVIEW: {verdict}\n<!-- reviewed-sha: {HEAD} -->"], outcome) is None
+    body = f"REVIEW: {verdict}\n<!-- reviewed-sha: {HEAD} -->"
+    assert base.run(tmp_path, [body], outcome) is None
 
 
 @pytest.mark.parametrize(
