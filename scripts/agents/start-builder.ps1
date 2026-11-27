@@ -3,7 +3,7 @@ $task = switch ($Round) {
     0 { "Implement issue #$Issue (if its PR exists and has merge conflicts, rebase it on origin/main first), open its PR, update verify/features/ and prove it with verify/scripts/mlc-verify, mark the PR ready and stop." }
     1 { "Fix round for issue #${Issue}: rebase its PR on origin/main if it conflicts, then read the newest REVIEW and FUNCTIONAL-TEST verdict comments and the failed CI log on the PR (gh pr view --comments, gh run view --log-failed) and fix every finding in them, nothing else. Push and stop." }
     2 { "Second fix round for issue #${Issue}: the previous fix round did not make the PR green. Read every verdict comment and failed CI log on the PR from the start, find why the earlier approach failed, and fix it a different way. Push and stop." }
-    3 { "Rebase round for issue #${Issue}: its PR has merge conflicts with main. Rebase it on origin/main, resolve every conflict keeping both sides' intent, run uv run pytest -q, force-push with lease and stop. Change nothing else." }
+    3 { "Rebase round for issue #${Issue}: its PR has merge conflicts with main. Rebase it on origin/main, resolve every conflict keeping the intent of both sides, run uv run pytest -q, force-push with lease and stop. Change nothing else." }
 }
 $prompt = "You are the builder agent (.claude/agents/builder.md). $task Do not wait for CI or reviews."
 $tools = "'Bash(git *)' 'Bash(gh *)' 'Bash(uv *)' 'Bash(verify/scripts/mlc-verify *)' 'Bash(docker *)' 'Bash(scripts/ci/*)' 'Bash(bash scripts/ci/*)' Read Glob Grep Edit Write"
