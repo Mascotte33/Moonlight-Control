@@ -16,9 +16,10 @@ def test_every_wsl_call_names_the_mlc_distro_never_the_default_game_distro():
 
 def test_agent_instructions_never_call_wsl_without_the_mlc_distro():
     root = SCRIPTS.parent / ".claude"
+    unpinned = re.compile(r"\bwsl(\.exe)?\s+(?!-d Ubuntu-24\.04)\S+")
     offenders = [
         f"{doc.name}: {m.group(0)}"
         for doc in root.rglob("*.md")
-        for m in re.finditer(r"\bwsl(\.exe)?\s+(?!-d Ubuntu-24\.04)\S+", doc.read_text(encoding="utf-8"))
+        for m in unpinned.finditer(doc.read_text(encoding="utf-8"))
     ]
     assert offenders == []
