@@ -4,3 +4,4 @@
 {"date":"2026-11-27","commit":"a160950","by":"lead","what":"round-3 builder prompt had an apostrophe that broke bash single quotes so builders never started; regression test for every round prompt"}
 {"date":"2026-11-27","commit":"01808f2","by":"lead","what":"builder harness test read a shifted wsl argument after distro pinning; pwsh tests are skipped on the CI VM so it went unseen"}
 {"date":"2026-11-27","commit":"054076e","by":"lead","what":"builders on a deny-list settings file instead of an allow-list; claude-code-setup plugin off for builders; live-checked gh pr merge is refused"}
+{"date":"2026-11-27","commit":"-","by":"lead","what":"powershell 7.7 (snap) installed on CI VM mlc-ci so pwsh tests run in CI instead of skipping; systemd daemon-reload for runners"}
