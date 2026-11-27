@@ -5,3 +5,4 @@
 {"date":"2026-11-27","commit":"01808f2","by":"lead","what":"builder harness test read a shifted wsl argument after distro pinning; pwsh tests are skipped on the CI VM so it went unseen"}
 {"date":"2026-11-27","commit":"054076e","by":"lead","what":"builders on a deny-list settings file instead of an allow-list; claude-code-setup plugin off for builders; live-checked gh pr merge is refused"}
 {"date":"2026-11-27","commit":"-","by":"lead","what":"powershell 7.7 (snap) installed on CI VM mlc-ci so pwsh tests run in CI instead of skipping; systemd daemon-reload for runners"}
+{"date":"2026-11-28","change":"apt install gh on mlc-ci","why":"AI jobs failed with gh: command not found (exit 127) on the VM runners","issue":77}
