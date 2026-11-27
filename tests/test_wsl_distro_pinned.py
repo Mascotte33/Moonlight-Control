@@ -12,3 +12,13 @@ def test_every_wsl_call_names_the_mlc_distro_never_the_default_game_distro():
                 if re.search(r"\bwsl(\.exe)?\s+-|Start-Process\s+wsl", line):
                     offenders.append(f"{script.name}:{number}: {line.strip()}")
     assert offenders == []
+
+
+def test_agent_instructions_never_call_wsl_without_the_mlc_distro():
+    root = SCRIPTS.parent / ".claude"
+    offenders = [
+        f"{doc.name}: {m.group(0)}"
+        for doc in root.rglob("*.md")
+        for m in re.finditer(r"\bwsl(\.exe)?\s+(?!-d Ubuntu-24\.04)\S+", doc.read_text(encoding="utf-8"))
+    ]
+    assert offenders == []

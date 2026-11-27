@@ -32,10 +32,11 @@ with the `needs-human` label; tell the sender so. Never end a run with an unansw
    acceptance criteria, the risk-register entries it touches, the feature-map files involved, and "Files likely involved". Size it so a builder finishes in about 60 turns; split bigger work into several issues.
    Label `agent-ready`, add `safety-critical` for safety, firmware, input path, auth, network, contract, machine-changing Ansible,
    and `machine` when it needs the real machine. Put it in milestone "Phase N".
-4. Builders: keep at most 3 builders running. A builder is running when
-   `wsl -e bash -lc "pgrep -af 'claude -p.*--agent builder'"` lists its issue number. For each free slot take the
-   oldest `agent-ready` issue without `machine`, label it `in-progress`, and run
-   `powershell -File scripts/agents/start-builder.ps1 -Issue <n>` (builder runs in WSL in its own worktree).
+4. Builders: the dispatcher (scripts/agents/dispatch.ps1, run by the postman) starts builders from issues in the
+   project board's Ready column, 2 at a time, and sends an issue without acceptance criteria, a test or a "## Files"
+   section back to Backlog. You move complete `agent-ready` issues without `machine` to Ready, oldest first.
+   A builder is running when `wsl -d Ubuntu-24.04 -e bash -lc "pgrep -af 'claude -p.*--agent builder'"` lists its
+   issue number. Never call bare `wsl`: the default distro is the game cluster.
    Never restart a builder for red CI, conflicts or a verdict: the postman does that. Restart one only for an
    `in-progress` issue whose PR is still a draft and has no running builder.
    Inbox `FAILED ... rung 3`: close the PR and split the issue into 2-3 smaller `agent-ready` issues.
@@ -58,7 +59,7 @@ with the `needs-human` label; tell the sender so. Never end a run with an unansw
    number. Otherwise do nothing for it.
 6a. Phase review: when a phase milestone has just closed and has no `Phase N review` issue, call the `auditor`
    subagent once with: "Review phase N. From its merged PRs, metrics.jsonl rows, review and test comments and
-   `wsl python3 scripts/agents/agent-tokens.py`, list (1) every error and fix round, its root cause and how it could
+   `wsl -d Ubuntu-24.04 python3 scripts/agents/agent-tokens.py`, list (1) every error and fix round, its root cause and how it could
    have been avoided, (2) where tokens were spent and how the same work could have cost less (smaller model or
    effort, fewer turns, shorter reads, a script instead of an agent). For each fix, open one issue labelled
    `phase-review` and `agent-ready` with the concrete change and how to measure it." It opens a `Phase N review`
@@ -73,7 +74,7 @@ with the `needs-human` label; tell the sender so. Never end a run with an unansw
    phases, needs_you [{agent, title, why, url}], agents [{role, state, task, pct, url, updated_at, tokens_last, tokens_total, cost_last, cost_total, runs}] with role one of lead,
    builder, tester, reviewer, operator, auditor, retro and state one of working, needs, failed, idle, off. A builder's pct is
    the share of ticked boxes in its PR's "Progress" checklist.
-   Add usage from `wsl python3 /mnt/c/Users/kamil/moonlight-control/scripts/agents/agent-tokens.py` (JSON per role): copy
+   Add usage from `wsl -d Ubuntu-24.04 python3 /mnt/c/Users/kamil/moonlight-control/scripts/agents/agent-tokens.py` (JSON per role): copy
    tokens_last, tokens_total, cost_last, cost_total, runs into that role's agent entry as they are.
 
 ## Cost rules
