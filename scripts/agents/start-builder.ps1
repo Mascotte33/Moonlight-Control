@@ -10,4 +10,4 @@ $tools = "'Bash(git *)' 'Bash(gh *)' 'Bash(uv *)' 'Bash(verify/scripts/mlc-verif
 $labels = (gh issue view $Issue --json labels | ConvertFrom-Json).labels.name
 $model = if ($labels -contains "safety-critical") { "claude-opus-5-5" } else { "claude-sonnet-5-5" }
 $cmd ="cd ~/moonlight-control && git fetch -q origin main && (git worktree add -B claude/issue-$Issue ~/mlc-builder-$Issue origin/main 2>/dev/null || true) && cd ~/mlc-builder-$Issue && c= && { ls ~/.claude/projects/-root-mlc-builder-$Issue/*.jsonl >/dev/null 2>&1 && c=--continue || true; } && echo START `$(date +%s) `$c >> ~/mlc-builder-$Issue.log && claude -p '$prompt' `$c --agent builder --model $model --effort medium --max-turns 60 --output-format stream-json --verbose --permission-mode acceptEdits --allowedTools $tools < /dev/null >> ~/mlc-builder-$Issue.log 2>&1; r=`$?; echo `$r > ~/mlc-builder-$Issue.exit; exit `$r"
-Start-Process wsl.exe -ArgumentList '-e', 'bash', '-lc', "`"$cmd`"" -WindowStyle Hidden
+Start-Process wsl.exe -ArgumentList '-d', 'Ubuntu-24.04', '-e', 'bash', '-lc', "`"$cmd`"" -WindowStyle Hidden

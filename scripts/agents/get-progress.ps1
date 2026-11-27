@@ -15,8 +15,8 @@ $previousWslEnv = $env:WSLENV
 $env:WSLENV = if ($previousWslEnv) { "${previousWslEnv}:GH_REPO:GH_TOKEN" } else { "GH_REPO:GH_TOKEN" }
 $errorLog = Join-Path (Split-Path $EvidenceDir) "progress-errors.log"
 try {
-    wsl.exe -e python3 $fetch $evidence 2>$errorLog | Out-Null
-    $progress = wsl.exe -e python3 $snapshot $evidence 2>>$errorLog | Out-String | ConvertFrom-Json
+    wsl.exe -d Ubuntu-24.04 -e python3 $fetch $evidence 2>$errorLog | Out-Null
+    $progress = wsl.exe -d Ubuntu-24.04 -e python3 $snapshot $evidence 2>>$errorLog | Out-String | ConvertFrom-Json
 }
 catch { $progress = $null }
 finally {
