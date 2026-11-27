@@ -179,3 +179,14 @@ def test_infra_never_turns_live_mode_on():
     for path in ANSIBLE.rglob("*"):
         if path.is_file() and ".collections" not in path.parts:
             assert "live_mode" not in path.read_text(errors="ignore"), path
+
+
+def test_tailscale_up_gives_up_instead_of_blocking_forever():
+    up = next(t for t in flatten(tasks("join.yml")) if t.get("name") == "Run tailscale up")
+    assert "--timeout={{ tailscale_up_timeout }}" in up["vars"]["tailscale_up_argv"]
+    assert load(ROLE / "defaults" / "main.yml")["tailscale_up_timeout"] == "60s"
+
+
+def test_every_ci_job_has_a_short_timeout():
+    jobs = load(REPO / ".github" / "workflows" / "ci.yml")["jobs"]
+    assert all(0 < job["timeout-minutes"] <= 15 for job in jobs.values())
