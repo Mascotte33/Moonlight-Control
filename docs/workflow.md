@@ -32,7 +32,7 @@ Agent tooling fixes the Lead pushes straight to main get a row in `direct-change
 | A wsl call without a distro | MLC lands in the game cluster | `test_wsl_distro_pinned.py` for scripts and agent docs |
 | Prompt text breaks shell quoting | Builder never starts, no log | `test_builder_prompts_quote_safe.py`; postman `STALLED` after no log |
 | Runners die or queue | PRs wait silently | Runners restart always; queued over 2 min means check runners |
-| Tests skipped where tools are missing | Broken harness unseen (pwsh tests skip on the VM) | Builders run the full suite in WSL, where pwsh exists |
+| Tests skipped where tools are missing | Broken harness unseen | pwsh installed on `mlc-ci` (snap) so pwsh tests run in CI; VM setup is still by hand |
 | AI job ends without a verdict | PR stalls | Postman reruns once, then Needs you |
 | Usage limit mid-run | Half-done round | Postman pauses all and resumes after reset |
 | Conflicts between parallel PRs | Red stale branches | Round 3 rebase; dispatcher runs 2 builders at a time |
