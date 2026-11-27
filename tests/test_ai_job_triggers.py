@@ -286,7 +286,6 @@ def _step(name, key):
 @pytest.mark.parametrize("name", WORKFLOWS)
 def test_agent_failure_does_not_stop_the_verdict_check(name):
     assert _agent_step(name)["continue-on-error"] is True
-    assert _agent_step(name)["with"]["allowed_bots"] == "claude"
 
 
 @pytest.mark.parametrize("name", WORKFLOWS)
@@ -310,3 +309,26 @@ def test_merge_of_main_carries_the_verdict_instead_of_running_the_agent(name, ki
     assert evaluate(carry["if"], carried)
     assert not evaluate(carry["if"], _gate())
     assert "-sha: ${{ steps.gate.outputs.head }}" in carry["run"]
+
+
+def test_tester_does_not_run_on_a_bot_pushed_head_and_the_fallback_names_it():
+    cond = _agent_step("functional-test")["if"]
+    assert not evaluate(cond, _gate(bot_head="true"))
+    assert evaluate(_verdict_step()["if"], _gate(bot_head="true"))
+    outcome = _verdict_step()["env"]["OUTCOME"]
+    assert "'bot-head'" in outcome
+    assert outcome.index("'own-head'") < outcome.index("'bot-head'")
+
+
+def test_tester_gate_gets_the_actor_that_claude_code_action_checks():
+    gate = next(s for s in _job("functional-test")["steps"] if s.get("id") == "gate")
+    assert gate["env"]["ACTOR"] == "${{ github.actor }}"
+
+
+def test_tester_never_allows_bots_so_its_own_push_cannot_start_it_again():
+    assert "allowed_bots" not in _agent_step("functional-test")["with"]
+
+
+def test_reviewer_allows_the_tester_bots_and_cannot_push():
+    assert _agent_step("review")["with"]["allowed_bots"] == "claude,github-actions"
+    assert _workflow("review")["permissions"]["contents"] == "read"

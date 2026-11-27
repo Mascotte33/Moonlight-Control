@@ -14,11 +14,18 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   step is then skipped, so nothing loops. Other authors and quoted verdicts never count.
 - `ai-own-commit` the head is not retested only when its subject starts `test: functional coverage for #<n>`,
   its GitHub author is one of those bots, it is not a merge, `git diff --no-renames --name-only <parent> <head>`
-  in the checkout lists only `tests/` paths (a rename out of `src/` shows the deleted `src/` path), and its
-  parent has a trusted PASS or FAIL; that parent verdict is carried over with the new `tested-sha`. Anything
-  else, including a head missing from the checkout, runs the tester.
+  in the checkout lists only paths inside a `tests/` directory anywhere (e.g. `tests/`, `infra/ansible/tests/`;
+  never under a top-level dot directory such as `.github/` or `.claude/`; a rename out of `src/` shows the
+  deleted `src/` path), and its parent has a trusted PASS or FAIL; that parent verdict is carried over with
+  the new `tested-sha`. Anything else, including a head missing from the checkout, runs the tester.
+- `ai-bot-head` claude-code-action refuses runs whose `github.actor` is a bot. The tester gate gets
+  `ACTOR=${{ github.actor }}` and reports `bot_head=true` for a `[bot]` actor when the head is not the tester's
+  own commit; the tester agent is then skipped and `require-test-verdict.sh` posts `FUNCTIONAL-TEST: FAIL (head
+  ... was pushed by a bot ...)` with `tester-fallback-sha`, so a later builder or owner push retests. The tester
+  never sets `allowed_bots`, so its own push cannot restart it. The reviewer sets
+  `allowed_bots: claude,github-actions`; it has `contents: read` and comments do not trigger CI, so no loop.
 - `ai-verdict-always` `require-test-verdict.sh` runs after the tester unless cancelled and posts
-  `FUNCTIONAL-TEST: FAIL` with `tester-fallback-sha` when no verdict exists for the head.
+  `FUNCTIONAL-TEST: INFRA` with `tester-fallback-sha` when no verdict exists for the head; postman reruns the tester once per head and reports STALLED if it stays INFRA. A PR already merged or closed gets no fallback.
 
 ## How to get to it (user POV)
 
@@ -34,9 +41,10 @@ Preconditions:
 
 - **Trigger matrix.** `uv run pytest -q tests/test_ai_job_triggers.py` evaluates each job `if` for bot, human
   and rerun actors and for red CI, push to main and no PR.
-- **Gate outputs.** `uv run pytest -q tests/test_pr_gate_functional.py` covers `reviewed`, `tested`, `own_head`.
-- **Verdict fallback.** `uv run pytest -q tests/test_require_test_verdict.py` covers present, missing and
-  carried verdicts.
+- **Gate outputs.** `uv run pytest -q tests/test_pr_gate_functional.py` covers `reviewed`, `tested`, `own_head`
+  (any `tests/` directory) and `bot_head`.
+- **Verdict fallback.** `uv run pytest -q tests/test_require_test_verdict.py` covers present, missing,
+  carried and bot-head verdicts.
 - **Lint.** `uv run actionlint` passes.
 - **Safety.** `mlc-verify http /state ai-checks-state`; `live_mode` is `false`.
 

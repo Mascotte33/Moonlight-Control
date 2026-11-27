@@ -39,7 +39,12 @@ if ids=$(git rev-list --parents -n1 "$head" 2>/dev/null); then
   fi
 fi
 tests_only=false
-if [ -n "$changed" ] && ! grep -qv '^tests/' <<<"$changed"; then tests_only=true; fi
+if [ -n "$changed" ]; then
+  tests_only=true
+  while IFS= read -r p; do
+    if [[ "$p" == .* ]] || [[ ! "$p" =~ (^|/)tests/ ]]; then tests_only=false; fi
+  done <<<"$changed"
+fi
 own_head=false
 if [ "$tests_only" = true ] && [[ "$subject" == "test: functional coverage for #"* ]] \
   && author=$(gh api "repos/$repo/commits/$head" --jq '.author.login // ""') \
@@ -67,6 +72,8 @@ if ids=$(git rev-list --parents -n1 "$head" 2>/dev/null); then
     carry_test=$(verdict_of FUNCTIONAL-TEST "PASS|FAIL|SKIPPED" tested "$carry_from")
   fi
 fi
+bot_head=false
+if [ "$own_head" = false ] && [[ "${ACTOR:-}" == *"[bot]" ]]; then bot_head=true; fi
 {
   echo "carry_from=$carry_from"
   echo "carry_review=$carry_review"
@@ -79,5 +86,6 @@ fi
   echo "reviewed=$reviewed"
   echo "tested=$tested"
   echo "own_head=$own_head"
+  echo "bot_head=$bot_head"
   echo "parent=$parent"
 } >>"$GITHUB_OUTPUT"
