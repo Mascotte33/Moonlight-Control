@@ -16,7 +16,7 @@ param($Issue, $Script)
 function gh { '{"labels":[]}' }
 function Start-Process {
     param($FilePath, $ArgumentList, $WindowStyle)
-    Set-Content -Path $env:CAPTURE -Value $ArgumentList[3]
+    Set-Content -Path $env:CAPTURE -Value $ArgumentList[-1]
 }
 & $Script -Issue $Issue
 """
