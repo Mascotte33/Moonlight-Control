@@ -14,7 +14,13 @@ verdict_for() {
     <<<"$bodies"
 }
 if [ -n "$(verdict_for "$head")" ]; then
+  echo "missing=false" >>"${GITHUB_OUTPUT:-/dev/null}"
   echo "verdict present for $head"
+  exit 0
+fi
+if [ "$outcome" = "check" ]; then
+  echo "missing=true" >>"${GITHUB_OUTPUT:-/dev/null}"
+  echo "no verdict yet for $head"
   exit 0
 fi
 if [ "$outcome" = "own-head" ]; then

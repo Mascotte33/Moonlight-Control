@@ -28,13 +28,19 @@ jobs:
         run: |
           git show origin/${{ github.event.repository.default_branch }}:scripts/ci/pr-gate.sh > "$RUNNER_TEMP/pr-gate.sh"
           bash "$RUNNER_TEMP/pr-gate.sh" "$PR"
-      - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true'
+      - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true' && steps.gate.outputs.carry_test
+        run: |
+          gh pr comment "$PR" --body "FUNCTIONAL-TEST: ${{ steps.gate.outputs.carry_test }} (carried over from ${{ steps.gate.outputs.carry_from }}: the head only merges the base branch, the PR's own patch is unchanged)
+          <!-- tested-sha: ${{ steps.gate.outputs.head }} -->"
+      - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true' && !steps.gate.outputs.carry_test
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - id: agent
-        if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true'
+        if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true' && !steps.gate.outputs.carry_test
+        continue-on-error: true
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_bots: claude
           claude_args: >-
             --model ${{ steps.gate.outputs.risk == 'high' && 'claude-opus-5-5' || 'claude-sonnet-5-5' }}
             --effort medium
@@ -46,9 +52,33 @@ jobs:
             End your verdict comment with exactly `<!-- tested-sha: ${{ steps.gate.outputs.head }} -->`.
       - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'false' && steps.gate.outputs.tested != 'true'
         run: 'gh pr comment "$PR" --body "FUNCTIONAL-TEST: SKIPPED (only docs or agent files changed; nothing runnable to test)<!-- tested-sha: ${{ steps.gate.outputs.head }} -->"'
-      - if: '!cancelled() && steps.gate.outputs.draft == ''false'' && steps.gate.outputs.testable == ''true'' && steps.gate.outputs.tested != ''true'''
+      - id: check
+        if: '!cancelled() && steps.agent.outcome != ''skipped'' && steps.agent.outcome'
         env:
-          OUTCOME: ${{ steps.gate.outputs.own_head == 'true' && 'own-head' || steps.agent.outcome }}
+          HEAD_SHA: ${{ steps.gate.outputs.head }}
+        run: |
+          git show origin/${{ github.event.repository.default_branch }}:scripts/ci/require-test-verdict.sh > "$RUNNER_TEMP/require-test-verdict.sh"
+          bash "$RUNNER_TEMP/require-test-verdict.sh" "$PR" "$HEAD_SHA" check
+      - id: retry
+        if: '!cancelled() && steps.check.outputs.missing == ''true'''
+        continue-on-error: true
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_bots: claude
+          claude_args: >-
+            --model ${{ steps.gate.outputs.risk == 'high' && 'claude-opus-5-5' || 'claude-sonnet-5-5' }}
+            --effort medium
+            --max-turns 30
+            --allowedTools "Bash(uv *),Bash(curl *),Bash(git *),Bash(verify/scripts/mlc-verify *),Read,Write,Edit,Glob,Grep"
+          prompt: |
+            The functional tester for PR #${{ env.PR }} ended without posting a verdict. Do not start long test runs.
+            Use the evidence already in .verify-evidence/, run `uv run pytest -q` once, and post the verdict comment
+            as .claude/skills/functional-test/SKILL.md describes, by turn 20 at the latest.
+            End your verdict comment with exactly `<!-- tested-sha: ${{ steps.gate.outputs.head }} -->`.
+      - if: '!cancelled() && steps.gate.outputs.draft == ''false'' && steps.gate.outputs.testable == ''true'' && steps.gate.outputs.tested != ''true'' && !steps.gate.outputs.carry_test'
+        env:
+          OUTCOME: ${{ steps.gate.outputs.own_head == 'true' && 'own-head' || steps.retry.outcome || steps.agent.outcome }}
           HEAD_SHA: ${{ steps.gate.outputs.head }}
           PARENT_SHA: ${{ steps.gate.outputs.parent }}
         run: |

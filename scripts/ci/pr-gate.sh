@@ -47,7 +47,30 @@ if [ "$tests_only" = true ] && [[ "$subject" == "test: functional coverage for #
   && has_verdict FUNCTIONAL-TEST "PASS|FAIL" tested "$parent"; then
   own_head=true
 fi
+verdict_of() {
+  jq -r -s --arg v "(?m)^$1: ($2)" --arg m "$3-sha: $4" \
+    '[.[] | select(contains($m)) | match($v; "g").captures[0].string] | last // ""' <<<"$bodies"
+}
+patch_of() { git diff "$@" | git patch-id --stable | cut -d' ' -f1; }
+base=$(jq -r '.base.ref // "main"' <<<"$info")
+carry_from=""
+carry_review=""
+carry_test=""
+if ids=$(git rev-list --parents -n1 "$head" 2>/dev/null); then
+  read -r -a ids <<<"$ids"
+  if [ "${#ids[@]}" -eq 3 ] && git merge-base --is-ancestor "${ids[2]}" "origin/$base" 2>/dev/null \
+    && fork=$(git merge-base "${ids[1]}" "${ids[2]}") \
+    && [ -n "$(patch_of "$fork" "${ids[1]}")" ] \
+    && [ "$(patch_of "$fork" "${ids[1]}")" = "$(patch_of "${ids[2]}" "$head")" ]; then
+    carry_from="${ids[1]}"
+    carry_review=$(verdict_of REVIEW "APPROVE|CHANGES-REQUESTED" reviewed "$carry_from")
+    carry_test=$(verdict_of FUNCTIONAL-TEST "PASS|FAIL|SKIPPED" tested "$carry_from")
+  fi
+fi
 {
+  echo "carry_from=$carry_from"
+  echo "carry_review=$carry_review"
+  echo "carry_test=$carry_test"
   echo "draft=$draft"
   echo "head=$head"
   echo "risk=$risk"

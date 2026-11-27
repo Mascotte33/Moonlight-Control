@@ -671,7 +671,7 @@ def test_green_pr_that_now_conflicts_gets_a_rebase_round(stack):
     p["mergeable"] = "CONFLICTING"
     run([p])
     assert not (data / "merged.txt").exists()
-    assert started() == ["13 1"]
+    assert started() == ["13 3"]
 
 
 def test_open_pr_that_drops_off_the_list_is_not_reported_failed(stack):
@@ -1016,3 +1016,31 @@ def test_dispatcher_ignores_issues_not_in_ready(stack):
     run(board_json=board((41, "In progress", READY_BODY), (42, "Review", READY_BODY)))
     assert started() == []
     assert inbox() == []
+
+
+def test_conflict_rebase_round_does_not_climb_the_ladder(stack):
+    run, started, *_ = stack
+    p = pr(head="c1", review="APPROVE", test="PASS")
+    p["mergeable"] = "CONFLICTING"
+    run([p])
+    run([pr(head="c2", checks="FAILURE")])
+    assert started() == ["13 3", "13 1"]
+
+
+def test_judged_pr_behind_main_is_updated_before_it_goes_red(stack):
+    run, started, inbox, data, *_ = stack
+    p = pr(head="b1", review="APPROVE", test="PASS")
+    p["statusCheckRollup"] = []
+    run([p], annotations_txt="4")
+    run([p], annotations_txt="4")
+    assert (data / "updated.txt").read_text().split() == ["15"]
+    assert started() == []
+
+
+def test_pr_with_pending_checks_or_missing_verdicts_is_not_updated(stack):
+    run, _, _, data, *_ = stack
+    pending = pr(head="p1")
+    pending["statusCheckRollup"].append({"name": "ansible", "conclusion": ""})
+    unjudged = pr(number=16, head="p2", branch="claude/issue-14", review="APPROVE")
+    run([pending, unjudged], annotations_txt="4")
+    assert not (data / "updated.txt").exists()

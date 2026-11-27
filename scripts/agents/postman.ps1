@@ -93,6 +93,15 @@ foreach ($pr in $prs) {
     $fromBuilder = $pr.headRefName -match '^claude/issue-(\d+)(\D|$)'
     $n = if ($fromBuilder) { $Matches[1] } else { "pr$($pr.number)" }
     $s = Get-IssueState $n
+    $waiting = @($checks | Where-Object { -not $_.conclusion }).Count -gt 0 -or ($ciGreen -and (-not $review -or -not $test))
+    if ($pr.mergeable -ne "CONFLICTING" -and -not $waiting -and $running -notcontains $n -and $s.updatedHead -ne $pr.headRefOid) {
+        $behind = "$(gh api "repos/{owner}/{repo}/compare/main...$($pr.headRefOid)" --jq .behind_by)".Trim()
+        if ($behind -match '^\d+$' -and [int]$behind -gt 0) {
+            $s | Add-Member updatedHead $pr.headRefOid -Force
+            gh pr update-branch $pr.number | Out-Null
+            if ($LASTEXITCODE -eq 0) { continue }
+        }
+    }
     if (-not $red) {
         if ($test -eq "INFRA") {
             if ($s.infraHead -ne $pr.headRefOid -or -not $s.infraAt) {
@@ -127,15 +136,9 @@ foreach ($pr in $prs) {
     }
     if ($running -contains $n -or $s.handledHead -eq $pr.headRefOid) { continue }
     $s.handledHead = $pr.headRefOid
-    if ($ciRed -and $pr.mergeable -ne "CONFLICTING") {
-        $behind = "$(gh api "repos/{owner}/{repo}/compare/main...$($pr.headRefOid)" --jq .behind_by)".Trim()
-        if ($behind -match '^\d+$' -and [int]$behind -gt 0) {
-            gh pr update-branch $pr.number | Out-Null
-            if ($LASTEXITCODE -eq 0) { continue }
-        }
-    }
     $why = @(if ($ciRed) { "CI red" }; if ($pr.mergeable -eq "CONFLICTING") { "merge conflict" }; if ($review -eq "CHANGES-REQUESTED") { "REVIEW: CHANGES-REQUESTED" }; if ($test -eq "FAIL") { "FUNCTIONAL-TEST: FAIL" }) -join ", "
-    if ($fromBuilder) { Start-Rung $n $s $why $pr.url } else { Send-Message "postman" "PR #$($pr.number)" "FAILED" "$why; your branch, fix it yourself" $pr.url }
+    if ($fromBuilder -and $why -eq "merge conflict") { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $n -Round 3 }
+    elseif ($fromBuilder) { Start-Rung $n $s $why $pr.url } else { Send-Message "postman" "PR #$($pr.number)" "FAILED" "$why; your branch, fix it yourself" $pr.url }
 }
 
 $openNow = @($prs | ForEach-Object { $_.number })

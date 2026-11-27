@@ -115,3 +115,14 @@ def test_own_head_carries_the_parents_verdict(tmp_path, verdict):
 def test_own_head_without_a_trusted_parent_verdict_fails_safe(tmp_path, comments, parent):
     body = run(tmp_path, comments, "own-head", parent)
     assert body.startswith("FUNCTIONAL-TEST: FAIL (carried over")
+
+
+@pytest.mark.parametrize(
+    "comments,missing",
+    [([f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {HEAD} -->"], "false"), ([], "true")],
+)
+def test_check_mode_reports_and_posts_nothing(tmp_path, monkeypatch, comments, missing):
+    out = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    assert run(tmp_path, comments, "check") is None
+    assert out.read_text() == f"missing={missing}\n"
