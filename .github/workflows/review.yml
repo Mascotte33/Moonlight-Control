@@ -38,7 +38,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           allowed_bots: claude
-          claude_args: --model ${{ steps.gate.outputs.risk == 'high' && 'claude-sonnet-5-5' || 'claude-opus-5-5' }} --effort medium --max-turns 40
+          claude_args: --model ${{ steps.gate.outputs.risk == 'high' && 'claude-sonnet-5-5' || 'claude-opus-5-5' }} --effort medium --max-turns 40 --allowedTools "Bash(gh pr comment *),Bash(gh pr view *),Bash(gh pr diff *),Bash(git *),Read,Glob,Grep"
           prompt: |
             You are the independent reviewer for PR #${{ env.PR }}. You did not write this code and have no access
             to the author's reasoning. Read CLAUDE.md (hard rules, code rules) and the risk register in docs/plan.md.
@@ -68,7 +68,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           allowed_bots: claude
-          claude_args: --model ${{ steps.gate.outputs.risk == 'high' && 'claude-sonnet-5-5' || 'claude-opus-5-5' }} --effort medium --max-turns 40
+          claude_args: --model ${{ steps.gate.outputs.risk == 'high' && 'claude-sonnet-5-5' || 'claude-opus-5-5' }} --effort medium --max-turns 40 --allowedTools "Bash(gh pr comment *),Bash(gh pr view *),Bash(gh pr diff *),Bash(git *),Read,Glob,Grep"
           prompt: |
             You are the independent reviewer for PR #${{ env.PR }}. A first attempt ended without posting a verdict.
             Read CLAUDE.md (hard rules, code rules), review `git diff origin/${{ github.event.repository.default_branch }}...HEAD`
