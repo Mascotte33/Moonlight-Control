@@ -1,5 +1,9 @@
 param([string]$StateDir = (Join-Path $env:LOCALAPPDATA "moonlight-control"))
 Set-Location (Split-Path (Split-Path $PSScriptRoot))
+if (-not (git status --porcelain 2>$null) -and -not (git symbolic-ref -q HEAD 2>$null) -and $LASTEXITCODE -eq 1) {
+    git fetch -q origin 2>$null
+    if ($LASTEXITCODE -eq 0) { git switch -q --detach origin/main 2>$null }
+}
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $inbox = Join-Path $StateDir "inbox"
 New-Item -ItemType Directory -Force $inbox | Out-Null
