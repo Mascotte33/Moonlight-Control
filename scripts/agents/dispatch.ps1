@@ -29,6 +29,7 @@ foreach ($item in $ready) {
     }
     gh project item-edit --project-id $project --id $item.id --field-id $field --single-select-option-id $inProgress | Out-Null
     if ($LASTEXITCODE -ne 0) { continue }
+    gh issue edit $n --repo Mascotte33/Moonlight-Control --add-label in-progress | Out-Null
     & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $n
     & $Send "dispatcher" "issue #$n" "READY" "builder started from the board" $item.content.url
     $free--

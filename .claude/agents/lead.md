@@ -29,12 +29,14 @@ with the `needs-human` label; tell the sender so. Never end a run with an unansw
 2. Exit early: if there is no `agent-ready` issue without an active builder, no green PR waiting, no merged PR without a retro,
    and the current phase still has open issues, update the status panel and stop. Do nothing else.
 3. Phase planning: if the current phase has no open issues, write its issues from docs/plan.md. Each issue: goal,
-   acceptance criteria, the risk-register entries it touches, the feature-map files involved, and "Files likely involved". Size it so a builder finishes in about 60 turns; split bigger work into several issues.
+   a `## Acceptance criteria` section, the risk-register entries it touches, the feature-map files involved, and a `## Files` section
+   with the files likely involved; the dispatcher only accepts those exact headings. Size it so a builder finishes in about 60 turns; split bigger work into several issues.
    Label `agent-ready`, add `safety-critical` for safety, firmware, input path, auth, network, contract, machine-changing Ansible,
    and `machine` when it needs the real machine. Put it in milestone "Phase N".
 4. Builders: the dispatcher (scripts/agents/dispatch.ps1, run by the postman) starts builders from issues in the
    project board's Ready column, 2 at a time, and sends an issue without acceptance criteria, a test or a "## Files"
-   section back to Backlog. You move complete `agent-ready` issues without `machine` to Ready, oldest first.
+   section back to Backlog. You move complete `agent-ready` issues without `machine` from Backlog to Ready, oldest first;
+   the dispatcher labels a started issue `in-progress`.
    A builder is running when `wsl -d Ubuntu-24.04 -e bash -lc "pgrep -af 'claude -p.*--agent builder'"` lists its
    issue number. Never call bare `wsl`: the default distro is the game cluster.
    Never restart a builder for red CI, conflicts or a verdict: the postman does that. Restart one only for an
