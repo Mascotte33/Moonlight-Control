@@ -16,7 +16,7 @@ param($Issue, $Script)
 function gh { '{"labels":[]}' }
 function Start-Process {
     param($FilePath, $ArgumentList, $WindowStyle)
-    Set-Content -Path $env:CAPTURE -Value $ArgumentList[3]
+    Set-Content -Path $env:CAPTURE -Value $ArgumentList[-1]
 }
 & $Script -Issue $Issue
 """
@@ -75,7 +75,7 @@ def test_first_start_has_no_continue(tmp_path):
 
 def test_continue_still_passes_agent_and_safety_flags(tmp_path):
     invoked, _ = run_bash(tmp_path, 9, True)
-    flags = ("--agent builder", "--max-turns 60", "--permission-mode acceptEdits", "--allowedTools")
+    flags = ("--agent builder", "--max-turns 60", "--permission-mode acceptEdits", "--settings ")
     for flag in flags:
         assert flag in invoked
 
