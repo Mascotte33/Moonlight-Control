@@ -43,3 +43,32 @@ def test_the_listed_rules_block_their_obvious_form(command):
 )
 def test_builder_cannot_merge_approve_or_push_main_by_another_spelling(command):
     assert _denied(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push origin HEAD:refs/heads/main",
+        "git push origin refs/heads/claude/issue-60:refs/heads/main",
+        "gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:\"X\"}){id}}'",
+        "gh api graphql -f query='mutation{addPullRequestReview(input:{event:APPROVE}){id}}'",
+        "git -C . push origin main",
+        "git push --mirror origin",
+        "git push --all origin",
+    ],
+    ids=[
+        "full-ref-main",
+        "full-ref-to-full-ref-main",
+        "graphql-merge",
+        "graphql-self-approve",
+        "git-C-push-main",
+        "mirror",
+        "all-branches",
+    ],
+)
+def test_builder_cannot_reach_main_or_merge_by_full_ref_graphql_or_git_options(command):
+    assert _denied(command)
+
+
+def test_own_branch_lease_push_after_the_refspec_stays_allowed():
+    assert not _denied("git push origin claude/issue-60 --force-with-lease")
