@@ -62,6 +62,8 @@ def test_lead_runner_scripts_exist_and_never_bind_network():
         assert ALL_INTERFACES not in text
 
 
-def test_lead_runs_up_to_three_builders():
+def test_lead_states_the_dispatcher_builder_limit():
     lead = (ROOT / ".claude" / "agents" / "lead.md").read_text()
-    assert re.search(r"\b3 builders\b|up to 3", lead)
+    dispatch = (ROOT / "scripts" / "agents" / "dispatch.ps1").read_text()
+    slots = re.search(r"\[int\]\$Slots = (\d+)", dispatch).group(1)
+    assert re.search(rf"\b{slots} at a time\b", lead)
