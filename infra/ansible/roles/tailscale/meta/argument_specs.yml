@@ -29,3 +29,9 @@ argument_specs:
       tailscale_agent_env_file:
         type: path
         description: Environment file holding MLC_BIND for the agent.
+      tailscale_network_retries:
+        type: int
+        description: Extra tries for the key download, apt repository and package install when the network drops.
+      tailscale_network_retry_delay:
+        type: int
+        description: Seconds between those tries; 12 tries 10 s apart ride out an outage of about two minutes.

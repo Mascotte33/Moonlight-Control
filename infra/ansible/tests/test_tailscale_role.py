@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import random
@@ -5,11 +6,14 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
 
 import pytest
+import tailscale_lab_janitor
+import tailscale_mirror
 
 from mlc.agent.bind import allowed_bind_host
 
@@ -17,7 +21,9 @@ ANSIBLE = Path(__file__).resolve().parents[1]
 TESTS = ANSIBLE / "tests"
 PLAYBOOK_BIN = Path(sys.executable).parent / "ansible-playbook"
 HEADSCALE_IMAGE = "headscale/headscale:0.26.1"
-LAPTOP_IMAGE = "mlc-laptop-test"
+LAPTOP_DOCKERFILE = TESTS / "laptop.Dockerfile"
+LAPTOP_IMAGE = f"mlc-laptop-test:{hashlib.sha256(LAPTOP_DOCKERFILE.read_bytes()).hexdigest()[:12]}"
+LAB_CA = "/usr/local/share/ca-certificates/mlc-tailscale-lab.crt"
 
 
 def sh(*args: str, check: bool = True, timeout: int = 120) -> subprocess.CompletedProcess:
@@ -30,17 +36,21 @@ class Lab:
         self.network = f"mlc-ts-{tag}"
         self.headscale = f"mlc-headscale-{tag}"
         self.laptop = f"mlc-laptop-{tag}"
+        self.mirror = f"mlc-ts-mirror-{tag}"
         self.workdir = workdir
 
     def start(self) -> None:
+        tailscale_lab_janitor.remove_stale_labs(sh)
         sh(
             "docker",
             "build",
             "-q",
+            "--network",
+            "host",
             "-t",
             LAPTOP_IMAGE,
             "-f",
-            str(TESTS / "laptop.Dockerfile"),
+            str(LAPTOP_DOCKERFILE),
             str(TESTS),
             timeout=600,
         )
@@ -78,6 +88,8 @@ class Lab:
             HEADSCALE_IMAGE,
             "serve",
         )
+        tls = self.workdir / "tls"
+        self.start_mirror(f"172.30.{octet}.30", tls)
         sh(
             "docker",
             "run",
@@ -92,12 +104,15 @@ class Lab:
             f"172.30.{octet}.20",
             "--dns",
             "127.0.0.1",
+            "--add-host",
+            f"{tailscale_mirror.HOSTNAME}:{self.mirror_ip}",
             "--privileged",
             "--cgroupns=host",
             "-v",
             "/sys/fs/cgroup:/sys/fs/cgroup:rw",
             LAPTOP_IMAGE,
         )
+        sh("docker", "cp", str(tls / "ca.crt"), f"{self.laptop}:{LAB_CA}")
         self.wait_for(lambda: "listening and serving HTTP" in self.logs(self.headscale))
         self.wait_for(
             lambda: (
@@ -116,22 +131,79 @@ class Lab:
             ),
             failure=f"laptop cannot reach headscale on {self.network}; docker lost bridge rules",
         )
-        self.on_laptop("touch", "/var/lib/apt/periodic/update-success-stamp", check=True)
+        self.on_laptop("update-ca-certificates", check=True)
+        self.wait_for(self.mirror_answers, explain=self.mirror_problem)
         self.headscale_cli("users", "create", "moonlight")
 
+    def start_mirror(self, ip: str, tls: Path) -> None:
+        self.mirror_ip = ip
+        root = self.workdir / "mirror"
+        tailscale_mirror.fill(root, "noble")
+        tailscale_mirror.certificates(tls)
+        sh(
+            "docker",
+            "create",
+            "--name",
+            self.mirror,
+            "--network",
+            self.network,
+            "--ip",
+            ip,
+            "--entrypoint",
+            "python3",
+            LAPTOP_IMAGE,
+            "-I",
+            "/serve.py",
+            ip,
+            "/srv",
+            "/tls/server.crt",
+            "/tls/server.key",
+        )
+        sh("docker", "cp", f"{root}/.", f"{self.mirror}:/srv")
+        sh("docker", "cp", f"{tls}/.", f"{self.mirror}:/tls")
+        sh("docker", "cp", str(TESTS / "tailscale_mirror_serve.py"), f"{self.mirror}:/serve.py")
+        sh("docker", "start", self.mirror)
+
+    def probe_mirror(self) -> subprocess.CompletedProcess:
+        url = f"https://{tailscale_mirror.HOSTNAME}/{tailscale_mirror.SUITE}/dists/noble/InRelease"
+        probe = f"import urllib.request; urllib.request.urlopen('{url}', timeout=5)"
+        return self.on_laptop("python3", "-c", probe)
+
+    def mirror_answers(self) -> bool:
+        return self.probe_mirror().returncode == 0
+
+    def mirror_problem(self) -> str:
+        state_format = "{{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}}"
+        state = sh("docker", "inspect", "-f", state_format, self.mirror, check=False)
+        return (
+            "the repository mirror did not answer"
+            f"\n--- probe from the laptop ---\n{self.probe_mirror().stderr[-2000:]}"
+            f"\n--- mirror container ---\n{state.stdout}{state.stderr}"
+            f"\n--- mirror log ---\n{self.logs(self.mirror)[-4000:]}"
+        )
+
     def stop(self) -> None:
-        sh("docker", "rm", "-f", self.laptop, self.headscale, check=False)
+        sh("docker", "rm", "-f", self.laptop, self.headscale, self.mirror, check=False)
         sh("docker", "network", "rm", self.network, check=False)
 
     def logs(self, name: str) -> str:
         result = sh("docker", "logs", name, check=False)
         return result.stdout + result.stderr
 
-    def wait_for(self, ready, seconds: float = 60, failure: str = "lab not ready") -> None:
+    def diagnostics(self) -> str:
+        journal = self.on_laptop("journalctl", "-u", "tailscaled", "--no-pager", "-n", "80")
+        return (
+            f"\n--- tailscaled journal ---\n{journal.stdout}"
+            f"\n--- headscale log ---\n{self.logs(self.headscale)[-4000:]}"
+        )
+
+    def wait_for(
+        self, ready, seconds: float = 60, failure: str = "lab not ready", explain=None
+    ) -> None:
         deadline = time.monotonic() + seconds
         while not ready():
             if time.monotonic() > deadline:
-                raise TimeoutError(failure)
+                raise TimeoutError(explain() if explain else failure)
             time.sleep(0.5)
 
     def headscale_cli(self, *args: str) -> dict:
@@ -205,6 +277,25 @@ def lab(tmp_path_factory):
         lab.stop()
 
 
+def test_first_install_rides_out_a_30_second_repository_outage(lab):
+    sh("docker", "pause", lab.mirror)
+    resume = threading.Timer(30, sh, ("docker", "unpause", lab.mirror), {"check": False})
+    resume.start()
+    try:
+        result = lab.play()
+    finally:
+        resume.cancel()
+        resume.join()
+        sh("docker", "unpause", lab.mirror, check=False)
+    assert tailscale_mirror.HOSTNAME in lab.on_laptop("getent", "hosts", lab.mirror_ip).stdout
+    retrying = "FAILED - RETRYING: [laptop-01]: tailscale : Install the pinned Tailscale apt"
+    assert retrying in result.stdout, result.stdout + result.stderr
+    assert "put a tagged auth key in vault_tailscale_authkey" in result.stdout, (
+        result.stdout + result.stderr
+    )
+    assert lab.on_laptop("tailscale", "version").returncode == 0
+
+
 def test_an_unresponsive_tailscaled_stops_the_role_with_a_clear_message(lab):
     shim = "/usr/local/bin/tailscale"
     lab.on_laptop(
@@ -253,15 +344,15 @@ def reset_tailscaled(lab: Lab) -> None:
 def test_a_node_joined_without_the_tag_fails_the_key_expiry_check(lab):
     key = lab.auth_key()
     reset_tailscaled(lab)
-    lab.on_laptop(
+    up = lab.on_laptop(
         "tailscale",
         "up",
         f"--auth-key={key}",
         f"--login-server=http://{lab.headscale_ip}:8080",
         "--hostname=laptop-01",
         "--timeout=60s",
-        check=True,
     )
+    assert up.returncode == 0, up.stdout + up.stderr + lab.diagnostics()
     result = lab.play()
     assert result.returncode != 0
     assert "Node key expiry is not disabled" in result.stdout
@@ -271,7 +362,7 @@ def test_a_node_joined_without_the_tag_fails_the_key_expiry_check(lab):
 def test_first_run_joins_tagged_without_key_expiry_and_binds_the_agent(lab):
     key = lab.auth_key("tag:moonlight")
     result = lab.play(tailscale_authkey=key)
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == 0, result.stdout + result.stderr + lab.diagnostics()
     assert recap(result)["changed"] > 0
     assert key not in result.stdout + result.stderr
 
@@ -288,12 +379,12 @@ def test_first_run_joins_tagged_without_key_expiry_and_binds_the_agent(lab):
 
 def test_second_run_changes_nothing(lab):
     result = lab.play(tailscale_authkey=lab.auth_key("tag:moonlight"))
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == 0, result.stdout + result.stderr + lab.diagnostics()
     assert recap(result)["changed"] == 0
     assert recap(result)["failed"] == 0
 
 
 def test_rerun_without_the_vault_key_is_fine_once_joined(lab):
     result = lab.play()
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == 0, result.stdout + result.stderr + lab.diagnostics()
     assert recap(result)["changed"] == 0
