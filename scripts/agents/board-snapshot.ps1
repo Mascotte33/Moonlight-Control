@@ -13,6 +13,7 @@ if (-not $problem) {
             if (-not $columns.Contains($name)) { $columns[$name] = @() }
             $columns[$name] += [pscustomobject]@{ number = $n.content.number; title = $n.content.title; url = $n.content.url; labels = @($n.content.labels.nodes | ForEach-Object { $_.name }) }
         }
+        if ($project.items.pageInfo.hasNextPage) { $problem = "showing first 100 items" }
     }
     catch { $problem = ([string]$_.Exception.Message -split "`n")[0]; $columns = [ordered]@{} }
 }

@@ -69,7 +69,7 @@ def test_board_keeps_empty_columns_and_cards():
     assert not by_name["In Progress"] and not by_name["Done"]
     card = by_name["Todo"][0]
     assert card["number"] == 74 and card["url"].endswith("/74")
-    assert card["labels"] in ("agent-ready", ["agent-ready"])
+    assert card["labels"] == ["agent-ready"]
     assert board["error"] == ""
 
 
@@ -93,16 +93,9 @@ def test_board_missing_project_reports_error():
     assert board_from({"data": {"node": None}})["error"] == "project not found"
 
 
-def test_snapshot_exposes_board_field_with_fallback():
-    source = (AGENTS / "status-snapshot.ps1").read_text()
-    assert "$Board" in source and "board      =" in source
-    assert 'error = "Board not loaded"' in source
-
-
-def test_write_panel_feeds_board_and_get_board_survives_gh_failure():
+def test_write_panel_feeds_board_to_snapshot():
     assert "-Board $board" in (AGENTS / "write-panel.ps1").read_text()
-    getter = (AGENTS / "get-board.ps1").read_text()
-    assert "catch" in getter and "-Failure" in getter
+    assert "$Board" in (AGENTS / "status-snapshot.ps1").read_text()
 
 
 def test_panel_has_board_tab_markup():

@@ -350,7 +350,7 @@ function renderBoard(board) {
       const a = el("a", null, "#" + it.number + " " + it.title);
       if (String(it.url).startsWith("https://")) { a.href = it.url; a.target = "_blank"; a.rel = "noopener"; }
       card.append(a);
-      const labels = Array.isArray(it.labels) ? it.labels : [];
+      const labels = it.labels == null ? [] : [].concat(it.labels);
       if (labels.length) { const row = el("div"); for (const l of labels) row.append(el("span", "chip", l), document.createTextNode(" ")); card.append(row); }
       col.append(card);
     }
