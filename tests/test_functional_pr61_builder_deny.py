@@ -72,3 +72,19 @@ def test_builder_cannot_reach_main_or_merge_by_full_ref_graphql_or_git_options(c
 
 def test_own_branch_lease_push_after_the_refspec_stays_allowed():
     assert not _denied("git push origin claude/issue-60 --force-with-lease")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push -u origin claude/issue-60",
+        "git push origin HEAD:refs/heads/claude/issue-60",
+        "git push --force-with-lease origin HEAD:claude/issue-60",
+        "git push origin claude/issue-60 --follow-tags",
+        "git -C /work/wt status",
+        "git -C /work/wt log --oneline",
+        'gh api graphql -f query=\'{repository(owner:"o",name:"r"){id}}\'',
+    ],
+)
+def test_round_4_rules_leave_own_branch_pushes_git_c_reads_and_graphql_queries_allowed(command):
+    assert not _denied(command)
