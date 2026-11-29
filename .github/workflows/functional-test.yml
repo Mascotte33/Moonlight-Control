@@ -25,6 +25,8 @@ jobs:
           ref: ${{ github.event.workflow_run.head_branch }}
           fetch-depth: 0
       - id: gate
+        env:
+          ACTOR: ${{ github.actor }}
         run: |
           git show origin/${{ github.event.repository.default_branch }}:scripts/ci/pr-gate.sh > "$RUNNER_TEMP/pr-gate.sh"
           bash "$RUNNER_TEMP/pr-gate.sh" "$PR"
@@ -32,15 +34,14 @@ jobs:
         run: |
           gh pr comment "$PR" --body "FUNCTIONAL-TEST: ${{ steps.gate.outputs.carry_test }} (carried over from ${{ steps.gate.outputs.carry_from }}: the head only merges the base branch, the PR's own patch is unchanged)
           <!-- tested-sha: ${{ steps.gate.outputs.head }} -->"
-      - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true' && !steps.gate.outputs.carry_test
+      - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true' && steps.gate.outputs.bot_head != 'true' && !steps.gate.outputs.carry_test
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - id: agent
-        if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true' && !steps.gate.outputs.carry_test
+        if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true' && steps.gate.outputs.bot_head != 'true' && !steps.gate.outputs.carry_test
         continue-on-error: true
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          allowed_bots: claude
           claude_args: >-
             --model ${{ steps.gate.outputs.risk == 'high' && 'claude-opus-5-5' || 'claude-sonnet-5-5' }}
             --effort medium
@@ -78,7 +79,7 @@ jobs:
             End your verdict comment with exactly `<!-- tested-sha: ${{ steps.gate.outputs.head }} -->`.
       - if: '!cancelled() && steps.gate.outputs.draft == ''false'' && steps.gate.outputs.testable == ''true'' && steps.gate.outputs.tested != ''true'' && !steps.gate.outputs.carry_test'
         env:
-          OUTCOME: ${{ steps.gate.outputs.own_head == 'true' && 'own-head' || steps.retry.outcome || steps.agent.outcome }}
+          OUTCOME: ${{ steps.gate.outputs.own_head == 'true' && 'own-head' || steps.gate.outputs.bot_head == 'true' && 'bot-head' || steps.retry.outcome || steps.agent.outcome }}
           HEAD_SHA: ${{ steps.gate.outputs.head }}
           PARENT_SHA: ${{ steps.gate.outputs.parent }}
         run: |
@@ -87,7 +88,7 @@ jobs:
             exit 0
           fi
           bash "$RUNNER_TEMP/require-test-verdict.sh" "$PR" "$HEAD_SHA" "$OUTCOME" "$PARENT_SHA"
-      - if: always() && steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true'
+      - if: always() && steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true' && steps.gate.outputs.bot_head != 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verify-evidence-pr-${{ env.PR }}
