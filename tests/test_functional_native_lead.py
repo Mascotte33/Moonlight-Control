@@ -62,6 +62,27 @@ def test_lead_runner_scripts_exist_and_never_bind_network():
         assert ALL_INTERFACES not in text
 
 
-def test_lead_runs_up_to_three_builders():
+def test_lead_states_the_dispatcher_builder_limit():
     lead = (ROOT / ".claude" / "agents" / "lead.md").read_text()
-    assert re.search(r"\b3 builders\b|up to 3", lead)
+    dispatch = (ROOT / "scripts" / "agents" / "dispatch.ps1").read_text()
+    slots = re.search(r"\[int\]\$Slots = (\d+)", dispatch)
+    assert slots
+    assert re.search(rf"\b{slots.group(1)} at a time\b", lead)
+
+
+def test_lead_names_every_heading_the_dispatcher_requires():
+    lead = (ROOT / ".claude" / "agents" / "lead.md").read_text()
+    dispatch = (ROOT / "scripts" / "agents" / "dispatch.ps1").read_text()
+    headings = re.findall(r'\(\?m\)\^(## [^"]+)"', dispatch)
+    assert len(headings) == 2
+    for heading in headings:
+        assert f"`{heading}`" in lead
+
+
+def test_dispatcher_labels_the_issue_it_starts_in_progress():
+    dispatch = (ROOT / "scripts" / "agents" / "dispatch.ps1").read_text()
+    move = dispatch.index("--single-select-option-id $inProgress")
+    label = dispatch.index("--add-label in-progress")
+    start = dispatch.index("start-builder.ps1")
+    assert move < label < start
+    assert "from Backlog to Ready" in (ROOT / ".claude" / "agents" / "lead.md").read_text()
