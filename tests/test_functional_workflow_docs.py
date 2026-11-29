@@ -19,7 +19,11 @@ def test_builder_steps_are_numbered_consecutively():
 
 def test_workflow_doc_references_existing_tests_and_scripts():
     text = (ROOT / "docs" / "workflow.md").read_text()
-    for name in re.findall(r"`(test_\w+\.py)`", text):
+    tests = re.findall(r"`(test_\w+\.py)`", text)
+    scripts = re.findall(r"`(\w+\.ps1)`", text)
+    assert tests
+    assert scripts
+    for name in tests:
         assert (ROOT / "tests" / name).exists(), name
-    for name in re.findall(r"`(\w+\.ps1)`", text):
+    for name in scripts:
         assert list((ROOT / "scripts").rglob(name)), name

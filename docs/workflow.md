@@ -5,7 +5,7 @@ How an issue becomes merged code, who does each step, and what can go wrong.
 ## Flow
 | Step | Who | Where | Done when |
 | --- | --- | --- | --- |
-| Plan the phase into issues | Lead | Claude app chat (Windows) | Issue has goal, acceptance criteria, risks, `## Files`, labels |
+| Plan the phase into issues | Lead | Windows Task Scheduler, or the owner's Claude app chat | Issue has goal, acceptance criteria, risks, `## Files`, labels |
 | Ready check | Dispatcher (`dispatch.ps1`, no model) | Task Scheduler via postman | Issue without criteria, a test or `## Files` goes back to Backlog |
 | Build | Builder (Sonnet; Opus on `safety-critical`) | WSL Ubuntu-24.04, own worktree, deny-list settings | Draft PR with brief, tests, verify evidence, self-review, marked ready |
 | CI | GitHub Actions | VM `mlc-ci` runners (`CI_RUNNER`) | Lint, tests, ansible jobs green on the head |

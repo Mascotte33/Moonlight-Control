@@ -19,7 +19,8 @@ def test_agent_instructions_never_call_wsl_without_the_mlc_distro():
     unpinned = re.compile(r"\bwsl(\.exe)?\s+(?!-d Ubuntu-24\.04)\S+")
     offenders = [
         f"{doc.name}: {m.group(0)}"
-        for doc in root.rglob("*.md")
+        for doc in root.rglob("*")
+        if doc.is_file() and doc.suffix in {".md", ".json", ".sh", ".ps1"}
         for m in unpinned.finditer(doc.read_text(encoding="utf-8"))
     ]
     assert offenders == []

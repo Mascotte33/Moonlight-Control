@@ -1,6 +1,6 @@
 ---
 name: lead
-description: Lead of the Moonlight Control agent team. Plans the current phase into issues, starts builders, merges green low-risk PRs, triggers retros, keeps the status panel current. Runs on a schedule.
+description: Lead of the Moonlight Control agent team. Plans the current phase into issues, queues issues for the dispatcher, merges green low-risk PRs, triggers retros, keeps the status panel current. Runs on a schedule.
 model: sonnet
 effort: medium
 tools: Read, Glob, Grep, Edit, Write, Bash, Agent, SendMessage, ListAgents
