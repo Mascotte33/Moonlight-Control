@@ -20,6 +20,7 @@ for a in "$@"; do
 done
 case "$1 $2" in
   "api "*) jq -r "$filter" "$STUB_COMMENTS" ;;
+  "pr view") echo "${STUB_STATE:-OPEN}" ;;
   "pr comment") shift 2; printf '%s\\0' "$@" >> "$STUB_POSTED" ;;
 esac
 """
@@ -30,7 +31,7 @@ def _comment(c):
     return {"user": {"login": login}, "body": body}
 
 
-def run(tmp_path, comments, outcome="success", parent=None):
+def run(tmp_path, comments, outcome="success", parent=None, state="OPEN"):
     bindir = tmp_path / "bin"
     bindir.mkdir()
     gh = bindir / "gh"
@@ -46,6 +47,7 @@ def run(tmp_path, comments, outcome="success", parent=None):
         "GITHUB_REPOSITORY": "o/r",
         "STUB_COMMENTS": str(stub),
         "STUB_POSTED": str(posted),
+        "STUB_STATE": state,
     }
     argv = ["bash", str(SCRIPT), "7", HEAD, outcome] + ([parent] if parent else [])
     subprocess.run(argv, env=env, check=True)  # noqa: S603 - fixed script path, stubbed gh
@@ -61,9 +63,9 @@ def test_existing_verdict_for_head_posts_nothing(tmp_path, verdict, login):
 
 
 @pytest.mark.parametrize("outcome", ["failure", "success", "skipped"])
-def test_missing_verdict_posts_fail(tmp_path, outcome):
+def test_missing_verdict_posts_infra(tmp_path, outcome):
     body = run(tmp_path, [f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {OLD} -->"], outcome)
-    assert body.startswith("FUNCTIONAL-TEST: FAIL")
+    assert body.startswith("FUNCTIONAL-TEST: INFRA")
     assert outcome in body
     assert f"tester-fallback-sha: {HEAD}" in body
     assert f"tested-sha: {HEAD}" not in body
@@ -71,7 +73,7 @@ def test_missing_verdict_posts_fail(tmp_path, outcome):
 
 def test_verdict_and_marker_must_be_in_the_same_comment(tmp_path):
     bodies = [f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {OLD} -->", f"note tested-sha: {HEAD}"]
-    assert run(tmp_path, bodies).startswith("FUNCTIONAL-TEST: FAIL")
+    assert run(tmp_path, bodies).startswith("FUNCTIONAL-TEST: INFRA")
 
 
 @pytest.mark.parametrize(
@@ -83,11 +85,11 @@ def test_verdict_and_marker_must_be_in_the_same_comment(tmp_path):
     ids=["untrusted-author", "quoted-verdict"],
 )
 def test_untrusted_or_quoted_verdict_does_not_count(tmp_path, comment):
-    assert run(tmp_path, [comment]).startswith("FUNCTIONAL-TEST: FAIL")
+    assert run(tmp_path, [comment]).startswith("FUNCTIONAL-TEST: INFRA")
 
 
-def test_no_comments_at_all_posts_fail(tmp_path):
-    assert run(tmp_path, []).startswith("FUNCTIONAL-TEST: FAIL")
+def test_no_comments_at_all_posts_infra(tmp_path):
+    assert run(tmp_path, []).startswith("FUNCTIONAL-TEST: INFRA")
 
 
 @pytest.mark.parametrize("verdict", ["PASS", "FAIL"])
@@ -126,3 +128,23 @@ def test_check_mode_reports_and_posts_nothing(tmp_path, monkeypatch, comments, m
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
     assert run(tmp_path, comments, "check") is None
     assert out.read_text() == f"missing={missing}\n"
+
+
+def test_bot_head_posts_a_clear_fail_that_does_not_block_a_rerun(tmp_path):
+    body = run(tmp_path, [], outcome="bot-head")
+    assert body.startswith("FUNCTIONAL-TEST: FAIL (head ")
+    assert "pushed by a bot" in body
+    assert "builder or owner account" in body
+    assert f"<!-- tester-fallback-sha: {HEAD} -->" in body
+    assert "tested-sha" not in body
+
+
+def test_bot_head_with_a_verdict_already_posts_nothing(tmp_path):
+    body = f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {HEAD} -->"
+    assert run(tmp_path, [body], outcome="bot-head") is None
+
+
+@pytest.mark.parametrize("state", ["MERGED", "CLOSED"])
+@pytest.mark.parametrize("outcome", ["failure", "bot-head", "own-head"])
+def test_pr_merged_before_the_fallback_gets_no_verdict(tmp_path, state, outcome):
+    assert run(tmp_path, [], outcome=outcome, parent=PARENT, state=state) is None

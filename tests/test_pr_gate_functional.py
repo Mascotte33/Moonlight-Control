@@ -56,6 +56,7 @@ def run_gate(
     rename=(),
     merge=False,
     made=None,
+    actor="",
 ):
     repo, parent, head = made or make_commit(tmp_path, message, write, delete, rename, merge)
     real = {HEAD: head, PARENT: parent}
@@ -86,6 +87,7 @@ def run_gate(
         "STUB_COMMENTS": str(tmp_path / "comments"),
         "STUB_INFO": str(info),
         "STUB_COMMIT": str(tmp_path / "commit"),
+        "ACTOR": actor,
     }
     subprocess.run(["bash", str(SCRIPT), "1"], env=env, cwd=repo, check=True)  # noqa: S603, S607 - fixed script path, stubbed gh
     back = {sha: token for token, sha in real.items()}
@@ -299,3 +301,59 @@ def test_plain_commit_has_no_carry(tmp_path):
     got = run_gate(tmp_path, ["src/a.py"], PARENT_JUDGED)
     assert got["carry_from"] == ""
     assert got["carry_review"] == ""
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        ("infra/ansible/tests/x.py",),
+        ("infra/ansible/tests/x.py", "tests/test_y.py"),
+        ("infra/ansible/roles/base/tests/verify.yml",),
+    ],
+    ids=["ansible-tests", "two-tests-dirs", "role-tests"],
+)
+def test_own_head_accepts_a_tests_directory_anywhere(tmp_path, write):
+    got = run_gate(tmp_path, ["src/a.py"], PARENT_TESTED, message=OWN, write=write)
+    assert got["own_head"] == "true"
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        ("infra/ansible/tests/x.py", "infra/ansible/roles/base/tasks/main.yml"),
+        ("infra/ansible/tests/x.py", "src/a.py"),
+        ("infra/ansible/tests_x.py",),
+        ("infra/ansible/mytests/x.py",),
+        (".github/tests/x.yml",),
+        (".claude/tests/x.md",),
+    ],
+    ids=[
+        "test-and-role",
+        "test-and-src",
+        "tests-prefix-file",
+        "suffix-dir",
+        "github-dot-dir",
+        "claude-dot-dir",
+    ],
+)
+def test_own_head_is_false_when_any_path_is_outside_a_tests_directory(tmp_path, write):
+    got = run_gate(tmp_path, ["src/a.py"], PARENT_TESTED, message=OWN, write=write)
+    assert got["own_head"] == "false"
+
+
+@pytest.mark.parametrize(
+    "actor,message,bot_head",
+    [
+        ("claude[bot]", "feat: x\n", "true"),
+        ("github-actions[bot]", "feat: x\n", "true"),
+        ("claude[bot]", OWN, "false"),
+        ("Mascotte33", "feat: x\n", "false"),
+        ("", "feat: x\n", "false"),
+    ],
+    ids=["claude-bot", "actions-bot", "own-head", "human", "no-actor"],
+)
+def test_bot_head_marks_bot_pushed_heads_that_are_not_the_testers_own(
+    tmp_path, actor, message, bot_head
+):
+    got = run_gate(tmp_path, ["src/a.py"], PARENT_TESTED, message=message, actor=actor)
+    assert got["bot_head"] == bot_head

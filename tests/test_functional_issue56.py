@@ -161,7 +161,7 @@ def test_carry_over_ignores_a_human_saying_pass(tmp_path):
 
 def test_fallback_comment_does_not_satisfy_the_gate_or_itself(tmp_path):
     first = verdict(tmp_path, [], "failure")
-    assert first.startswith("FUNCTIONAL-TEST: FAIL")
+    assert first.startswith("FUNCTIONAL-TEST: INFRA")
     rerun = tmp_path / "rerun"
     rerun.mkdir()
     assert gate(rerun, _api("feat: x\n", ["src/a.py"], bodies=[first]))["tested"] == "false"
