@@ -1,0 +1,23 @@
+param($Json, [string]$Failure = "")
+
+$columns = [ordered]@{}
+$problem = $Failure
+if (-not $problem) {
+    try {
+        $project = ($Json | ConvertFrom-Json).data.node
+        if (-not $project) { throw "project not found" }
+        foreach ($o in @($project.field.options)) { $columns[$o.name] = @() }
+        foreach ($n in @($project.items.nodes)) {
+            if (-not $n.content) { continue }
+            $name = if ($n.status -and $n.status.name) { $n.status.name } else { "No Status" }
+            if (-not $columns.Contains($name)) { $columns[$name] = @() }
+            $columns[$name] += [pscustomobject]@{ number = $n.content.number; title = $n.content.title; url = $n.content.url; labels = @($n.content.labels.nodes | ForEach-Object { $_.name }) }
+        }
+        if ($project.items.pageInfo.hasNextPage) { $problem = "showing first 100 items" }
+    }
+    catch { $problem = ([string]$_.Exception.Message -split "`n")[0]; $columns = [ordered]@{} }
+}
+[pscustomobject]@{
+    columns = @($columns.Keys | ForEach-Object { [pscustomobject]@{ name = $_; items = @($columns[$_]) } })
+    error   = $problem
+}
