@@ -86,6 +86,9 @@ a { color: var(--accent); }
 .tab { min-height: 40px; padding: 0 16px; font-weight: 600; }
 .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 .view { display: flex; flex-direction: column; gap: 16px; }
+.bd-cols { display: flex; gap: 12px; overflow-x: auto; align-items: flex-start; }
+.bd-col { flex: 0 0 260px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.bd-card { border-top: 1px solid var(--line); padding: 6px 0; overflow-wrap: anywhere; font-size: 12.5px; }
 .pg-table { width: 100%; border-collapse: collapse; }
 .pg-table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 8px 6px 0; }
 .pg-table td { padding: 8px 8px 8px 0; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
@@ -111,6 +114,7 @@ a { color: var(--accent); }
   <nav class="tabs" role="tablist" aria-label="Panel views">
     <button class="tab" role="tab" id="tab-btn-agents" aria-selected="true" aria-controls="view-agents">Agents</button>
     <button class="tab" role="tab" id="tab-btn-progress" aria-selected="false" aria-controls="view-progress">Progress</button>
+    <button class="tab" role="tab" id="tab-btn-board" aria-selected="false" aria-controls="view-board">Board</button>
   </nav>
 
   <div class="view" id="view-agents" role="tabpanel" aria-labelledby="tab-btn-agents">
@@ -141,6 +145,11 @@ a { color: var(--accent); }
   </section>
 
   <section class="team" id="team" aria-label="Agents"></section>
+  </div>
+
+  <div class="view" id="view-board" role="tabpanel" aria-labelledby="tab-btn-board" hidden>
+    <p class="muted small" id="bd-error"></p>
+    <div class="bd-cols" id="bd-cols"></div>
   </div>
 
   <div class="view" id="view-progress" role="tabpanel" aria-labelledby="tab-btn-progress" hidden>
@@ -326,18 +335,42 @@ function renderProgress(progress) {
   ])));
 }
 
+function renderBoard(board) {
+  const columns = (board && Array.isArray(board.columns)) ? board.columns : [];
+  document.getElementById("bd-error").textContent = board && board.error ? "Board unavailable: " + board.error : "";
+  const wrap = document.getElementById("bd-cols");
+  wrap.replaceChildren();
+  for (const c of columns) {
+    const items = Array.isArray(c.items) ? c.items : [];
+    const col = el("section", "bd-col"); col.setAttribute("aria-label", c.name);
+    col.append(el("h2", "h2", c.name + " (" + items.length + ")"));
+    if (!items.length) col.append(el("p", "muted small", "Empty"));
+    for (const it of items) {
+      const card = el("div", "bd-card");
+      const a = el("a", null, "#" + it.number + " " + it.title);
+      if (String(it.url).startsWith("https://")) { a.href = it.url; a.target = "_blank"; a.rel = "noopener"; }
+      card.append(a);
+      const labels = it.labels == null ? [] : [].concat(it.labels);
+      if (labels.length) { const row = el("div"); for (const l of labels) row.append(el("span", "chip", l), document.createTextNode(" ")); card.append(row); }
+      col.append(card);
+    }
+    wrap.append(col);
+  }
+}
+
+const TABS = ["agents", "progress", "board"];
 function showTab(name) {
-  const onProgress = name === "progress";
-  document.getElementById("view-agents").hidden = onProgress;
-  document.getElementById("view-progress").hidden = !onProgress;
-  document.getElementById("tab-btn-agents").setAttribute("aria-selected", String(!onProgress));
-  document.getElementById("tab-btn-progress").setAttribute("aria-selected", String(onProgress));
+  for (const t of TABS) {
+    document.getElementById("view-" + t).hidden = t !== name;
+    document.getElementById("tab-btn-" + t).setAttribute("aria-selected", String(t === name));
+  }
   if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
 }
 
 function render() {
   renderRoadmap(snapshot && snapshot.phases);
   renderProgress(snapshot && snapshot.progress);
+  renderBoard(snapshot && snapshot.board);
   document.getElementById("fresh").textContent = snapshot && snapshot.updated_at ? "Snapshot " + ago(snapshot.updated_at) : "No snapshot yet";
   document.getElementById("live-state").textContent = loadError;
 
@@ -460,7 +493,8 @@ function startSnapshot() {
 
 document.getElementById("tab-btn-agents").addEventListener("click", () => showTab("agents"));
 document.getElementById("tab-btn-progress").addEventListener("click", () => showTab("progress"));
-showTab(location.hash === "#progress" ? "progress" : "agents");
+document.getElementById("tab-btn-board").addEventListener("click", () => showTab("board"));
+showTab(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "agents");
 render();
 startSnapshot();
 

@@ -1,4 +1,4 @@
-param($Data, $Issues, $Prs, $Milestones, $Usage, $AllIssues, $PlanPath, $Progress)
+param($Data, $Issues, $Prs, $Milestones, $Usage, $AllIssues, $PlanPath, $Progress, $Board)
 
 function Add-Usage($agent) {
     $u = $Usage.($agent.role)
@@ -74,6 +74,7 @@ $machine = @($Issues | Where-Object { $_.labels.name -contains "machine" })
     needs_you  = $needs
     phases     = $phases
     progress   = $Progress
+    board      = $(if ($Board) { $Board } else { [pscustomobject]@{ columns = @(); error = "Board not loaded" } })
     agents    = @(
         (Add-Usage @{ role = "lead"; state = $leadState; wait_for = $(if ($lead.state -eq "waiting") { "usage limit" } else { "" }); task = $leadTask; updated_at = $(if ($lastLead) { $lastLead.endedAt } else { "" }) }),
         [pscustomobject]@{ role = "postman"; state = $(if ($postmanRunning) { "working" } elseif ($postmanInfo) { "failed" } else { "off" }); task = $postmanTask; updated_at = $(if ($postmanInfo) { $postmanInfo.LastRunTime.ToString("o") } else { "" }) },
