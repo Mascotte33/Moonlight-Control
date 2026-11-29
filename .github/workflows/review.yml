@@ -37,7 +37,7 @@ jobs:
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          allowed_bots: claude
+          allowed_bots: claude,github-actions
           claude_args: --model ${{ steps.gate.outputs.risk == 'high' && 'claude-sonnet-5-5' || 'claude-opus-5-5' }} --effort medium --max-turns 40 --allowedTools "Bash(gh pr comment *),Bash(gh pr view *),Bash(gh pr diff *),Bash(git *),Read,Glob,Grep"
           prompt: |
             You are the independent reviewer for PR #${{ env.PR }}. You did not write this code and have no access
