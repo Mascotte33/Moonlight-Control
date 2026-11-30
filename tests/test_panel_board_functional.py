@@ -148,3 +148,29 @@ def test_status_snapshot_board_fallback_is_board_not_loaded():
     )
     data = json.loads(out.stdout)
     assert data["error"] == "Board not loaded" and not data["columns"]
+
+
+@pwsh
+def test_get_board_query_has_no_double_quotes_for_windows_powershell(tmp_path):
+    log = tmp_path / "argv"
+    fake = tmp_path / "gh"
+    fake.write_text(
+        f'#!/bin/sh\nfor a in "$@"; do printf "%s\n" "$a"; done > "{log}"\n'
+        'echo \'{"data":{"node":{"field":{"options":[]},"items":{"nodes":[]}}}}\'\n'
+    )
+    fake.chmod(0o755)
+    script = (
+        f"$env:PATH = '{tmp_path}{os.pathsep}' + $env:PATH; "
+        f"& '{AGENTS / 'get-board.ps1'}' | ConvertTo-Json -Depth 6 -Compress"
+    )
+    out = subprocess.run(  # noqa: S603 - fixed argv
+        [shutil.which("pwsh"), "-NoProfile", "-Command", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert json.loads(out.stdout)["error"] == ""
+    args = log.read_text().splitlines()
+    query = next(a for a in args if a.startswith("query="))
+    assert '"' not in query
+    assert "id=PVT_kwHOBhKdj84BtT28" in args and "status=Status" in args
