@@ -1698,7 +1698,6 @@ def test_board_sync_failed_add_changes_nothing(stack):
 
 
 def test_done_items_older_than_24_hours_leave_the_panel():
-
     def done(n, closed):
         node = item_for_panel(n)
         node["content"]["closedAt"] = closed
@@ -1736,3 +1735,20 @@ def run_snapshot(raw):
     )
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
+
+
+def test_board_sync_stops_when_a_list_reaches_its_limit(stack):
+    run, _, inbox, data, *_ = stack
+    rows = [(n, "In progress", SYNC_BODY) for n in range(1, 1001)]
+    run(board_json=board(*rows), issues_all_json=json.dumps([issue(1)]))
+    assert edits(data) == []
+    assert any("postman | board | FAILED" in m for m in inbox())
+
+
+def test_board_sync_keeps_review_when_the_pr_list_may_be_truncated(stack):
+    prs = [pr(number=100 + n, branch=f"claude/issue-{900 + n}") for n in range(20)]
+    assert sync(stack, "Review", [issue(31)], prs) == []
+
+
+def test_board_sync_keeps_a_reopened_done_issue_in_done(stack):
+    assert sync(stack, "Done", [issue(31, "OPEN", ("blocked",))]) == []

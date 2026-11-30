@@ -2,14 +2,16 @@ param($Db, $Prs = @(), $Running = @(), [scriptblock]$Send)
 $repo = "Mascotte33/Moonlight-Control"
 $project = "PVT_kwHOBhKdj84BtT28"
 $maxReady = 3
+$listLimit = 1000
+$prListLimit = 20
 
 $rules = @(
     @{ name = "closed-done"; to = "Done"; when = { param($i) $i.closed } },
-    @{ name = "blocked-backlog"; to = "Backlog"; when = { param($i) $i.blockedOrSplit -and -not $i.openPr -and -not $i.running } },
+    @{ name = "blocked-backlog"; to = "Backlog"; when = { param($i) $i.status -ne "Done" -and $i.blockedOrSplit -and -not $i.openPr -and -not $i.running } },
     @{ name = "held-not-ready"; to = "Backlog"; when = { param($i) $i.held -and $i.status -eq "Ready" } },
     @{ name = "no-status-backlog"; to = "Backlog"; when = { param($i) -not $i.status } },
     @{ name = "pr-review"; to = "Review"; when = { param($i) $i.status -eq "In progress" -and $i.openPr } },
-    @{ name = "pr-gone-or-draft"; to = "In progress"; when = { param($i) $i.status -eq "Review" -and -not $i.openPr -and -not $i.held } }
+    @{ name = "pr-gone-or-draft"; to = "In progress"; when = { param($i) $i.status -eq "Review" -and -not $i.openPr -and -not $i.held -and -not $i.prsTruncated } }
 )
 
 function Get-Target($i) {
@@ -30,10 +32,11 @@ function Stop-BoardSync($reason) {
     exit 0
 }
 
-$issues = @(gh issue list --repo $repo --state all --limit 200 --json "number,state,createdAt,labels,body,url" | ConvertFrom-Json | ForEach-Object { $_ })
+$issues = @(gh issue list --repo $repo --state all --limit $listLimit --json "number,state,createdAt,labels,body,url" | ConvertFrom-Json | ForEach-Object { $_ })
 if ($LASTEXITCODE -ne 0) { Stop-BoardSync "gh issue list failed" }
-$board = gh project item-list 1 --owner Mascotte33 --limit 200 --format json | ConvertFrom-Json
+$board = gh project item-list 1 --owner Mascotte33 --limit $listLimit --format json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $board) { Stop-BoardSync "gh project item-list failed" }
+if (@($board.items).Count -ge $listLimit -or $issues.Count -ge $listLimit) { Stop-BoardSync "board or issue list reached $listLimit items" }
 $fields = gh project field-list 1 --owner Mascotte33 --format json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $fields) { Stop-BoardSync "gh project field-list failed" }
 $status = @($fields.fields | Where-Object { $_.name -eq "Status" })[0]
@@ -57,6 +60,7 @@ foreach ($issue in $issues) {
         number = $n; issue = $issue; item = $it; labels = $labels; closed = -not $open
         status = if ($it) { "$($it.status)" } else { "" }
         openPr = @($own | Where-Object { -not $_.isDraft }).Count -gt 0
+        prsTruncated = @($Prs).Count -ge $prListLimit
         running = @($Running) -contains $n
         held = $labels -contains "blocked" -or $labels -contains "needs-human"
         blockedOrSplit = $labels -contains "blocked" -or $labels -contains "split"

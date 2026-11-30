@@ -25,17 +25,17 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   skipped; a failed board move starts nothing. "Top" is the order `gh project item-list` returns (first 200).
 
 - `board-sync` each postman run, after listing open PRs, `board-sync.ps1` moves every issue to its true status from
-  one rule table (first match wins; a second run changes nothing; a failing `gh` changes nothing and sends one
+  one rule table (first match wins; a second run changes nothing; a failing `gh`, or a list that reaches 1000 items, stops at the first failure (the next run completes it) and sends one
   `postman | board | FAILED` per outage, `boardDown` in `postman.json`):
 
   | Rule | Move |
   | --- | --- |
   | issue closed | any -> Done, never moved back out by the postman |
   | open, no status or not on the board (added first) | -> Backlog |
-  | open, `blocked` or `split`, no open PR, no running builder | any -> Backlog |
+  | open, `blocked` or `split`, no open PR, no running builder, not in Done | any -> Backlog |
   | open, `blocked` or `needs-human`, in Ready | Ready -> Backlog (never Ready or In progress) |
   | open non-draft PR for the issue | In progress -> Review |
-  | PR closed unmerged or back to draft, issue open | Review -> In progress |
+  | PR closed unmerged or back to draft, issue open (skipped when 20 open PRs may be truncated) | Review -> In progress |
   | `agent-ready`, not `machine`/`blocked`/`needs-human`, has `## Acceptance criteria`, a test mention and `## Files` | Backlog -> Ready, oldest first, at most 3 in Ready |
   | dispatcher (`board-dispatch`) | Ready -> In progress, or back to Backlog when sections are missing |
 
