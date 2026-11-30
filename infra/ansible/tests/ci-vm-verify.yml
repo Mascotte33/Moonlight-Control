@@ -1,0 +1,52 @@
+---
+- name: Verify docker listens on loopback only and uv is the pinned release
+  hosts: ci
+  become: true
+  gather_facts: false
+  vars_files:
+    - ../roles/ci_vm/defaults/main.yml
+  tasks:
+    - name: Read the docker daemon config
+      ansible.builtin.slurp:
+        src: /etc/docker/daemon.json
+      register: verify_daemon
+
+    - name: Assert published ports default to loopback and no TCP API is set
+      ansible.builtin.assert:
+        that:
+          - (verify_daemon.content | b64decode | from_json).ip == '127.0.0.1'
+          - "'hosts' not in (verify_daemon.content | b64decode | from_json)"
+        fail_msg: daemon.json is {{ verify_daemon.content | b64decode }}
+        quiet: true
+
+    - name: Read whether docker is running
+      ansible.builtin.command:
+        argv: [systemctl, is-active, docker]
+      register: verify_docker
+      changed_when: false
+      failed_when: verify_docker.stdout != "active"
+
+    - name: List listening sockets
+      ansible.builtin.command:
+        argv: [ss, -Hltnup]
+      register: verify_sockets
+      changed_when: false
+
+    - name: Assert every docker or containerd socket is on loopback
+      ansible.builtin.assert:
+        that: item.split()[4] is match('(127\.[0-9.]+|\[::1\]):[0-9]+$')
+        fail_msg: "{{ item }}"
+        quiet: true
+      loop: "{{ verify_sockets.stdout_lines | select('search', 'docker|containerd') | list }}"
+
+    - name: Read the uv version
+      ansible.builtin.command:
+        argv: [/usr/local/bin/uv, --version]
+      register: verify_uv
+      changed_when: false
+
+    - name: Assert uv is the pinned release
+      ansible.builtin.assert:
+        that: verify_uv.stdout.split()[1] == ci_vm_uv_version | string
+        fail_msg: uv reports {{ verify_uv.stdout }}, want {{ ci_vm_uv_version }}
+        quiet: true

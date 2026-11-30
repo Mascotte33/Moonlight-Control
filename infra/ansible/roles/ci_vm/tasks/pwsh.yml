@@ -1,0 +1,9 @@
+---
+- name: Install pwsh from the snap store
+  ansible.builtin.command:
+    argv:
+      - snap
+      - install
+      - "{{ ci_vm_pwsh_snap }}"
+      - --classic
+    creates: /snap/bin/pwsh

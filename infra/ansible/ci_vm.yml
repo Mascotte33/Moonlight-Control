@@ -1,0 +1,6 @@
+---
+- name: CI VM mlc-ci with docker, pwsh, uv and three runners
+  hosts: ci
+  become: true
+  roles:
+    - role: ci_vm

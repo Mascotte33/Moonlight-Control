@@ -6,6 +6,7 @@ github_runner_labels:
   - self-hosted
   - linux
   - moonlight
+github_runner_required_label: moonlight
 github_runner_user: github-runner
 github_runner_groups:
   - dialout

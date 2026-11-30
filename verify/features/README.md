@@ -33,6 +33,7 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Firmware serial protocol](./firmware-protocol.md): replies, release-all, watchdog.
 - [Weekly progress GIF](./progress-gif.md): the scheduled recording of the fake stack.
 - [Machine base role](./infra-base.md): X11 autologin, no blanking or lock, no lid sleep, idempotent.
+- [CI VM role](./infra-ci-vm.md): docker on loopback, pwsh, pinned uv and three `Restart=always` runners on `mlc-ci`.
 - [Machine Tailscale role](./infra-tailscale.md): retried install, tagged join, agent bind, idempotent.
 - [Panel Progress tab](./progress-panel.md): feature map, latest evidence and merged-PR timeline in the local panel.
 - [Panel Board tab](./panel-board.md): GitHub project board columns and cards in the local panel.

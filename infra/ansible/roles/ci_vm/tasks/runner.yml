@@ -1,0 +1,15 @@
+---
+- name: Apply the github_runner role to {{ ci_vm_runner }}
+  ansible.builtin.include_role:
+    name: github_runner
+  vars:
+    github_runner_name: "{{ ci_vm_runner }}"
+    github_runner_user: "{{ ci_vm_runner }}-runner"
+    github_runner_dir: /opt/actions-runner-{{ ci_vm_runner }}
+    github_runner_service: actions-runner-{{ ci_vm_runner }}
+    github_runner_labels: "{{ ci_vm_runner_labels }}"
+    github_runner_required_label: "{{ ci_vm_runner_label }}"
+    github_runner_groups: "{{ ci_vm_runner_groups }}"
+
+- name: Restart now, before the next runner replaces the variables of {{ ci_vm_runner }}
+  ansible.builtin.meta: flush_handlers

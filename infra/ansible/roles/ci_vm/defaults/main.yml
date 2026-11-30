@@ -1,0 +1,20 @@
+---
+ci_vm_packages:
+  - docker.io
+  - docker-buildx
+  - git
+  - snapd
+ci_vm_pwsh_snap: powershell
+ci_vm_uv_version: 0.13.10
+ci_vm_uv_sha256: bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c
+ci_vm_runners:
+  - control-pc
+  - control-pc-2
+  - control-pc-3
+ci_vm_runner_label: control
+ci_vm_runner_labels:
+  - self-hosted
+  - linux
+  - control
+ci_vm_runner_groups:
+  - docker
