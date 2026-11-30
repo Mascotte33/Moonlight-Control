@@ -28,7 +28,7 @@ Preconditions:
 
 ## Gotchas
 
-- Issues, PRs, merged PRs, checks and milestones are read through REST (`gh api repos/{owner}/{repo}/...`); only the board is GraphQL. Stale data never replaces good data with empty data.
+- Issues, PRs, merged PRs, checks and milestones are read through REST (`gh api repos/{owner}/{repo}/...`); only the board is GraphQL. PR checks count check runs only, not commit statuses; the stale reason carries the first line of gh stderr. Stale data never replaces good data with empty data.
 - The board comes from `get-board.ps1` (GraphQL on project `PVT_kwHOBhKdj84BtT28`); `status-snapshot.ps1` falls back to "Board not loaded".
 - Items with no Status land in a "No Status" column; draft items without an issue or PR are skipped.
 - Only the first 100 board items are read; past that the tab shows "Board unavailable: showing first 100 items" above the columns.

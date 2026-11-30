@@ -169,7 +169,10 @@ def test_failing_read_keeps_previous_files_and_sets_stale(env):
     data = panel_data(state)
     stale = data.pop("stale")
     assert data == good_data
-    assert "exit code 1" in stale["reason"] and stale["since"] == good_data["updated"]
+    assert (
+        "exit code 1: API rate limit exceeded" in stale["reason"]
+        and stale["since"] == good_data["updated"]
+    )
     kept = status(state)
     assert kept.pop("stale")["reason"] == stale["reason"]
     assert kept == good_status
@@ -208,3 +211,18 @@ def test_panel_html_shows_stale_banner():
 def test_writer_has_no_graphql_list_reads():
     text = (AGENTS / "write-panel.ps1").read_text()
     assert "gh issue list" not in text and "gh pr list" not in text
+
+
+@pwsh
+def test_repeated_failures_keep_single_stale_key_and_original_since(env):
+    environ, stub, state = env
+    run_writer(environ)
+    since = panel_data(state)["updated"]
+    (stub / "fail").write_text("")
+    for _ in range(3):
+        run_writer(environ)
+    for text in ((state / "panel-data.js").read_text(), (state / "status.json").read_text()):
+        assert text.count('"stale":') == 1
+    assert panel_data(state)["stale"]["since"] == since
+    assert status(state)["stale"]["since"] == since
+    assert not list(state.glob("*.tmp"))
