@@ -55,6 +55,7 @@ def stack(tmp_path):
     agents = (
         "postman",
         "usage",
+        "invoke-wsl",
         "wait-inbox",
         "ci-runner-switch",
         "dispatch",
@@ -64,10 +65,12 @@ def stack(tmp_path):
     )
     for name in (f"{a}.ps1" for a in agents):
         shutil.copy(AGENTS / name, scripts / name)
+    shutil.copy(AGENTS / "read-exits.sh", scripts / "read-exits.sh")
     (tmp_path / "ci").mkdir()
     shutil.copy(ROOT / "scripts" / "ci" / "verdict.py", tmp_path / "ci" / "verdict.py")
     (scripts / "start-builder.ps1").write_text(
         f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
+        f'if (Test-Path "{data}/restart-crashes") {{ Add-Content "{data}/exits.txt" "$Issue 1" }}\n'
     )
     (scripts / "start-auditor.ps1").write_text(f'Add-Content "{data}/started.txt" "auditor"\n')
     (scripts / "notify-user.ps1").write_text(
@@ -100,10 +103,15 @@ def stack(tmp_path):
     )
     (bin_dir / "wsl.exe").write_text(
         "#!/bin/bash\n"
+        f'[ -e "{data}/wsl-hang" ] && exec sleep 60\n'
+        f'[ -e "{data}/wsl-fail" ] && '
+        "{ printf 'T\\0h\\0e\\0\\nError\\n'; exit 1; }\n"
         'case "$*" in\n'
         f'  *rate_limit_event*) cat "{data}/usage.txt";;\n'
         f'  *pgrep*) cat "{data}/running.txt";;\n'
-        f'  *.exit*) cat "{data}/exits.txt"; : > "{data}/exits.txt";;\n'
+        f'  *"rm -f"*) [ -e "{data}/rm-fail" ] && exit 1; '
+        f'echo "$*" >> "{data}/removed.txt"; : > "{data}/exits.txt";;\n'
+        f'  *.exit*) cat "{data}/exits.txt";;\n'
         "esac\n"
     )
     for f in bin_dir.iterdir():
@@ -117,19 +125,27 @@ def stack(tmp_path):
     (data / "board.json").write_text('{"items": []}')
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", COMMENTS_JQ=COMMENTS_JQ)
 
-    def run(prs=None, **files):
+    def run(prs=None, code=0, extra=(), **files):
         if prs is not None:
             (data / "prs.json").write_text(json.dumps(prs))
         for name, text in files.items():
             (data / name.replace("_", ".")).write_text(text)
         result = subprocess.run(  # noqa: S603 - fixed argv, stubbed tools
-            [PWSH, "-NoProfile", "-File", str(scripts / "postman.ps1"), "-StateDir", str(state)],
+            [
+                PWSH,
+                "-NoProfile",
+                "-File",
+                str(scripts / "postman.ps1"),
+                "-StateDir",
+                str(state),
+                *extra,
+            ],
             env=env,
             capture_output=True,
             text=True,
             timeout=120,
         )
-        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.returncode == code, result.stdout + result.stderr
         return result
 
     def started():
@@ -1333,3 +1349,129 @@ def test_unknown_value_on_newest_head_stalls_even_with_valid_older_head(stack):
     run([p])
     assert not (data / "merged.txt").exists()
     assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]
+
+
+def wsl_messages(inbox):
+    return [m for m in inbox() if m.startswith("postman | wsl | FAILED |")]
+
+
+def wsl_outage(stack, mode, extra=()):
+    run, started, inbox, data, _, state, _ = stack
+    (data / "running.txt").write_text("13\n")
+    run([pr(test="FAIL")])
+    before = json.loads((state / "postman.json").read_text())
+    (data / mode).write_text("")
+    started_before = started()
+    t0 = time.time()
+    run([pr(test="FAIL", head="bbb")], code=1, extra=extra)
+    after = json.loads((state / "postman.json").read_text())
+    assert started() == started_before
+    assert after["issues"] == before["issues"]
+    assert after["finished"] == before["finished"]
+    return time.time() - t0
+
+
+def test_wsl_error_text_is_not_read_as_issue_numbers(stack):
+    _, _, inbox, *_ = stack
+    wsl_outage(stack, "wsl-fail")
+    assert len(wsl_messages(inbox)) == 1
+
+
+def test_hung_wsl_is_killed_after_the_timeout(stack):
+    _, _, inbox, *_ = stack
+    assert wsl_outage(stack, "wsl-hang", extra=("-WslTimeoutSec", "2")) < 30
+    assert len(wsl_messages(inbox)) == 1
+
+
+def test_second_run_during_the_same_outage_sends_no_second_message(stack):
+    run, _, inbox, data, *_ = stack
+    wsl_outage(stack, "wsl-fail")
+    run([pr(test="FAIL", head="ccc")], code=1)
+    assert len(wsl_messages(inbox)) == 1
+    (data / "wsl-fail").unlink()
+    run([pr(test="FAIL", head="ddd")])
+    (data / "wsl-fail").write_text("")
+    run([], code=1)
+    assert len(wsl_messages(inbox)) == 2
+
+
+def test_only_plain_numbers_from_wsl_are_used(stack):
+    run, started, _, _, _, state, _ = stack
+    run([], running_txt="The\nError\n13\n", exits_txt="Th\n13 x\n 7 1\n")
+    assert "Th" not in (state / "postman.json").read_text()
+    assert started() == ["7 0"]
+
+
+def test_exit_files_are_taken_before_a_builder_is_restarted(stack):
+    run, started, _, data, *_ = stack
+    (data / "restart-crashes").write_text("")
+    run([], exits_txt="7 1\n")
+    assert "mlc-builder-7.exit.taken" in (data / "removed.txt").read_text()
+    assert (data / "exits.txt").read_text() == "7 1\n"
+    run([])
+    assert started() == ["7 0", "7 1"]
+
+
+def test_failed_exit_file_removal_starts_nothing_and_keeps_state(stack):
+    run, started, inbox, data, _, state, _ = stack
+    run([])
+    before = json.loads((state / "postman.json").read_text())
+    (data / "rm-fail").write_text("")
+    run([], code=1, exits_txt="7 1\n")
+    assert started() == []
+    assert json.loads((state / "postman.json").read_text())["issues"] == before["issues"]
+    assert len(wsl_messages(inbox)) == 1
+
+
+def run_read_exits(scripts, home):
+    return subprocess.run(  # noqa: S603 - fixed argv, temporary HOME
+        [shutil.which("bash"), str(scripts / "read-exits.sh")],
+        env=dict(os.environ, HOME=str(home)),
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def test_exit_script_succeeds_with_no_exit_files(stack, tmp_path):
+    scripts = stack[4]
+    home = tmp_path / "home"
+    home.mkdir()
+    result = run_read_exits(scripts, home)
+    assert result.returncode == 0
+    assert result.stdout == ""
+
+
+def test_exit_script_takes_files_aside_and_prints_codes(stack, tmp_path):
+    scripts = stack[4]
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "mlc-builder-7.exit").write_text("1\n")
+    (home / "mlc-builder-9.exit.taken").write_text("0\n")
+    result = run_read_exits(scripts, home)
+    assert result.returncode == 0
+    assert sorted(result.stdout.split("\n")[:-1]) == ["7 1", "9 0"]
+    assert not (home / "mlc-builder-7.exit").exists()
+    assert (home / "mlc-builder-7.exit.taken").exists()
+
+
+def test_leftover_taken_file_does_not_swallow_a_new_exit_of_the_same_issue(stack, tmp_path):
+    scripts = stack[4]
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "mlc-builder-7.exit.taken").write_text("1\n")
+    (home / "mlc-builder-7.exit").write_text("137\n")
+    first = run_read_exits(scripts, home)
+    assert first.returncode == 0
+    assert first.stdout == "7 1\n"
+    assert (home / "mlc-builder-7.exit").read_text() == "137\n"
+    (home / "mlc-builder-7.exit.taken").unlink()
+    second = run_read_exits(scripts, home)
+    assert second.stdout == "7 137\n"
+
+
+def test_exit_files_are_removed_only_after_state_is_saved(stack):
+    run, started, _, data, _, state, _ = stack
+    run([], exits_txt="7 0\n")
+    assert "mlc-builder-7.exit.taken" in (data / "removed.txt").read_text()
+    assert json.loads((state / "postman.json").read_text())["issues"]["7"]["crashes"] == 0

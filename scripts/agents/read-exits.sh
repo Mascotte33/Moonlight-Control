@@ -1,0 +1,1 @@
+shopt -s nullglob; for f in ~/mlc-builder-*.exit; do if [ -e "$f" ] && [ ! -e "$f.taken" ]; then mv "$f" "$f.taken"; fi; done; for f in ~/mlc-builder-*.exit.taken; do if [ -e "$f" ]; then echo $(basename "$f" .exit.taken | tr -dc 0-9) $(cat "$f"); fi; done

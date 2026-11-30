@@ -1,11 +1,11 @@
-param([string]$StateDir = (Join-Path $env:LOCALAPPDATA "moonlight-control"))
+param([string]$StateDir = (Join-Path $env:LOCALAPPDATA "moonlight-control"), [int]$WslTimeoutSec = 30)
 Set-Location (Split-Path (Split-Path $PSScriptRoot))
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $inbox = Join-Path $StateDir "inbox"
 New-Item -ItemType Directory -Force $inbox | Out-Null
 $dbFile = Join-Path $StateDir "postman.json"
 $db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman", "finished") {
+foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman", "finished", "wslDown") {
     if (-not ($db.PSObject.Properties.Name -contains $key)) { $db | Add-Member $key $null }
 }
 if (-not $db.issues) { $db.issues = [pscustomobject]@{} }
@@ -36,7 +36,19 @@ function Save-Db { $db | ConvertTo-Json -Depth 6 | Set-Content $dbFile }
 & (Join-Path $PSScriptRoot "update-checkout.ps1") -State $db -Send ${function:Send-Message}
 & (Join-Path $PSScriptRoot "ci-runner-switch.ps1") -State $db -Send ${function:Send-Message}
 
-$usage = & (Join-Path $PSScriptRoot "usage.ps1")
+function Stop-WslDown($call) {
+    if (-not $db.wslDown) {
+        $db.wslDown = $true
+        Send-Message "postman" "wsl" "FAILED" "$($call.reason); no dispatch, merges or verdict handling until WSL answers" ""
+    }
+    Save-Db
+    exit 1
+}
+
+$wsl = Join-Path $PSScriptRoot "invoke-wsl.ps1"
+$usageCall = & $wsl "grep -h '`"type`":`"rate_limit_event`"' ~/mlc-*.log 2>/dev/null | tail -1" $WslTimeoutSec
+if (-not $usageCall.ok) { Stop-WslDown $usageCall }
+$usage = & (Join-Path $PSScriptRoot "usage.ps1") -Lines $usageCall.lines
 if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
     if ($db.pausedUntil -ne $usage.resetsAt) {
         $db.pausedUntil = $usage.resetsAt
@@ -47,20 +59,36 @@ if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
     exit 0
 }
 
-$running = @(wsl.exe -d Ubuntu-24.04 -e bash -lc "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]\+' | grep -o '[0-9]\+' | sort -u")
+$runningCall = & $wsl "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]\+' | grep -o '[0-9]\+' | sort -u" $WslTimeoutSec
+if (-not $runningCall.ok) { Stop-WslDown $runningCall }
+$exitsCall = & $wsl ((Get-Content (Join-Path $PSScriptRoot "read-exits.sh") -Raw).Trim()) $WslTimeoutSec
+if (-not $exitsCall.ok) { Stop-WslDown $exitsCall }
+$exits = @($exitsCall.lines | Where-Object { $_ -match '^\d+ -?\d+$' })
+$db.wslDown = $false
+$running = @($runningCall.lines | Where-Object { $_ -match '^\d+$' })
 $finished = @()
-$exits = @(wsl.exe -d Ubuntu-24.04 -e bash -lc "for f in ~/mlc-builder-*.exit; do [ -e `"`$f`" ] && echo `$(basename `"`$f`" .exit | tr -dc 0-9) `$(cat `"`$f`") && rm `"`$f`"; done")
+$before = @{ issues = ($db.issues | ConvertTo-Json -Depth 6 | ConvertFrom-Json); finished = @($db.finished) }
+$restarts = @()
 foreach ($e in $exits | Where-Object { $_ }) {
     $n, $code = $e -split " "
     $s = Get-IssueState $n
     if ($code -eq "0") { $s.crashes = 0; $finished += $n; continue }
     $s.crashes++
-    if ($s.crashes -eq 1) { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $n -Round ([Math]::Min($s.rung, 2)); $running += "$n"; continue }
+    if ($s.crashes -eq 1) { $restarts += [pscustomobject]@{ n = $n; s = $s; crashed = $false; code = $code }; $running += "$n"; continue }
     $s.crashes = 0
-    Start-Rung $n $s "builder crashed twice (exit $code)" ""
+    $restarts += [pscustomobject]@{ n = $n; s = $s; crashed = $true; code = $code }
     $running += "$n"
 }
 $db.finished = @(@($db.finished) + $finished | Where-Object { $_ } | Select-Object -Unique)
+Save-Db
+if ($exits.Count) {
+    $removeCall = & $wsl ("rm -f " + (@($exits | ForEach-Object { '~/mlc-builder-' + ($_ -split " ")[0] + '.exit.taken' }) -join " ")) $WslTimeoutSec
+    if (-not $removeCall.ok) { $db.issues = $before.issues; $db.finished = $before.finished; Stop-WslDown $removeCall }
+}
+foreach ($r in $restarts) {
+    if ($r.crashed) { Start-Rung $r.n $r.s "builder crashed twice (exit $($r.code))" "" }
+    else { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $r.n -Round ([Math]::Min($r.s.rung, 2)) }
+}
 & (Join-Path $PSScriptRoot "dispatch.ps1") -Running $running -Send ${function:Send-Message}
 
 $prs = @(gh pr list --state open --limit 20 --json number,title,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })

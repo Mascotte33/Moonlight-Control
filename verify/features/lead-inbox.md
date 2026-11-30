@@ -24,6 +24,11 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   `## Acceptance criteria`, a test or `## Files` goes back to `Backlog` with `SKIPPED`. An issue whose builder already runs, or of another repo, is
   skipped; a failed board move starts nothing. "Top" is the order `gh project item-list` returns (first 200).
 
+- `wsl-failed` if a WSL call (running builders, exit files) exits non-zero or takes over 30 s, the postman kills
+  it, sends one `postman | wsl | FAILED | <reason>` per outage, keeps its state and exits 1; nothing is dispatched, merged or judged until WSL answers (the usage lookup
+  counts as a WSL call). Exit files are moved to `.exit.taken` when read (scripts/agents/read-exits.sh, exit 0 also when there are none) and deleted only after their codes are handled and the state is saved, then builders are restarted; a failed delete counts as an outage and leaves the state unchanged.
+  Only lines matching `^\d+$` (running) or `^\d+ -?\d+$` (exits) are used.
+
 ## How to get to it (user POV)
 
 - https://github.com/users/Mascotte33/projects/1 (board columns).
