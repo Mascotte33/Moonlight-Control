@@ -1296,3 +1296,37 @@ def test_tester_fallback_infra_still_reruns_the_tester(stack):
     )
     run([p])
     assert (data / "rerun.txt").read_text().split() == ["7"]
+
+
+def test_valid_verdict_on_newest_head_wins_over_unknown_value_on_older_head(stack):
+    run, _, inbox, data, *_ = stack
+    h, t = "a" * 40, "b" * 40
+    p = pr(head=t)
+    p["commits"] = [human(h), bot_commit(t)]
+    p["comments"] = [
+        *verdicts(t, t),
+        {
+            "createdAt": "2026-11-24T12:30:00Z",
+            "body": f"FUNCTIONAL-TEST: ERROR\n<!-- tested-sha: {h} -->",
+        },
+    ]
+    run([p])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+    assert not_stalled(inbox()) == inbox()
+
+
+def test_unknown_value_on_newest_head_stalls_even_with_valid_older_head(stack):
+    run, _, inbox, data, *_ = stack
+    h, t = "a" * 40, "b" * 40
+    p = pr(head=t)
+    p["commits"] = [human(h), bot_commit(t)]
+    p["comments"] = [
+        *verdicts(h, h),
+        {
+            "createdAt": "2026-11-24T12:30:00Z",
+            "body": f"FUNCTIONAL-TEST: ERROR\n<!-- tested-sha: {t} -->",
+        },
+    ]
+    run([p])
+    assert not (data / "merged.txt").exists()
+    assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]

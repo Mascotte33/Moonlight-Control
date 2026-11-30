@@ -16,6 +16,8 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   SKIPPED / APPROVE, CHANGES-REQUESTED. Any other value from a trusted author for that SHA exits 2, never "no
   verdict". `pr-gate.sh`, `require-test-verdict.sh`, `require-review-verdict.sh`, postman, the panel and
   status snapshot all ask it; `pr-metrics.py` and `progress-snapshot.py` import its line grammar.
+  `verdict.py reviewed-sha` gives the newest trusted `reviewed-sha` marker, which `pr-gate.sh` reports as `since`.
+  Input may be one array, `--slurp` pages or NDJSON; a marker must not be part of a longer name (`not-tested-sha`).
 - `ai-once-per-sha` `pr-gate.sh` reports `reviewed`/`tested=true` when `verdict.py` finds a verdict for the
   head; the agent step is then skipped, so nothing loops. Other authors and quoted verdicts never count.
 - `ai-own-commit` the head is not retested only when its subject starts `test: functional coverage for #<n>`,

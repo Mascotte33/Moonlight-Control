@@ -201,3 +201,55 @@ def test_trusted_list_is_printed_for_shell_callers():
         [sys.executable, str(SCRIPT), "trusted"], capture_output=True, text=True, check=True
     )
     assert json.loads(result.stdout) == ["claude[bot]", "github-actions[bot]"]
+
+
+def test_slurped_pages_are_read():
+    pages = [[comment("test", "FAIL", at="2026-11-30T09:00:00Z")], [comment("test", "PASS")]]
+    assert value("test", pages) == "PASS"
+
+
+def test_newer_infra_on_the_same_sha_wins_over_pass():
+    older = comment("test", "PASS", at="2026-11-30T09:00:00Z")
+    newer = comment("test", "INFRA", at="2026-11-30T11:00:00Z")
+    assert value("test", [older, newer]) == "INFRA"
+
+
+@pytest.mark.parametrize("prefix", ["not-", "x", "my_"])
+def test_marker_with_a_longer_name_is_ignored(prefix):
+    c = {
+        "body": f"FUNCTIONAL-TEST: PASS\n{prefix}tested-sha: {HEAD}",
+        "user": {"login": "claude[bot]"},
+    }
+    assert value("test", [c]) is None
+
+
+def reviewed(comments):
+    result = subprocess.run(  # noqa: S603 - fixed script path
+        [sys.executable, str(SCRIPT), "reviewed-sha"],
+        input=json.dumps(comments),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(result.stdout)["value"]
+
+
+def test_reviewed_sha_is_the_newest_trusted_marker():
+    old = comment("review", "APPROVE", sha=HEAD, at="2026-11-30T09:00:00Z")
+    new = comment("review", "APPROVE", sha=OTHER, at="2026-11-30T11:00:00Z")
+    assert reviewed([new, old]) == OTHER
+
+
+def test_reviewed_sha_ignores_untrusted_and_lookalike_markers():
+    mine = comment("review", "APPROVE", sha=HEAD, at="2026-11-30T09:00:00Z")
+    stranger = comment("review", "APPROVE", sha=OTHER, login="Mascotte33")
+    fake = {
+        "body": f"not-reviewed-sha: {OTHER}",
+        "user": {"login": "claude[bot]"},
+        "created_at": "2026-11-30T12:00:00Z",
+    }
+    assert reviewed([mine, stranger, fake]) == HEAD
+
+
+def test_reviewed_sha_is_null_without_a_marker():
+    assert reviewed([]) is None

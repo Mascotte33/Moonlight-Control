@@ -18,11 +18,10 @@ done <<<"$files"
 verdict="$(dirname "${BASH_SOURCE[0]}")/verdict.py"
 trusted=$(python3 "$verdict" trusted)
 comments=$(gh api --paginate "repos/$repo/issues/$pr/comments" --jq '.[]')
-bodies=$(jq -c --argjson t "$trusted" 'select(.user.login as $u | $t | index($u)) | .body' <<<"$comments")
 verdict_of() {
   python3 "$verdict" "$1" "$3" <<<"$comments" | jq -r --arg ok "$2" '.value | select(. != null and test("^(" + $ok + ")$")) // ""'
 }
-since=$(jq -r -s '[.[] | match("reviewed-sha: ([0-9a-f]{40})"; "g").captures[0].string] | last // ""' <<<"$bodies")
+since=$(python3 "$verdict" reviewed-sha <<<"$comments" | jq -r '.value // ""')
 reviewed=false
 tested=false
 head_review=$(verdict_of review "APPROVE|CHANGES-REQUESTED" "$head")
