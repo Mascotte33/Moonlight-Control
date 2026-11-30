@@ -69,6 +69,7 @@ def stack(tmp_path):
     shutil.copy(ROOT / "scripts" / "ci" / "verdict.py", tmp_path / "ci" / "verdict.py")
     (scripts / "start-builder.ps1").write_text(
         f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
+        f'if (Test-Path "{data}/restart-crashes") {{ Add-Content "{data}/exits.txt" "$Issue 1" }}\n'
     )
     (scripts / "start-auditor.ps1").write_text(f'Add-Content "{data}/started.txt" "auditor"\n')
     (scripts / "notify-user.ps1").write_text(
@@ -107,7 +108,8 @@ def stack(tmp_path):
         'case "$*" in\n'
         f'  *rate_limit_event*) cat "{data}/usage.txt";;\n'
         f'  *pgrep*) cat "{data}/running.txt";;\n'
-        f'  *"rm -f"*) echo "$*" >> "{data}/removed.txt"; : > "{data}/exits.txt";;\n'
+        f'  *"rm -f"*) [ -e "{data}/rm-fail" ] && exit 1; '
+        f'echo "$*" >> "{data}/removed.txt"; : > "{data}/exits.txt";;\n'
         f'  *.exit*) cat "{data}/exits.txt";;\n'
         "esac\n"
     )
@@ -1399,8 +1401,22 @@ def test_only_plain_numbers_from_wsl_are_used(stack):
     assert started() == ["7 0"]
 
 
-def test_exit_files_are_removed_only_after_they_were_read(stack):
+def test_exit_files_are_taken_before_a_builder_is_restarted(stack):
     run, started, _, data, *_ = stack
+    (data / "restart-crashes").write_text("")
     run([], exits_txt="7 1\n")
-    assert started() == ["7 0"]
-    assert "mlc-builder-7.exit" in (data / "removed.txt").read_text()
+    assert "mlc-builder-7.exit.taken" in (data / "removed.txt").read_text()
+    assert (data / "exits.txt").read_text() == "7 1\n"
+    run([])
+    assert started() == ["7 0", "7 1"]
+
+
+def test_failed_exit_file_removal_starts_nothing_and_keeps_state(stack):
+    run, started, inbox, data, _, state, _ = stack
+    run([])
+    before = json.loads((state / "postman.json").read_text())
+    (data / "rm-fail").write_text("")
+    run([], code=1, exits_txt="7 1\n")
+    assert started() == []
+    assert json.loads((state / "postman.json").read_text())["issues"] == before["issues"]
+    assert len(wsl_messages(inbox)) == 1

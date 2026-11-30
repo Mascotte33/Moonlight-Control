@@ -26,7 +26,7 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
 
 - `wsl-failed` if a WSL call (running builders, exit files) exits non-zero or takes over 30 s, the postman kills
   it, sends one `postman | wsl | FAILED | <reason>` per outage, keeps its state and exits 1; nothing is dispatched, merged or judged until WSL answers (the usage lookup
-  counts as a WSL call). Exit files are deleted only after their codes are saved.
+  counts as a WSL call). Exit files are moved to `.exit.taken` when read and deleted before any builder is restarted; a failed delete counts as an outage.
   Only lines matching `^\d+$` (running) or `^\d+ -?\d+$` (exits) are used.
 
 ## How to get to it (user POV)
