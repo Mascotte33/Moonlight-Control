@@ -1,0 +1,21 @@
+---
+- name: Require CI labels, never the moonlight label
+  ansible.builtin.assert:
+    that:
+      - ci_vm_runner_label in ci_vm_runner_labels
+      - "'moonlight' not in ci_vm_runner_labels"
+      - ci_vm_runners | length == ci_vm_runners | unique | length
+    fail_msg: ci_vm_runner_labels must include {{ ci_vm_runner_label }} and not moonlight; runner names must be unique
+    quiet: true
+
+- name: Install docker
+  ansible.builtin.import_tasks: docker.yml
+
+- name: Install pwsh
+  ansible.builtin.import_tasks: pwsh.yml
+
+- name: Install uv
+  ansible.builtin.import_tasks: uv.yml
+
+- name: Install the runners
+  ansible.builtin.import_tasks: runners.yml

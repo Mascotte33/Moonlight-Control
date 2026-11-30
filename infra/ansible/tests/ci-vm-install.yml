@@ -1,0 +1,14 @@
+---
+- name: Install docker and uv the way the CI VM gets them
+  hosts: ci
+  become: true
+  tasks:
+    - name: Install docker
+      ansible.builtin.include_role:
+        name: ci_vm
+        tasks_from: docker.yml
+
+    - name: Install uv
+      ansible.builtin.include_role:
+        name: ci_vm
+        tasks_from: uv.yml

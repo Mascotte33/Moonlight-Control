@@ -1,0 +1,23 @@
+---
+- name: Install docker, git and snapd
+  ansible.builtin.apt:
+    name: "{{ ci_vm_packages }}"
+    state: present
+    cache_valid_time: 3600
+  register: ci_vm_packages_install
+
+- name: Publish container ports on loopback only
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart docker
+
+- name: Start docker at boot
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+    enabled: true
+  when: not (ansible_check_mode and ci_vm_packages_install is changed)

@@ -1,0 +1,6 @@
+---
+- name: Install, register and start each runner
+  ansible.builtin.include_tasks: runner.yml
+  loop: "{{ ci_vm_runners }}"
+  loop_control:
+    loop_var: ci_vm_runner

@@ -70,3 +70,17 @@ grep -Eq 'changed=[1-9]' <<<"$first" || { echo "FAIL runner first run changed no
 grep -Eq 'changed=0 .*failed=0' <<<"$second" || { echo "FAIL runner second run is not idempotent" >&2; exit 1; }
 grep -Eq 'failed=0' <<<"$checked" || { echo "FAIL runner verify" >&2; exit 1; }
 echo "PASS runner install, idempotence and jq" | tee -a "$out/summary.txt"
+
+playbook tests/ci-vm-install.yml | tee "$out/ci-vm-converge-1.log"
+playbook tests/ci-vm-install.yml | tee "$out/ci-vm-converge-2.log"
+playbook tests/ci-vm-verify.yml | tee "$out/ci-vm-verify.log"
+
+first="$(recap "$out/ci-vm-converge-1.log")"
+second="$(recap "$out/ci-vm-converge-2.log")"
+checked="$(recap "$out/ci-vm-verify.log")"
+printf 'ci-vm first:  %s\nci-vm second: %s\nci-vm verify: %s\n' "$first" "$second" "$checked" | tee -a "$out/summary.txt"
+
+grep -Eq 'changed=[1-9]' <<<"$first" || { echo "FAIL ci-vm first run changed nothing" >&2; exit 1; }
+grep -Eq 'changed=0 .*failed=0' <<<"$second" || { echo "FAIL ci-vm second run is not idempotent" >&2; exit 1; }
+grep -Eq 'failed=0' <<<"$checked" || { echo "FAIL ci-vm verify" >&2; exit 1; }
+echo "PASS ci-vm docker on loopback, uv pinned, idempotent" | tee -a "$out/summary.txt"

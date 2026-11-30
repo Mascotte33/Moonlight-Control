@@ -1,0 +1,33 @@
+---
+argument_specs:
+  main:
+    short_description: Install docker, pwsh, uv and the CI runners on the CI VM
+    options:
+      ci_vm_packages:
+        type: list
+        elements: str
+        description: apt packages for docker, git and snapd on Ubuntu noble.
+      ci_vm_pwsh_snap:
+        type: str
+        description: Snap that provides pwsh, installed with --classic.
+      ci_vm_uv_version:
+        type: str
+        description: Pinned astral-sh/uv release.
+      ci_vm_uv_sha256:
+        type: str
+        description: sha256 of the pinned x86_64-unknown-linux-gnu tarball.
+      ci_vm_runners:
+        type: list
+        elements: str
+        description: Runner names; each gets its own user, directory and systemd unit.
+      ci_vm_runner_label:
+        type: str
+        description: Label every CI runner must carry; CI_RUNNER selects runners by it.
+      ci_vm_runner_labels:
+        type: list
+        elements: str
+        description: Labels of every CI runner; must include ci_vm_runner_label and never moonlight.
+      ci_vm_runner_groups:
+        type: list
+        elements: str
+        description: Extra groups of each runner user (docker for the docker labs).

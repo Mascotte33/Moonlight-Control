@@ -18,7 +18,10 @@ argument_specs:
       github_runner_labels:
         type: list
         elements: str
-        description: Runner labels; must include moonlight.
+        description: Runner labels; must include github_runner_required_label.
+      github_runner_required_label:
+        type: str
+        description: Label the run refuses to go without; moonlight on laptops, control on the CI VM.
       github_runner_user:
         type: str
         description: Dedicated unprivileged system user that runs the runner.
