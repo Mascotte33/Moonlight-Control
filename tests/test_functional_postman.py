@@ -60,6 +60,7 @@ def stack(tmp_path):
         "dispatch",
         "update-checkout",
         "verdict",
+        "flatten-pages",
     )
     for name in (f"{a}.ps1" for a in agents):
         shutil.copy(AGENTS / name, scripts / name)
