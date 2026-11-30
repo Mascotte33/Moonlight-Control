@@ -23,6 +23,9 @@ def build_site(cache: Path, site: Path) -> None:
     board = cache / "board.json"
     if board.exists():
         status["board"] = json.loads(board.read_text())
+    stale = cache / "stale.json"
+    if stale.exists():
+        status["stale"] = json.loads(stale.read_text())
     (site / "status.json").write_text(json.dumps(status))
     shutil.copy(PANEL, site / "panel.html")
     shutil.copytree(cache, site / "evidence", dirs_exist_ok=True)
