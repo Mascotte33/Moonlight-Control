@@ -5,7 +5,7 @@ The owner sees the GitHub project board (Status columns and their cards) in the 
 ## Sub-features
 
 - `board-columns` every Status column is shown with its cards (number, title link, labels, agents); empty columns read "Empty".
-- `board-agents` each card lists the agents on it: a running builder by issue number, tester and reviewer by the PR branch `claude/issue-N`; states working, waiting, ok, fail. Done shows 5 cards and "+N more"; all columns fit the page width.
+- `board-agents` each card lists the agents on it: a running builder by issue number, tester and reviewer by the PR branch `claude/issue-N`; states working, waiting, ok, fail. Done shows 5 cards and "+N more"; all columns fit the page width; the Board tab uses the full window width with roomy cards.
 - `board-error` when the board call fails the snapshot still builds, the board is empty and the tab shows "Board unavailable: <reason>".
 
 ## How to get to it (user POV)
