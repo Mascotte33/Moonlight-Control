@@ -9,6 +9,8 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
 - `inbox-stalled-exit` a builder exit with no PR, or a draft PR, sends `STALLED`.
 - `inbox-outage` an exit seen while `gh` fails is kept in `postman.json` `finished` and sent once on the next good poll.
 - `inbox-infra` `FUNCTIONAL-TEST: INFRA` reruns the tester once per head, then `STALLED` after 30 min without a verdict.
+- `checkout-follows-main` the live checkout follows origin/main; a dirty checkout or failed fetch sends one
+  `checkout FAILED` per outage.
 - `inbox-heartbeat` `wait-inbox.ps1` prints `HEARTBEAT` after 30 min with no messages, never while paused, never
   before waiting messages.
 - `board-dispatch` each postman run starts builders for the top `Ready` issues on project board 1 while fewer
@@ -35,4 +37,13 @@ Preconditions:
 
 - Nothing posts `FUNCTIONAL-TEST: INFRA` until the tester infrastructure verdict lands (PR #61).
 - A `postman.json` from an older postman with `infraHead` but no `infraAt` restarts the 30 min clock.
-- The postman fast-forwards its own clean, detached checkout to origin/main each run; a dirty or branch checkout is left alone.
+- Each postman run first calls `update-checkout.ps1`: `git fetch -q origin`, then `git switch -q --detach origin/main`
+  when `git status --porcelain` is empty, whether HEAD was detached or on a branch. It never resets, cleans or stashes,
+  and does nothing when the postman's folder is not the toplevel of its own git repo (asked of git via
+  `--show-prefix`, so a symlink, junction or other letter case still updates).
+- A dirty checkout is not moved and sends `postman | checkout | FAILED | dirty checkout, N files changed, running <sha>
+  not origin/main` once per outage (`checkoutDirty` in `postman.json`).
+- A failed fetch is not moved and sends `postman | checkout | FAILED | git fetch failed: <reason>` once per outage
+  (`checkoutFetchFailed`); the rest of the run (merges, inbox) still happens. A failed switch (e.g. a stale
+  `index.lock`) sends `postman | checkout | FAILED | git switch failed: <reason>` once (`checkoutSwitchFailed`).
+  All flags reset after a clean update. Credentials in a URL are dropped from the reason.
