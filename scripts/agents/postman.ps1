@@ -79,7 +79,7 @@ foreach ($pr in $prs) {
     $headAt = [DateTime]$pr.commits[$last].committedDate
     $headShas = @($pr.commits[$last..($pr.commits.Count - 1)] | ForEach-Object { $_.oid })
     [array]::Reverse($headShas)
-    $fresh = @(gh api --paginate --slurp "repos/{owner}/{repo}/issues/$($pr.number)/comments" | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { [DateTime]$_.created_at -gt $headAt })
+    $fresh = @(& (Join-Path $PSScriptRoot "flatten-pages.ps1") -Json ((gh api --paginate --slurp "repos/{owner}/{repo}/issues/$($pr.number)/comments") -join "`n") | Where-Object { [DateTime]$_.created_at -gt $headAt })
     $review = & (Join-Path $PSScriptRoot "verdict.ps1") -Comments $fresh -Kind review -Shas $headShas
     $test = & (Join-Path $PSScriptRoot "verdict.ps1") -Comments $fresh -Kind test -Shas $headShas
     $checks = @($pr.statusCheckRollup)
