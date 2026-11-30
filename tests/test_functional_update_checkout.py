@@ -139,3 +139,97 @@ def test_checkout_reached_through_a_symlink_still_follows_main(stack, tmp_path):
     os.symlink(repo, link)
     assert _postman(link, state, env).returncode == 0
     assert _git(repo, "rev-parse", "HEAD") == latest
+
+
+def _stub_git(env, body):
+    from pathlib import Path
+
+    stub = Path(env["PATH"].split(":")[0]) / "git"
+    stub.write_text(f'#!/bin/bash\n{body}\nexec {GIT} "$@"\n')
+    stub.chmod(0o755)
+
+
+def test_switch_failure_reason_drops_token_and_is_capped(stack, tmp_path):
+    *_, scripts, state, env = stack
+    repo, _ = _postman_checkout(tmp_path, scripts)
+    before = _git(repo, "rev-parse", "HEAD")
+    long_tail = "y" * 400
+    _stub_git(
+        env,
+        'if [ "$1" = switch ]; then '
+        f'echo "fatal: https://ghp_tok3n@example.test/r.git {long_tail}" >&2; '
+        "echo second-line-x-access-token:leak@h >&2; exit 1; fi",
+    )
+    assert _postman(repo, state, env).returncode == 0
+    assert _git(repo, "rev-parse", "HEAD") == before
+    msgs = _checkout_msgs(state)
+    assert len(msgs) == 1
+    reason = msgs[0].split(" | ", 3)[3].removesuffix(" |")
+    assert reason.startswith("git switch failed: fatal: https://example.test/r.git ")
+    assert "ghp_tok3n" not in msgs[0]
+    assert "leak" not in msgs[0]
+    assert len(reason) <= len("git switch failed: ") + 200
+    assert _db(state)["checkoutSwitchFailed"] is True
+
+
+def test_silent_switch_failure_reports_exit_code(stack, tmp_path):
+    *_, scripts, state, env = stack
+    repo, _ = _postman_checkout(tmp_path, scripts)
+    _stub_git(env, 'if [ "$1" = switch ]; then exit 7; fi')
+    _postman(repo, state, env)
+    msgs = _checkout_msgs(state)
+    assert len(msgs) == 1
+    assert msgs[0].startswith("postman | checkout | FAILED | git switch failed: exit 7")
+
+
+def test_fetch_then_switch_outages_each_report_once_and_all_flags_reset(stack, tmp_path):
+    *_, scripts, state, env = stack
+    repo, latest = _postman_checkout(tmp_path, scripts)
+    good = _git(repo, "remote", "get-url", "origin")
+    _git(repo, "remote", "set-url", "origin", str(tmp_path / "missing.git"))
+    _postman(repo, state, env)
+    _git(repo, "remote", "set-url", "origin", good)
+    lock = repo / ".git" / "index.lock"
+    lock.write_text("")
+    _postman(repo, state, env)
+    _postman(repo, state, env)
+    db = _db(state)
+    assert db["checkoutFetchFailed"] is True
+    assert db["checkoutSwitchFailed"] is True
+    msgs = _checkout_msgs(state)
+    assert len(msgs) == 2
+    assert "git fetch failed: " in msgs[0]
+    assert "git switch failed: " in msgs[1]
+    lock.unlink()
+    _postman(repo, state, env)
+    assert _git(repo, "rev-parse", "HEAD") == latest
+    db = _db(state)
+    assert (db["checkoutDirty"], db["checkoutFetchFailed"], db["checkoutSwitchFailed"]) == (
+        False,
+        False,
+        False,
+    )
+    assert len(_checkout_msgs(state)) == 2
+
+
+def test_switch_failure_does_not_stop_the_rest_of_the_run(stack, tmp_path):
+    *_, data, scripts, state, env = stack
+    repo, _ = _postman_checkout(tmp_path, scripts)
+    (repo / ".git" / "index.lock").write_text("")
+    (data / "gh-down").write_text("")
+    assert _postman(repo, state, env).returncode == 1
+    assert len(_checkout_msgs(state)) == 1
+
+
+def test_checkout_in_a_subfolder_of_its_own_repo_is_left_alone(stack, tmp_path):
+    *_, scripts, state, env = stack
+    outer, _ = _postman_checkout(tmp_path, scripts)
+    inner = outer / "sub"
+    (inner / "scripts").mkdir(parents=True)
+    import shutil
+
+    shutil.copytree(outer / "scripts" / "agents", inner / "scripts" / "agents")
+    before = _git(outer, "rev-parse", "HEAD")
+    _postman(inner, state, env)
+    assert _git(outer, "rev-parse", "HEAD") == before
+    assert _checkout_msgs(state) == []
