@@ -9,9 +9,15 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
 - `ai-any-actor` the job condition has no actor filter; bot pushes and reruns trigger both jobs.
 - `ai-green-pr-only` both jobs still need `workflow_run.event == pull_request`, CI success and a linked PR.
 - `ai-no-drafts` the agent steps are skipped while `pr-gate.sh` reports `draft=true`.
-- `ai-once-per-sha` `pr-gate.sh` reports `reviewed`/`tested=true` when a comment by `claude[bot]` or
-  `github-actions[bot]` has a verdict at a line start and `reviewed-sha`/`tested-sha` for the head; the agent
-  step is then skipped, so nothing loops. Other authors and quoted verdicts never count.
+- `verdict-rule` `scripts/ci/verdict.py <test|review> <head-sha>` (stdlib Python, comments JSON on stdin, prints
+  `{"value": ...}`) is the only verdict parser. A comment counts only when its author is `claude[bot]` or
+  `github-actions[bot]`, a line starts with `FUNCTIONAL-TEST: <VALUE>` / `REVIEW: <VALUE>` and it holds
+  `tested-sha: <sha>` / `reviewed-sha: <sha>` for that SHA; the newest wins. Allowed values: PASS, FAIL, INFRA,
+  SKIPPED / APPROVE, CHANGES-REQUESTED. Any other value from a trusted author for that SHA exits 2, never "no
+  verdict". `pr-gate.sh`, `require-test-verdict.sh`, `require-review-verdict.sh`, postman, the panel and
+  status snapshot all ask it; `pr-metrics.py` and `progress-snapshot.py` import its line grammar.
+- `ai-once-per-sha` `pr-gate.sh` reports `reviewed`/`tested=true` when `verdict.py` finds a verdict for the
+  head; the agent step is then skipped, so nothing loops. Other authors and quoted verdicts never count.
 - `ai-own-commit` the head is not retested only when its subject starts `test: functional coverage for #<n>`,
   its GitHub author is one of those bots, it is not a merge, `git diff --no-renames --name-only <parent> <head>`
   in the checkout lists only paths inside a `tests/` directory anywhere (e.g. `tests/`, `infra/ansible/tests/`;
@@ -43,6 +49,10 @@ Preconditions:
   and rerun actors and for red CI, push to main and no PR.
 - **Gate outputs.** `uv run pytest -q tests/test_pr_gate_functional.py` covers `reviewed`, `tested`, `own_head`
   (any `tests/` directory) and `bot_head`.
+- **Verdict rule.** `uv run pytest -q tests/test_verdict.py` drives `verdict.py` through stdin/stdout: every
+  value, quoted and mid-line text, untrusted authors, wrong or missing SHA, newest wins, unknown value exits 2.
+  By hand: `echo '[{"user":{"login":"claude[bot]"},"body":"Merge needs FUNCTIONAL-TEST: PASS\ntested-sha: abc"}]' | python3 scripts/ci/verdict.py test abc`
+  prints `{"value": null}`.
 - **Verdict fallback.** `uv run pytest -q tests/test_require_test_verdict.py` covers present, missing,
   carried and bot-head verdicts.
 - **Lint.** `uv run actionlint` passes.
@@ -50,6 +60,8 @@ Preconditions:
 
 ## Gotchas
 
+- Both workflows copy `verdict.py` next to the scripts they take from the default branch; a script without it
+  next to it fails loudly.
 - Both workflows run `pr-gate.sh` and `require-test-verdict.sh` from the default branch, not the PR, so a PR that
   changes them is gated by the old copy until it merges; missing outputs read as "not yet run".
 - A rerun of CI on a head that already has a real verdict does not run the agent again; a fallback FAIL does

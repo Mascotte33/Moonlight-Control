@@ -101,7 +101,7 @@ foreach ($pr in $prs) {
         }
         continue
     }
-    $waiting =@($checks | Where-Object { -not $_.conclusion }).Count -gt 0 -or ($ciGreen -and (-not $review -or -not $test))
+    $waiting = @($checks | Where-Object { -not $_.conclusion }).Count -gt 0 -or ($ciGreen -and (-not $review -or -not $test))
     if ($pr.mergeable -ne "CONFLICTING" -and -not $waiting -and $running -notcontains $n -and $s.updatedHead -ne $pr.headRefOid) {
         $behind = "$(gh api "repos/{owner}/{repo}/compare/main...$($pr.headRefOid)" --jq .behind_by)".Trim()
         if ($behind -match '^\d+$' -and [int]$behind -gt 0) {
