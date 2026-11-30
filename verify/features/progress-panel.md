@@ -7,7 +7,10 @@ proof for each, and what each merged PR made work.
 
 - `progress-features` one row per file in `verify/features/` with status done, in progress or missing, and its PR.
 - `progress-evidence` newest request/response summary per feature, with PNG thumbnails when the evidence has them.
-- `progress-timeline` merged PRs newest first with date, title and tester verdict (PASS, FAIL, SKIPPED).
+- `progress-timeline` merged PRs newest first with date, title and tester verdict (PASS, FAIL, SKIPPED), read
+  with the `verdict.py` line grammar: only a `FUNCTIONAL-TEST:` at a line start counts, quoted text does not.
+- `panel-verdicts` the status panel's tester and reviewer columns come from `verdict.py` for the PR head
+  (trusted author, SHA marker); `INVALID` marks an unknown value and is listed as a reason on the PR.
 - `progress-empty` with no evidence and no PRs the tab still renders.
 
 ## How to get to it (user POV)
