@@ -11,6 +11,10 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
 - `inbox-infra` `FUNCTIONAL-TEST: INFRA` reruns the tester once per head, then `STALLED` after 30 min without a verdict.
 - `checkout-follows-main` the live checkout follows origin/main; a dirty checkout or failed fetch sends one
   `checkout FAILED` per outage.
+- `inbox-verdicts` postman reads verdicts with `verdict.py` (shared rule, see pr-ai-checks `verdict-rule`) from
+  REST comments, so a quoted "Merge needs FUNCTIONAL-TEST: PASS", an untrusted author or a missing SHA marker
+  never merges. Fallback markers (`tester-fallback-sha`, `reviewer-fallback-sha`) still count for their head. An
+  unknown verdict value sends `STALLED` once per head and blocks the merge.
 - `inbox-heartbeat` `wait-inbox.ps1` prints `HEARTBEAT` after 30 min with no messages, never while paused, never
   before waiting messages.
 - `board-dispatch` each postman run starts builders for the top `Ready` issues on project board 1 while fewer

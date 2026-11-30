@@ -78,10 +78,10 @@ foreach ($pr in $prs) {
     while ($last -gt 0 -and $pr.commits[$last].authors.login -like "*[[]bot]") { $last-- }
     $headAt = [DateTime]$pr.commits[$last].committedDate
     $headShas = @($pr.commits[$last..($pr.commits.Count - 1)] | ForEach-Object { $_.oid })
-    $fresh = @($pr.comments | Where-Object { [DateTime]$_.createdAt -gt $headAt -and ($_.body -notmatch '(?:reviewed|tested)-sha: ([0-9a-f]+)' -or $headShas -contains $Matches[1]) })
-    $verdict = { param($kind) ($fresh | ForEach-Object { [regex]::Matches($_.body, "$kind`: ?([A-Z-]+)") | ForEach-Object { $_.Groups[1].Value } } | Select-Object -Last 1) }
-    $review = & $verdict "REVIEW"
-    $test = & $verdict "FUNCTIONAL-TEST"
+    [array]::Reverse($headShas)
+    $fresh = @(gh api --paginate --slurp "repos/{owner}/{repo}/issues/$($pr.number)/comments" | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { [DateTime]$_.created_at -gt $headAt })
+    $review = & (Join-Path $PSScriptRoot "verdict.ps1") -Comments $fresh -Kind review -Shas $headShas
+    $test = & (Join-Path $PSScriptRoot "verdict.ps1") -Comments $fresh -Kind test -Shas $headShas
     $checks = @($pr.statusCheckRollup)
     $ciRed = @($checks | Where-Object { $_.conclusion -in "FAILURE", "TIMED_OUT", "CANCELLED" }).Count -gt 0
     $ciGreen = $checks.Count -gt 0 -and @($checks | Where-Object { $_.conclusion -ne "SUCCESS" -and $_.conclusion -ne "SKIPPED" -and $_.conclusion -ne "NEUTRAL" }).Count -eq 0
@@ -94,6 +94,13 @@ foreach ($pr in $prs) {
     $fromBuilder = $pr.headRefName -match '^claude/issue-(\d+)(\D|$)'
     $n = if ($fromBuilder) { $Matches[1] } else { "pr$($pr.number)" }
     $s = Get-IssueState $n
+    if ("INVALID" -in $review, $test) {
+        if ($s.invalidHead -ne $pr.headRefOid) {
+            $s | Add-Member invalidHead $pr.headRefOid -Force
+            Send-Message "postman" "PR #$($pr.number)" "STALLED" "a verdict comment has a value verdict.py does not allow" $pr.url
+        }
+        continue
+    }
     $waiting = @($checks | Where-Object { -not $_.conclusion }).Count -gt 0 -or ($ciGreen -and (-not $review -or -not $test))
     if ($pr.mergeable -ne "CONFLICTING" -and -not $waiting -and $running -notcontains $n -and $s.updatedHead -ne $pr.headRefOid) {
         $behind = "$(gh api "repos/{owner}/{repo}/compare/main...$($pr.headRefOid)" --jq .behind_by)".Trim()

@@ -11,11 +11,6 @@ function Get-Ci($rollup) {
     "green"
 }
 
-function Get-Verdict($comments, $tag) {
-    $hit = $comments | Where-Object { $_.body -match "$tag\s*:\s*([A-Z-]+)" } | Select-Object -Last 1
-    if ($hit -and $hit.body -match "$tag\s*:\s*([A-Z-]+)") { $Matches[1] } else { "pending" }
-}
-
 function ConvertTo-Run($result, $endedAt) {
     $u = $result.usage
     $tokens = 0
@@ -91,7 +86,14 @@ function Get-Total($runs, $since) {
 }
 
 $issues = @(gh issue list --state open --limit 100 --json number,title,labels,url | ConvertFrom-Json | ForEach-Object { $_ })
-$prs = @(gh pr list --state open --limit 50 --json number,title,isDraft,headRefName,updatedAt,statusCheckRollup,comments,labels,url,mergeable | ConvertFrom-Json | ForEach-Object { $_ })
+$prs = @(gh pr list --state open --limit 50 --json number,title,isDraft,headRefName,headRefOid,updatedAt,statusCheckRollup,labels,url,mergeable | ConvertFrom-Json | ForEach-Object { $_ })
+foreach ($pr in $prs) {
+    $comments = @(gh api --paginate --slurp "repos/{owner}/{repo}/issues/$($pr.number)/comments" | ConvertFrom-Json | ForEach-Object { $_ })
+    foreach ($v in @(@("tester", "test"), @("reviewer", "review"))) {
+        $value = & (Join-Path $PSScriptRoot "verdict.ps1") -Comments $comments -Kind $v[1] -Shas @($pr.headRefOid)
+        $pr | Add-Member $v[0] $(if ($value) { $value } else { "pending" }) -Force
+    }
+}
 $merged = @(gh pr list --state merged --limit 10 --json number,title,mergedAt,url | ConvertFrom-Json | ForEach-Object { $_ })
 $allIssues = @(gh issue list --state all --limit 300 --json number,title,state,milestone,url | ConvertFrom-Json | ForEach-Object { $_ })
 $milestones = @(gh api "repos/{owner}/{repo}/milestones?state=all" | ConvertFrom-Json | ForEach-Object { $_ })
@@ -108,8 +110,8 @@ function ConvertTo-PrCard($pr) {
         url      = $pr.url
         draft    = [bool]$pr.isDraft
         ci       = Get-Ci $pr.statusCheckRollup
-        tester   = Get-Verdict $pr.comments "FUNCTIONAL-TEST"
-        reviewer = Get-Verdict $pr.comments "REVIEW"
+        tester   = $pr.tester
+        reviewer = $pr.reviewer
         updated  = $pr.updatedAt
         needsYou = [bool]($pr.labels.name -contains "needs-human")
     }

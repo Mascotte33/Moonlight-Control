@@ -5,8 +5,10 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "scripts" / "ci"))
+from verdict import verdict_lines  # noqa: E402 - verdict.py lives in scripts/ci, not a package
+
 FEATURES = "verify/features"
-VERDICT = re.compile(r"FUNCTIONAL-TEST\s*:\s*([A-Z-]+)")
 SUMMARY_LIMIT = 160
 TIMELINE_LIMIT = 30
 
@@ -165,9 +167,9 @@ def feature_rows(features_dir: Path, opened: list, merged: list, files: list[dic
 
 
 def tester_verdict(pr: dict) -> str:
-    found = [m[1] for c in pr.get("comments") or [] if (m := VERDICT.search(c.get("body") or ""))]
+    found = [v for c in pr.get("comments") or [] for v in verdict_lines("test", c.get("body"))]
     last = found[-1] if found else ""
-    return {"PASS": "PASS", "FAIL": "FAIL", "ERROR": "FAIL"}.get(last, "SKIPPED")
+    return last if last in ("PASS", "FAIL") else "SKIPPED"
 
 
 def timeline(merged: list) -> list[dict]:

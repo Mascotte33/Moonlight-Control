@@ -9,15 +9,13 @@ case "$(gh pr view "$pr" --json state --jq .state)" in MERGED | CLOSED)
   echo "PR $pr is not open, no fallback verdict"
   exit 0 ;;
 esac
-trusted='["claude[bot]","github-actions[bot]"]'
-bodies=$(gh api --paginate "repos/$repo/issues/$pr/comments" \
-  --jq ".[] | select(.user.login as \$u | $trusted | index(\$u)) | .body | @json")
+verdict="$(dirname "${BASH_SOURCE[0]}")/verdict.py"
+comments=$(gh api --paginate "repos/$repo/issues/$pr/comments" --jq '.[]')
 verdict_for() {
-  jq -r -s --arg m "tested-sha: $1" \
-    '[.[] | select(contains($m)) | match("(?m)^FUNCTIONAL-TEST: (PASS|FAIL|SKIPPED)"; "g").captures[0].string] | last // ""' \
-    <<<"$bodies"
+  python3 "$verdict" test "$1" <<<"$comments" | jq -r '.value | select(. == "PASS" or . == "FAIL" or . == "SKIPPED") // ""'
 }
-if [ -n "$(verdict_for "$head")" ]; then
+found=$(verdict_for "$head")
+if [ -n "$found" ]; then
   echo "missing=false" >>"${GITHUB_OUTPUT:-/dev/null}"
   echo "verdict present for $head"
   exit 0

@@ -4,11 +4,9 @@ pr="$1"
 head="$2"
 outcome="${3:-check}"
 repo="$GITHUB_REPOSITORY"
-trusted='["claude[bot]","github-actions[bot]"]'
-bodies=$(gh api --paginate "repos/$repo/issues/$pr/comments" \
-  --jq ".[] | select(.user.login as \$u | $trusted | index(\$u)) | .body | @json")
-if jq -e -s --arg m "reviewed-sha: $head" \
-  'any(.[]; test("(?m)^REVIEW: (APPROVE|CHANGES-REQUESTED)") and contains($m))' <<<"$bodies" >/dev/null; then
+verdict="$(dirname "${BASH_SOURCE[0]}")/verdict.py"
+value=$(gh api --paginate "repos/$repo/issues/$pr/comments" --jq '.[]' | python3 "$verdict" review "$head" | jq -r '.value // ""')
+if [ -n "$value" ]; then
   echo "missing=false" >>"${GITHUB_OUTPUT:-/dev/null}"
   echo "verdict present for $head"
   exit 0
