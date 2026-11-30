@@ -25,6 +25,7 @@ function Test-Promotable($i, $body) {
 }
 
 function Stop-BoardSync($reason) {
+    $Db.boardSig = ""
     if (-not $Db.boardDown) {
         $Db.boardDown = $true
         & $Send "postman" "board" "FAILED" "$reason; board left unchanged until gh answers" ""
@@ -32,8 +33,18 @@ function Stop-BoardSync($reason) {
     exit 0
 }
 
-$issues = @(gh issue list --repo $repo --state all --limit $listLimit --json "number,state,createdAt,labels,body,url" | ConvertFrom-Json | ForEach-Object { $_ })
-if ($LASTEXITCODE -ne 0) { Stop-BoardSync "gh issue list failed" }
+$issuesRaw = gh api --paginate --slurp "repos/{owner}/{repo}/issues?state=all&per_page=100"
+if ($LASTEXITCODE -ne 0) { Stop-BoardSync "gh api issues failed" }
+$issues = @(& (Join-Path $PSScriptRoot "flatten-pages.ps1") -Json ($issuesRaw -join "`n") | Where-Object { -not $_.pull_request } | ForEach-Object {
+        [pscustomobject]@{ number = $_.number; state = "$($_.state)".ToUpper(); createdAt = $_.created_at; labels = @($_.labels | ForEach-Object { [pscustomobject]@{ name = $_.name } }); body = $_.body; url = $_.html_url }
+    })
+$shape = [pscustomobject]@{
+    issues = @($issues | ForEach-Object { [pscustomobject]@{ n = $_.number; s = $_.state; l = @($_.labels.name); b = "$($_.body)" } })
+    prs = @($Prs | ForEach-Object { [pscustomobject]@{ n = $_.number; h = $_.headRefName; d = $_.isDraft } })
+    running = @($Running | Sort-Object)
+}
+$sig = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $shape -Depth 6 -Compress)))).Replace("-", "")
+if ($Db.boardSig -eq $sig -and -not $Db.boardDown) { return }
 $board = gh project item-list 1 --owner Mascotte33 --limit $listLimit --format json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $board) { Stop-BoardSync "gh project item-list failed" }
 if (@($board.items).Count -ge $listLimit -or $issues.Count -ge $listLimit) { Stop-BoardSync "board or issue list reached $listLimit items" }
@@ -91,3 +102,4 @@ foreach ($s in $candidates) {
     Set-Status $s "Ready"
     $ready++
 }
+$Db.boardSig = $sig

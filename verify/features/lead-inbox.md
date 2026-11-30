@@ -17,6 +17,14 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   unknown verdict value sends `STALLED` once per head and blocks the merge.
 - `comments-flattened` postman reads PR comments through `flatten-pages.ps1`, which flattens `--slurp` pages at any
   nesting depth, so a green PR with a matching APPROVE and PASS is merged in one run (Windows PowerShell 5.1 too).
+- `polling-rest` the postman and `start-builder.ps1` poll GitHub only through `gh api repos/...` (REST):
+  `get-open-prs.ps1` builds the open PR list (pulls, commits, comments, check-runs), merge is
+  `PUT pulls/N/merge` then branch delete, update-branch and the needs-human issue list are REST too, so the
+  shared GraphQL budget is spent only on `gh project` calls. A failing PR list exits the run with 1; a failed merge
+  keeps the branch.
+- `board-sync-cache` `board-sync.ps1` reads issues over REST and hashes issues, PRs and running builders into
+  `boardSig` in `postman.json`; unchanged state skips every `gh project` call, a failed sync clears the hash so the
+  next run retries.
 - `inbox-heartbeat` `wait-inbox.ps1` prints `HEARTBEAT` after 30 min with no messages, never while paused, never
   before waiting messages.
 - `board-dispatch` each postman run starts builders for the top `Ready` issues on project board 1 while fewer
