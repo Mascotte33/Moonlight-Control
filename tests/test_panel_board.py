@@ -112,7 +112,9 @@ def test_render_board_runs_on_stub_dom():
     end = html.index("const TABS")
     script = (
         "const mk = (tag) => ({ tag, children: [], append(...c) { this.children.push(...c); },"
-        " replaceChildren() { this.children = []; }, setAttribute() {} });\n"
+        " replaceChildren() { this.children = []; }, setAttribute() {},"
+        " style: { setProperty() {} } });\n"
+        "const ROLES = [];\n"
         "const el = (tag, cls, text) => { const e = mk(tag); e.textContent = text; return e; };\n"
         'const nodes = { "bd-error": mk("p"), "bd-cols": mk("div") };\n'
         "globalThis.document = { getElementById: (id) => nodes[id], createTextNode: (t) => t };\n"
