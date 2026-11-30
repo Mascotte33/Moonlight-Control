@@ -9,7 +9,7 @@ if ($free -le 0) { return }
 $board = gh project item-list 1 --owner Mascotte33 --limit 200 --format json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $board) { return }
 $ready = @($board.items | Where-Object {
-        $_.status -eq "Ready" -and $_.content.type -eq "Issue" -and $_.content.repository -eq "Mascotte33/Moonlight-Control"
+        $_.status -eq "Ready" -and @($_.labels) -notcontains "blocked" -and @($_.labels) -notcontains "needs-human" -and $_.content.type -eq "Issue" -and $_.content.repository -eq "Mascotte33/Moonlight-Control"
     })
 foreach ($item in $ready) {
     if ($free -le 0) { break }
