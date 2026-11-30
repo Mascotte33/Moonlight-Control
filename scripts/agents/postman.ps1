@@ -61,27 +61,34 @@ if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
 
 $runningCall = & $wsl "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]\+' | grep -o '[0-9]\+' | sort -u" $WslTimeoutSec
 if (-not $runningCall.ok) { Stop-WslDown $runningCall }
-$exitsCall = & $wsl 'for f in ~/mlc-builder-*.exit; do [ -e "$f" ] && mv -n "$f" "$f.taken"; done; for f in ~/mlc-builder-*.exit.taken; do [ -e "$f" ] && echo $(basename "$f" .exit.taken | tr -dc 0-9) $(cat "$f"); done' $WslTimeoutSec
+$exitsCall = & $wsl ((Get-Content (Join-Path $PSScriptRoot "read-exits.sh") -Raw).Trim()) $WslTimeoutSec
 if (-not $exitsCall.ok) { Stop-WslDown $exitsCall }
 $exits = @($exitsCall.lines | Where-Object { $_ -match '^\d+ -?\d+$' })
-if ($exits.Count) {
-    $removeCall = & $wsl ("rm -f " + (@($exits | ForEach-Object { '~/mlc-builder-' + ($_ -split " ")[0] + '.exit.taken' }) -join " ")) $WslTimeoutSec
-    if (-not $removeCall.ok) { Stop-WslDown $removeCall }
-}
 $db.wslDown = $false
 $running = @($runningCall.lines | Where-Object { $_ -match '^\d+$' })
 $finished = @()
+$before = @{ issues = ($db.issues | ConvertTo-Json -Depth 6 | ConvertFrom-Json); finished = @($db.finished) }
+$restarts = @()
 foreach ($e in $exits | Where-Object { $_ }) {
     $n, $code = $e -split " "
     $s = Get-IssueState $n
     if ($code -eq "0") { $s.crashes = 0; $finished += $n; continue }
     $s.crashes++
-    if ($s.crashes -eq 1) { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $n -Round ([Math]::Min($s.rung, 2)); $running += "$n"; continue }
+    if ($s.crashes -eq 1) { $restarts += [pscustomobject]@{ n = $n; s = $s; crashed = $false; code = $code }; $running += "$n"; continue }
     $s.crashes = 0
-    Start-Rung $n $s "builder crashed twice (exit $code)" ""
+    $restarts += [pscustomobject]@{ n = $n; s = $s; crashed = $true; code = $code }
     $running += "$n"
 }
 $db.finished = @(@($db.finished) + $finished | Where-Object { $_ } | Select-Object -Unique)
+Save-Db
+if ($exits.Count) {
+    $removeCall = & $wsl ("rm -f " + (@($exits | ForEach-Object { '~/mlc-builder-' + ($_ -split " ")[0] + '.exit.taken' }) -join " ")) $WslTimeoutSec
+    if (-not $removeCall.ok) { $db.issues = $before.issues; $db.finished = $before.finished; Stop-WslDown $removeCall }
+}
+foreach ($r in $restarts) {
+    if ($r.crashed) { Start-Rung $r.n $r.s "builder crashed twice (exit $($r.code))" "" }
+    else { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $r.n -Round ([Math]::Min($r.s.rung, 2)) }
+}
 & (Join-Path $PSScriptRoot "dispatch.ps1") -Running $running -Send ${function:Send-Message}
 
 $prs = @(gh pr list --state open --limit 20 --json number,title,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })

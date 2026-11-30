@@ -65,6 +65,7 @@ def stack(tmp_path):
     )
     for name in (f"{a}.ps1" for a in agents):
         shutil.copy(AGENTS / name, scripts / name)
+    shutil.copy(AGENTS / "read-exits.sh", scripts / "read-exits.sh")
     (tmp_path / "ci").mkdir()
     shutil.copy(ROOT / "scripts" / "ci" / "verdict.py", tmp_path / "ci" / "verdict.py")
     (scripts / "start-builder.ps1").write_text(
@@ -1420,3 +1421,57 @@ def test_failed_exit_file_removal_starts_nothing_and_keeps_state(stack):
     assert started() == []
     assert json.loads((state / "postman.json").read_text())["issues"] == before["issues"]
     assert len(wsl_messages(inbox)) == 1
+
+
+def run_read_exits(scripts, home):
+    return subprocess.run(  # noqa: S603 - fixed argv, temporary HOME
+        [shutil.which("bash"), str(scripts / "read-exits.sh")],
+        env=dict(os.environ, HOME=str(home)),
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def test_exit_script_succeeds_with_no_exit_files(stack, tmp_path):
+    scripts = stack[4]
+    home = tmp_path / "home"
+    home.mkdir()
+    result = run_read_exits(scripts, home)
+    assert result.returncode == 0
+    assert result.stdout == ""
+
+
+def test_exit_script_takes_files_aside_and_prints_codes(stack, tmp_path):
+    scripts = stack[4]
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "mlc-builder-7.exit").write_text("1\n")
+    (home / "mlc-builder-9.exit.taken").write_text("0\n")
+    result = run_read_exits(scripts, home)
+    assert result.returncode == 0
+    assert sorted(result.stdout.split("\n")[:-1]) == ["7 1", "9 0"]
+    assert not (home / "mlc-builder-7.exit").exists()
+    assert (home / "mlc-builder-7.exit.taken").exists()
+
+
+def test_leftover_taken_file_does_not_swallow_a_new_exit_of_the_same_issue(stack, tmp_path):
+    scripts = stack[4]
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "mlc-builder-7.exit.taken").write_text("1\n")
+    (home / "mlc-builder-7.exit").write_text("137\n")
+    first = run_read_exits(scripts, home)
+    assert first.returncode == 0
+    assert first.stdout == "7 1\n"
+    assert (home / "mlc-builder-7.exit").read_text() == "137\n"
+    (home / "mlc-builder-7.exit.taken").unlink()
+    second = run_read_exits(scripts, home)
+    assert second.stdout == "7 137\n"
+
+
+def test_exit_files_are_removed_only_after_state_is_saved(stack):
+    run, started, _, data, _, state, _ = stack
+    run([], exits_txt="7 0\n")
+    assert "mlc-builder-7.exit.taken" in (data / "removed.txt").read_text()
+    assert json.loads((state / "postman.json").read_text())["issues"]["7"]["crashes"] == 0
