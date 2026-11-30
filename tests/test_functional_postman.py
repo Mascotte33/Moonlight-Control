@@ -100,6 +100,9 @@ def stack(tmp_path):
     )
     (bin_dir / "wsl.exe").write_text(
         "#!/bin/bash\n"
+        f'[ -e "{data}/wsl-hang" ] && [[ "$*" != *rate_limit_event* ]] && exec sleep 60\n'
+        f'[ -e "{data}/wsl-fail" ] && [[ "$*" != *rate_limit_event* ]] && '
+        "{ printf 'T\\0h\\0e\\0\\nError\\n'; exit 1; }\n"
         'case "$*" in\n'
         f'  *rate_limit_event*) cat "{data}/usage.txt";;\n'
         f'  *pgrep*) cat "{data}/running.txt";;\n'
@@ -117,19 +120,27 @@ def stack(tmp_path):
     (data / "board.json").write_text('{"items": []}')
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", COMMENTS_JQ=COMMENTS_JQ)
 
-    def run(prs=None, **files):
+    def run(prs=None, code=0, extra=(), **files):
         if prs is not None:
             (data / "prs.json").write_text(json.dumps(prs))
         for name, text in files.items():
             (data / name.replace("_", ".")).write_text(text)
         result = subprocess.run(  # noqa: S603 - fixed argv, stubbed tools
-            [PWSH, "-NoProfile", "-File", str(scripts / "postman.ps1"), "-StateDir", str(state)],
+            [
+                PWSH,
+                "-NoProfile",
+                "-File",
+                str(scripts / "postman.ps1"),
+                "-StateDir",
+                str(state),
+                *extra,
+            ],
             env=env,
             capture_output=True,
             text=True,
             timeout=120,
         )
-        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.returncode == code, result.stdout + result.stderr
         return result
 
     def started():
@@ -1333,3 +1344,54 @@ def test_unknown_value_on_newest_head_stalls_even_with_valid_older_head(stack):
     run([p])
     assert not (data / "merged.txt").exists()
     assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]
+
+
+def wsl_messages(inbox):
+    return [m for m in inbox() if m.startswith("postman | wsl | FAILED |")]
+
+
+def wsl_outage(stack, mode, extra=()):
+    run, started, inbox, data, _, state, _ = stack
+    (data / "running.txt").write_text("13\n")
+    run([pr(test="FAIL")])
+    before = json.loads((state / "postman.json").read_text())
+    (data / mode).write_text("")
+    started_before = started()
+    t0 = time.time()
+    run([pr(test="FAIL", head="bbb")], code=1, extra=extra)
+    after = json.loads((state / "postman.json").read_text())
+    assert started() == started_before
+    assert after["issues"] == before["issues"]
+    assert after["finished"] == before["finished"]
+    return time.time() - t0
+
+
+def test_wsl_error_text_is_not_read_as_issue_numbers(stack):
+    _, _, inbox, *_ = stack
+    wsl_outage(stack, "wsl-fail")
+    assert len(wsl_messages(inbox)) == 1
+
+
+def test_hung_wsl_is_killed_after_the_timeout(stack):
+    _, _, inbox, *_ = stack
+    assert wsl_outage(stack, "wsl-hang", extra=("-WslTimeoutSec", "2")) < 30
+    assert len(wsl_messages(inbox)) == 1
+
+
+def test_second_run_during_the_same_outage_sends_no_second_message(stack):
+    run, _, inbox, data, *_ = stack
+    wsl_outage(stack, "wsl-fail")
+    run([pr(test="FAIL", head="ccc")], code=1)
+    assert len(wsl_messages(inbox)) == 1
+    (data / "wsl-fail").unlink()
+    run([pr(test="FAIL", head="ddd")])
+    (data / "wsl-fail").write_text("")
+    run([], code=1)
+    assert len(wsl_messages(inbox)) == 2
+
+
+def test_only_plain_numbers_from_wsl_are_used(stack):
+    run, started, _, _, _, state, _ = stack
+    run([], running_txt="The\nError\n13\n", exits_txt="Th\n13 x\n 7 1\n")
+    assert "Th" not in (state / "postman.json").read_text()
+    assert started() == ["7 0"]

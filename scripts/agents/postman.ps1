@@ -1,11 +1,11 @@
-param([string]$StateDir = (Join-Path $env:LOCALAPPDATA "moonlight-control"))
+param([string]$StateDir = (Join-Path $env:LOCALAPPDATA "moonlight-control"), [int]$WslTimeoutSec = 30)
 Set-Location (Split-Path (Split-Path $PSScriptRoot))
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $inbox = Join-Path $StateDir "inbox"
 New-Item -ItemType Directory -Force $inbox | Out-Null
 $dbFile = Join-Path $StateDir "postman.json"
 $db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman", "finished") {
+foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman", "finished", "wslDown") {
     if (-not ($db.PSObject.Properties.Name -contains $key)) { $db | Add-Member $key $null }
 }
 if (-not $db.issues) { $db.issues = [pscustomobject]@{} }
@@ -31,6 +31,23 @@ function Start-Rung($n, $s, $why, $link) {
     Send-Message "postman" "issue #$n" "FAILED" "$why; $ask" $link
 }
 
+function Invoke-Wsl($script) {
+    $info = [Diagnostics.ProcessStartInfo]::new("wsl.exe")
+    $info.Arguments = '-d Ubuntu-24.04 -e bash -lc "' + ($script -replace '"', '\"') + '"'
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.UseShellExecute = $false
+    $proc = [Diagnostics.Process]::Start($info)
+    $out = $proc.StandardOutput.ReadToEndAsync()
+    $null = $proc.StandardError.ReadToEndAsync()
+    if (-not $proc.WaitForExit($WslTimeoutSec * 1000)) {
+        try { $proc.Kill($true) } catch { try { $proc.Kill() } catch { $null = $_ } }
+        return [pscustomobject]@{ ok = $false; reason = "wsl.exe did not finish within $WslTimeoutSec s"; lines = @() }
+    }
+    if ($proc.ExitCode -ne 0) { return [pscustomobject]@{ ok = $false; reason = "wsl.exe exited $($proc.ExitCode)"; lines = @() } }
+    [pscustomobject]@{ ok = $true; reason = ""; lines = @($out.Result -split "\r?\n" | ForEach-Object { $_.Trim() }) }
+}
+
 function Save-Db { $db | ConvertTo-Json -Depth 6 | Set-Content $dbFile }
 
 & (Join-Path $PSScriptRoot "update-checkout.ps1") -State $db -Send ${function:Send-Message}
@@ -47,9 +64,20 @@ if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
     exit 0
 }
 
-$running = @(wsl.exe -d Ubuntu-24.04 -e bash -lc "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]\+' | grep -o '[0-9]\+' | sort -u")
+$runningCall = Invoke-Wsl "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]\+' | grep -o '[0-9]\+' | sort -u"
+$exitsCall = if ($runningCall.ok) { Invoke-Wsl 'for f in ~/mlc-builder-*.exit; do [ -e "$f" ] && echo $(basename "$f" .exit | tr -dc 0-9) $(cat "$f") && rm "$f"; done' } else { $runningCall }
+if (-not $exitsCall.ok) {
+    if (-not $db.wslDown) {
+        $db.wslDown = $true
+        Send-Message "postman" "wsl" "FAILED" "$($exitsCall.reason); nothing dispatched until WSL answers" ""
+    }
+    Save-Db
+    exit 1
+}
+$db.wslDown = $false
+$running = @($runningCall.lines | Where-Object { $_ -match '^\d+$' })
 $finished = @()
-$exits = @(wsl.exe -d Ubuntu-24.04 -e bash -lc "for f in ~/mlc-builder-*.exit; do [ -e `"`$f`" ] && echo `$(basename `"`$f`" .exit | tr -dc 0-9) `$(cat `"`$f`") && rm `"`$f`"; done")
+$exits = @($exitsCall.lines | Where-Object { $_ -match '^\d+ -?\d+$' })
 foreach ($e in $exits | Where-Object { $_ }) {
     $n, $code = $e -split " "
     $s = Get-IssueState $n
