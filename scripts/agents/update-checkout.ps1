@@ -1,18 +1,21 @@
 param([Parameter(Mandatory)]$State, [Parameter(Mandatory)][scriptblock]$Send)
-foreach ($key in "checkoutDirty", "checkoutFetchFailed") {
+foreach ($key in "checkoutDirty", "checkoutFetchFailed", "checkoutSwitchFailed") {
     if (-not ($State.PSObject.Properties.Name -contains $key)) { $State | Add-Member $key $false }
 }
-$here = (Get-Location).ProviderPath
-$top = git rev-parse --show-toplevel 2>$null
-if ($LASTEXITCODE -ne 0 -or -not $top -or [IO.Path]::GetFullPath($top) -ne [IO.Path]::GetFullPath($here)) { return }
+$prefix = git rev-parse --show-prefix 2>$null
+if ($LASTEXITCODE -ne 0 -or $prefix) { return }
+
+function Get-Reason($lines, $code) {
+    $reason = if ($lines) { $lines[0] -replace '://[^/@\s]+@', '://' } else { "exit $code" }
+    if ($reason.Length -gt 200) { $reason = $reason.Substring(0, 200) }
+    $reason
+}
 
 $fetch = @(git fetch -q origin 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
 if ($LASTEXITCODE -ne 0) {
     if (-not $State.checkoutFetchFailed) {
         $State.checkoutFetchFailed = $true
-        $reason = if ($fetch) { $fetch[0] } else { "exit $LASTEXITCODE" }
-        if ($reason.Length -gt 200) { $reason = $reason.Substring(0, 200) }
-        & $Send "postman" "checkout" "FAILED" "git fetch failed: $reason" ""
+        & $Send "postman" "checkout" "FAILED" "git fetch failed: $(Get-Reason $fetch $LASTEXITCODE)" ""
     }
     return
 }
@@ -27,8 +30,14 @@ if ($changed.Count -gt 0) {
     return
 }
 
-git switch -q --detach origin/main 2>$null
-if ($LASTEXITCODE -eq 0) {
-    $State.checkoutDirty = $false
-    $State.checkoutFetchFailed = $false
+$switch = @(git switch -q --detach origin/main 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+if ($LASTEXITCODE -ne 0) {
+    if (-not $State.checkoutSwitchFailed) {
+        $State.checkoutSwitchFailed = $true
+        & $Send "postman" "checkout" "FAILED" "git switch failed: $(Get-Reason $switch $LASTEXITCODE)" ""
+    }
+    return
 }
+$State.checkoutDirty = $false
+$State.checkoutFetchFailed = $false
+$State.checkoutSwitchFailed = $false

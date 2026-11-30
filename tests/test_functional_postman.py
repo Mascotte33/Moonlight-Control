@@ -1126,6 +1126,43 @@ def test_postman_keeps_checkout_when_origin_is_unreachable(stack, tmp_path):
     assert (data / "merged.txt").read_text().split() == ["15", "15"]
 
 
+def test_postman_failed_switch_reports_once_then_resets(stack, tmp_path):
+    *_, scripts, state, env = stack
+    repo, latest = _postman_checkout(tmp_path, scripts)
+    before = _git(repo, "rev-parse", "HEAD")
+    lock = repo / ".git" / "index.lock"
+    lock.write_text("")
+    _run_postman(repo, state, env)
+    _run_postman(repo, state, env)
+    assert _git(repo, "rev-parse", "HEAD") == before
+    msgs = _checkout_msgs(state)
+    assert len(msgs) == 1
+    assert msgs[0].startswith("postman | checkout | FAILED | git switch failed: ")
+    lock.unlink()
+    _run_postman(repo, state, env)
+    assert _git(repo, "rev-parse", "HEAD") == latest
+    assert json.loads((state / "postman.json").read_text())["checkoutSwitchFailed"] is False
+
+
+def test_postman_fetch_failure_message_drops_url_credentials(stack, tmp_path):
+    *_, scripts, state, env = stack
+    repo, _ = _postman_checkout(tmp_path, scripts)
+    bin_dir = Path(env["PATH"].split(":")[0])
+    (bin_dir / "git").write_text(
+        "#!/bin/bash\n"
+        'if [ "$1" = fetch ]; then '
+        "echo \"fatal: unable to access 'https://bot:s3cret@example.test/x.git/': refused\" >&2; "
+        "exit 128; fi\n"
+        f'exec {GIT} "$@"\n'
+    )
+    (bin_dir / "git").chmod(0o755)
+    _run_postman(repo, state, env)
+    msgs = _checkout_msgs(state)
+    assert len(msgs) == 1
+    assert "s3cret" not in msgs[0]
+    assert "https://example.test/x.git/" in msgs[0]
+
+
 def test_postman_never_touches_a_repo_it_is_only_nested_in(stack, tmp_path):
     *_, scripts, state, env = stack
     repo, _ = _postman_checkout(tmp_path, scripts)
