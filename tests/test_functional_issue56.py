@@ -107,10 +107,23 @@ def gate(tmp_path, api):
 
 def verdict(tmp_path, bodies, outcome):
     env = _env(tmp_path, _api("feat: x\n", ["src/a.py"], bodies=bodies))
-    argv = ["bash", str(VERDICT), "57", HEAD, outcome] + ([OLD] if outcome == "own-head" else [])
-    subprocess.run(argv, env=env, check=True)  # noqa: S603 - fixed script path, stubbed gh
+    subprocess.run(["bash", str(VERDICT), "57", HEAD, outcome], env=env, check=True)  # noqa: S603, S607 - fixed script path, stubbed gh
     args = [a for a in (tmp_path / "posted").read_text().split("\0") if a]
     return args[args.index("--body") + 1] if args else None
+
+
+def carried(tmp_path, bodies):
+    got = gate(tmp_path, _api(OWN_SUBJECT, ["tests/test_a.py"], bodies=bodies))
+    assert got["test_action"] == "carry"
+    return got["carry_test"]
+
+
+def carry_comment(tmp_path, bodies):
+    got = gate(tmp_path, _api(OWN_SUBJECT, ["tests/test_a.py"], bodies=bodies))
+    return (
+        f"FUNCTIONAL-TEST: {got['carry_test']} (carried over from {got['carry_from']}: "
+        f"{got['carry_why']})\n<!-- tested-sha: {got['head']} -->"
+    )
 
 
 def test_testers_own_commit_with_only_tests_is_own_head(tmp_path):
@@ -147,8 +160,7 @@ def test_carry_over_ignores_verdict_words_quoted_in_other_comments(tmp_path):
         + OLD
         + " -->",
     ]
-    body = verdict(tmp_path, bodies, "own-head")
-    assert body.startswith("FUNCTIONAL-TEST: FAIL")
+    assert carried(tmp_path, bodies) == "FAIL"
 
 
 def test_carry_over_ignores_a_human_saying_pass(tmp_path):
@@ -156,7 +168,7 @@ def test_carry_over_ignores_a_human_saying_pass(tmp_path):
         f"FUNCTIONAL-TEST: FAIL\n<!-- tested-sha: {OLD} -->",
         "Can we get FUNCTIONAL-TEST: PASS on this today?",
     ]
-    assert verdict(tmp_path, bodies, "own-head").startswith("FUNCTIONAL-TEST: FAIL")
+    assert carried(tmp_path, bodies) == "FAIL"
 
 
 def test_fallback_comment_does_not_satisfy_the_gate_or_itself(tmp_path):
@@ -169,10 +181,12 @@ def test_fallback_comment_does_not_satisfy_the_gate_or_itself(tmp_path):
 
 def test_carry_over_comment_satisfies_the_gate_so_no_loop(tmp_path):
     bodies = [f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {OLD} -->"]
-    carried = verdict(tmp_path, bodies, "own-head")
+    first = tmp_path / "first"
+    first.mkdir()
+    comment = carry_comment(first, bodies)
     again = tmp_path / "again"
     again.mkdir()
-    got = gate(again, _api(OWN_SUBJECT, ["tests/test_a.py"], bodies=[*bodies, carried]))
+    got = gate(again, _api(OWN_SUBJECT, ["tests/test_a.py"], bodies=[*bodies, comment]))
     assert got["tested"] == "true"
 
 
@@ -218,4 +232,4 @@ def test_carry_over_uses_the_parent_verdict_not_a_later_one(tmp_path):
         f"FUNCTIONAL-TEST: FAIL\n<!-- tested-sha: {OLD} -->",
         f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {other} -->",
     ]
-    assert verdict(tmp_path, bodies, "own-head").startswith("FUNCTIONAL-TEST: FAIL")
+    assert carried(tmp_path, bodies) == "FAIL"

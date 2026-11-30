@@ -28,12 +28,12 @@ jobs:
           git show origin/${{ github.event.repository.default_branch }}:scripts/ci/pr-gate.sh > "$RUNNER_TEMP/pr-gate.sh"
           git show origin/${{ github.event.repository.default_branch }}:scripts/ci/verdict.py > "$RUNNER_TEMP/verdict.py"
           bash "$RUNNER_TEMP/pr-gate.sh" "$PR"
-      - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.reviewed != 'true' && steps.gate.outputs.carry_review
+      - if: steps.gate.outputs.review_action == 'carry'
         run: |
-          gh pr comment "$PR" --body "REVIEW: ${{ steps.gate.outputs.carry_review }} (carried over from ${{ steps.gate.outputs.carry_from }}: the head only merges the base branch, the PR's own patch is unchanged)
+          gh pr comment "$PR" --body "REVIEW: ${{ steps.gate.outputs.carry_review }} (carried over from ${{ steps.gate.outputs.carry_from }}: ${{ steps.gate.outputs.carry_why }})
           <!-- reviewed-sha: ${{ steps.gate.outputs.head }} -->"
       - id: agent
-        if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.reviewed != 'true' && !steps.gate.outputs.carry_review
+        if: steps.gate.outputs.review_action == 'run'
         continue-on-error: true
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
         with:

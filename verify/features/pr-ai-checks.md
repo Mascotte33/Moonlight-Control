@@ -8,7 +8,12 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
 
 - `ai-any-actor` the job condition has no actor filter; bot pushes and reruns trigger both jobs.
 - `ai-green-pr-only` both jobs still need `workflow_run.event == pull_request`, CI success and a linked PR.
-- `ai-no-drafts` the agent steps are skipped while `pr-gate.sh` reports `draft=true`.
+- `gate-decision` `pr-gate.sh` is the only judge of whether a verdict is valid for the head. It outputs
+  `test_action` (`draft`, `done`, `skip`, `carry`, `bot-head`, `run`) and `review_action` (`draft`, `done`,
+  `carry`, `run`) with `carry_test`, `carry_review`, `carry_from` and `carry_why`. Both workflows branch only on
+  these: `run` starts the agent, `carry` posts the carried verdict with the head's SHA marker, `skip` posts
+  SKIPPED, `bot-head` posts the bot-head FAIL. `require-test-verdict.sh` and postman never re-derive a carry.
+- `ai-no-drafts` the agent steps are skipped while `pr-gate.sh` reports `test_action`/`review_action=draft`.
 - `verdict-rule` `scripts/ci/verdict.py <test|review> <head-sha>` (stdlib Python, comments JSON on stdin, prints
   `{"value": ...}`) is the only verdict parser. A comment counts only when its author is `claude[bot]` or
   `github-actions[bot]`, a line starts with `FUNCTIONAL-TEST: <VALUE>` / `REVIEW: <VALUE>` and it holds
@@ -24,11 +29,12 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   its GitHub author is one of those bots, it is not a merge, `git diff --no-renames --name-only <parent> <head>`
   in the checkout lists only paths inside a `tests/` directory anywhere (e.g. `tests/`, `infra/ansible/tests/`;
   never under a top-level dot directory such as `.github/` or `.claude/`; a rename out of `src/` shows the
-  deleted `src/` path), and its parent has a trusted PASS or FAIL; that parent verdict is carried over with
-  the new `tested-sha`. Anything else, including a head missing from the checkout, runs the tester.
+  deleted `src/` path), and its parent has a trusted PASS or FAIL; the gate then reports `test_action=carry` with that parent
+  verdict and, when the parent has a trusted review, `review_action=carry` with it, both posted with the new
+  head's SHA marker. Anything else, including a head missing from the checkout, runs the tester.
 - `ai-bot-head` claude-code-action refuses runs whose `github.actor` is a bot. The tester gate gets
-  `ACTOR=${{ github.actor }}` and reports `bot_head=true` for a `[bot]` actor when the head is not the tester's
-  own commit; the tester agent is then skipped and `require-test-verdict.sh` posts `FUNCTIONAL-TEST: FAIL (head
+  `ACTOR=${{ github.actor }}` and reports `test_action=bot-head` for a `[bot]` actor when the head is neither the
+  tester's own commit nor a carried merge of the base branch; the tester agent is then skipped and `require-test-verdict.sh` posts `FUNCTIONAL-TEST: FAIL (head
   ... was pushed by a bot ...)` with `tester-fallback-sha`, so a later builder or owner push retests. The tester
   never sets `allowed_bots`, so its own push cannot restart it. The reviewer sets
   `allowed_bots: claude,github-actions`; it has `contents: read` and comments do not trigger CI, so no loop.
@@ -51,12 +57,16 @@ Preconditions:
   and rerun actors and for red CI, push to main and no PR.
 - **Gate outputs.** `uv run pytest -q tests/test_pr_gate_functional.py` covers `reviewed`, `tested`, `own_head`
   (any `tests/` directory) and `bot_head`.
+- **Gate decision.** `uv run pytest -q tests/test_pr_gate_decision.py` builds real git repos and checks every
+  `test_action`/`review_action`: patch-id carry on a merge of main (and `run` when the merge edits the patch),
+  own-head carry of the parent's test and review (and `run` without a trusted parent verdict), bot-head, done,
+  skip and draft.
 - **Verdict rule.** `uv run pytest -q tests/test_verdict.py` drives `verdict.py` through stdin/stdout: every
   value, quoted and mid-line text, untrusted authors, wrong or missing SHA, newest wins, unknown value exits 2.
   By hand: `echo '[{"user":{"login":"claude[bot]"},"body":"Merge needs FUNCTIONAL-TEST: PASS\ntested-sha: abc"}]' | python3 scripts/ci/verdict.py test abc`
   prints `{"value": null}`.
-- **Verdict fallback.** `uv run pytest -q tests/test_require_test_verdict.py` covers present, missing,
-  carried and bot-head verdicts.
+- **Verdict fallback.** `uv run pytest -q tests/test_require_test_verdict.py` covers present, missing
+  and bot-head verdicts, and that it never carries a parent verdict itself.
 - **Lint.** `uv run actionlint` passes.
 - **Safety.** `mlc-verify http /state ai-checks-state`; `live_mode` is `false`.
 

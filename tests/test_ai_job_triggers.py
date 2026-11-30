@@ -177,8 +177,11 @@ def test_only_ci_completion_triggers_so_comments_cannot_loop(name):
     assert on == {"workflow_run": {"workflows": ["CI"], "types": ["completed"]}}
 
 
+ACTIONS = ("draft", "done", "skip", "carry", "bot-head", "run", "")
+
+
 def _gate(**outputs):
-    base = {"draft": "false", "testable": "true", "tested": "", "reviewed": "", "own_head": ""}
+    base = {"test_action": "run", "review_action": "run", "head": "h", "carry_from": ""}
     base.update(outputs)
     return {"steps": {"gate": {"outputs": base}, "agent": {"outcome": "success"}}}
 
@@ -189,25 +192,35 @@ def _agent_step(name):
 
 @pytest.mark.parametrize("name", WORKFLOWS)
 def test_agent_never_runs_on_drafts(name):
-    assert not evaluate(_agent_step(name)["if"], _gate(draft="true"))
+    assert not evaluate(_agent_step(name)["if"], _gate(test_action="draft", review_action="draft"))
+
+
+@pytest.mark.parametrize(
+    "name,key", [("functional-test", "test_action"), ("review", "review_action")]
+)
+@pytest.mark.parametrize("action", ACTIONS)
+def test_agent_runs_only_when_the_gate_says_run(name, key, action):
+    assert evaluate(_agent_step(name)["if"], _gate(**{key: action})) is (action == "run")
 
 
 @pytest.mark.parametrize("name", WORKFLOWS)
-def test_agent_runs_when_gate_from_main_lacks_new_outputs(name):
-    assert evaluate(_agent_step(name)["if"], _gate())
+def test_agent_condition_reads_only_the_gate_decision(name):
+    cond = _agent_step(name)["if"]
+    for legacy in ("draft", "testable", "tested", "reviewed", "own_head", "bot_head", "carry_"):
+        assert f"outputs.{legacy}" not in cond
 
 
 def test_reviewer_runs_once_per_head_sha():
     cond = _agent_step("review")["if"]
-    assert evaluate(cond, _gate(reviewed="false"))
-    assert not evaluate(cond, _gate(reviewed="true"))
+    assert evaluate(cond, _gate(review_action="run"))
+    assert not evaluate(cond, _gate(review_action="done"))
 
 
 def test_tester_runs_once_per_head_sha_and_not_on_its_own_commit():
     cond = _agent_step("functional-test")["if"]
-    assert evaluate(cond, _gate(tested="false", own_head="false"))
-    assert not evaluate(cond, _gate(tested="true"))
-    assert not evaluate(cond, _gate(own_head="true"))
+    assert evaluate(cond, _gate(test_action="run"))
+    assert not evaluate(cond, _gate(test_action="done"))
+    assert not evaluate(cond, _gate(test_action="carry"))
 
 
 def _verdict_step():
@@ -220,10 +233,11 @@ def _verdict_step():
     "outputs,runs",
     [
         ({}, True),
-        ({"own_head": "true"}, True),
-        ({"tested": "true"}, False),
-        ({"draft": "true"}, False),
-        ({"testable": "false"}, False),
+        ({"test_action": "bot-head"}, True),
+        ({"test_action": "carry"}, False),
+        ({"test_action": "done"}, False),
+        ({"test_action": "draft"}, False),
+        ({"test_action": "skip"}, False),
     ],
 )
 def test_tester_verdict_fallback_runs_whenever_the_agent_could_have_run(outputs, runs):
@@ -236,10 +250,11 @@ def test_tester_verdict_fallback_is_skipped_when_a_newer_push_cancels_the_run():
     assert not evaluate(cond, {**_gate(), "cancelled": True})
 
 
-def test_tester_verdict_fallback_passes_the_parent_for_carry_over():
+def test_tester_verdict_fallback_never_derives_a_carry_over():
     step = _verdict_step()
-    assert step["env"]["PARENT_SHA"] == "${{ steps.gate.outputs.parent }}"
-    assert '"$PARENT_SHA"' in step["run"]
+    assert "PARENT_SHA" not in step["env"]
+    assert "own-head" not in step["env"]["OUTCOME"]
+    assert "outputs.parent" not in str(step)
 
 
 def test_tester_verdict_fallback_runs_after_agent_failure_and_uses_main_script():
@@ -251,8 +266,8 @@ def test_tester_verdict_fallback_runs_after_agent_failure_and_uses_main_script()
 
 def test_docs_only_skip_verdict_is_posted_once_per_head():
     step = next(s for s in _job("functional-test")["steps"] if "SKIPPED" in s.get("run", ""))
-    assert evaluate(step["if"], _gate(testable="false"))
-    assert not evaluate(step["if"], _gate(testable="false", tested="true"))
+    assert evaluate(step["if"], _gate(test_action="skip"))
+    assert not evaluate(step["if"], _gate(test_action="done"))
     assert "tested-sha: ${{ steps.gate.outputs.head }}" in step["run"]
 
 
@@ -303,21 +318,21 @@ def test_missing_verdict_gets_one_retry_then_a_fallback(name):
 
 @pytest.mark.parametrize("name,kind", [("review", "review"), ("functional-test", "test")])
 def test_merge_of_main_carries_the_verdict_instead_of_running_the_agent(name, kind):
-    carried = _gate(**{f"carry_{kind}": "APPROVE" if kind == "review" else "PASS"})
+    carried = _gate(**{f"{kind}_action": "carry", f"carry_{kind}": "PASS"})
     assert not evaluate(_agent_step(name)["if"], carried)
     carry = next(s for s in _job(name)["steps"] if f"carry_{kind}" in s.get("run", ""))
     assert evaluate(carry["if"], carried)
-    assert not evaluate(carry["if"], _gate())
+    assert not evaluate(carry["if"], _gate(**{f"carry_{kind}": "PASS"}))
     assert "-sha: ${{ steps.gate.outputs.head }}" in carry["run"]
+    assert "${{ steps.gate.outputs.carry_why }}" in carry["run"]
 
 
 def test_tester_does_not_run_on_a_bot_pushed_head_and_the_fallback_names_it():
     cond = _agent_step("functional-test")["if"]
-    assert not evaluate(cond, _gate(bot_head="true"))
-    assert evaluate(_verdict_step()["if"], _gate(bot_head="true"))
+    assert not evaluate(cond, _gate(test_action="bot-head"))
+    assert evaluate(_verdict_step()["if"], _gate(test_action="bot-head"))
     outcome = _verdict_step()["env"]["OUTCOME"]
-    assert "'bot-head'" in outcome
-    assert outcome.index("'own-head'") < outcome.index("'bot-head'")
+    assert outcome.startswith("${{ steps.gate.outputs.test_action == 'bot-head' && 'bot-head'")
 
 
 def test_tester_gate_gets_the_actor_that_claude_code_action_checks():

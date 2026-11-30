@@ -3,7 +3,6 @@ set -euo pipefail
 pr="$1"
 head="$2"
 outcome="${3:-unknown}"
-parent="${4:-}"
 repo="$GITHUB_REPOSITORY"
 case "$(gh pr view "$pr" --json state --jq .state)" in MERGED | CLOSED)
   echo "PR $pr is not open, no fallback verdict"
@@ -23,15 +22,6 @@ fi
 if [ "$outcome" = "check" ]; then
   echo "missing=true" >>"${GITHUB_OUTPUT:-/dev/null}"
   echo "no verdict yet for $head"
-  exit 0
-fi
-if [ "$outcome" = "own-head" ]; then
-  last=""
-  if [ -n "$parent" ]; then last=$(verdict_for "$parent"); fi
-  [ -n "$last" ] || last=FAIL
-  gh pr comment "$pr" --body "FUNCTIONAL-TEST: $last (carried over from $parent: the head only adds the tester's own tests)
-<!-- tested-sha: $head -->"
-  echo "carried $last to $head"
   exit 0
 fi
 if [ "$outcome" = "bot-head" ]; then
