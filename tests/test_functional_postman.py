@@ -44,6 +44,36 @@ COMMENTS_JQ = (
 )
 
 
+PULLS_JQ = (
+    "map({number, title, draft: .isDraft, html_url: .url, "
+    "head: {ref: .headRefName, sha: .headRefOid},"
+    " labels: [.labels[]? | {name}]})"
+)
+PULL_JQ = (
+    '.[] | select(.number == $n) | {mergeable: (if .mergeable == "MERGEABLE" then true '
+    'elif .mergeable == "CONFLICTING" then false else null end)}'
+)
+COMMITS_JQ = (
+    "[[.[] | select(.number == $n) | .commits[] | "
+    "{sha: .oid, commit: {committer: {date: .committedDate}}, "
+    'author: {login: (.authors[0].login // "")}}]]'
+)
+RUNS_JQ = (
+    "first(.[] | select(.headRefOid == $h)) | {check_runs: [.statusCheckRollup[] | "
+    '{name, conclusion: (if (.conclusion // "") == "" then null '
+    "else (.conclusion | ascii_downcase) end)}]}"
+)
+VIEW_JQ = (
+    '{state: (.state | ascii_downcase), merged: (.state == "MERGED"), title, html_url: .url, '
+    "head: {ref: .headRefName}}"
+)
+ISSUES_JQ = (
+    "[[.[] | {number, state: (.state | ascii_downcase), created_at: .createdAt, labels, body, "
+    "html_url: .url}]]"
+)
+HELD_JQ = "[[.[] | {number, title, html_url: .url}]]"
+
+
 @pytest.fixture
 def stack(tmp_path):
     bin_dir = tmp_path / "bin"
@@ -62,6 +92,7 @@ def stack(tmp_path):
         "update-checkout",
         "verdict",
         "flatten-pages",
+        "get-open-prs",
         "board-sync",
     )
     for name in (f"{a}.ps1" for a in agents):
@@ -77,38 +108,61 @@ def stack(tmp_path):
     (scripts / "notify-user.ps1").write_text(
         f'param($Title, $Text, $Url)\nAdd-Content "{data}/toasts.txt" "$Title | $Text | $Url"\n'
     )
+    (bin_dir / "gh-api").write_text(
+        "#!/bin/bash\n"
+        'a="$*"\n'
+        'n="${a#*/pulls/}"; n="${n%%/*}"; n="${n%%\\?*}"\n'
+        'case "$a" in\n'
+        f'  *"-X PUT"*"/merge"*) [ -e "{data}/merge-fails" ] && exit 1; '
+        f'echo "$n" >> "{data}/merged.txt";;\n'
+        f'  *"-X DELETE"*) echo "${{a##*/heads/}}" >> "{data}/deleted.txt";;\n'
+        f'  *"-X PUT"*"/update-branch"*) [ -e "{data}/update-fails" ] && exit 1; '
+        f'echo "$n" >> "{data}/updated.txt";;\n'
+        f'  *"/pulls?state=open"*) [ -e "{data}/gh-down" ] && exit 1; '
+        f'jq "$PULLS_JQ" "{data}/prs.json";;\n'
+        f'  *"/pulls/"*"/commits"*) jq --argjson n "$n" "$COMMITS_JQ" "{data}/prs.json";;\n'
+        f'  *"/pulls/"*) [ -e "{data}/gh-down" ] && exit 1; '
+        f'if [ -s "{data}/view.json" ]; then jq "$VIEW_JQ" "{data}/view.json"; '
+        f'else jq --argjson n "$n" "$PULL_JQ" "{data}/prs.json"; fi;;\n'
+        f'  *"/commits/"*"/check-runs"*) h="${{a#*/commits/}}"; '
+        f'jq --arg h "${{h%%/*}}" "$RUNS_JQ" "{data}/prs.json";;\n'
+        f'  *"/issues/"*"/comments"*) a="$*"; n="${{a#*/issues/}}"; '
+        f'jq --argjson n "${{n%%/*}}" "$COMMENTS_JQ" "{data}/prs.json";;\n'
+        f'  *"/issues/"[0-9]*) cat "{data}/issue.json";;\n'
+        f'  *"/issues?"*"state=all"*) [ -e "{data}/gh-down" ] && exit 1; '
+        f'[ -e "{data}/sync-down" ] && exit 1; echo x >> "{data}/issues-polls.txt"; '
+        f'jq "$ISSUES_JQ" "{data}/issues-all.json";;\n'
+        f'  *"/issues?"*"needs-human"*) [ -e "{data}/gh-down" ] && exit 1; '
+        f'jq "$HELD_JQ" "{data}/issues.json";;\n'
+        f'  *) cat "{data}/annotations.txt";;\n'
+        "esac\n"
+    )
     (bin_dir / "gh").write_text(
         "#!/bin/bash\n"
         f'case "$1 $2" in\n'
-        f'  "pr list") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/prs.json";;\n'
-        f'  "issue list") [ -e "{data}/gh-down" ] && exit 1; case "$*" in *"--state all"*) '
-        f'[ -e "{data}/sync-down" ] && exit 1; cat "{data}/issues-all.json";; '
-        f'*) cat "{data}/issues.json";; esac;;\n'
-        f'  "pr merge") echo "$3" >> "{data}/merged.txt";;\n'
-        f'  "pr view") [ -e "{data}/gh-down" ] && exit 1; cat "{data}/view.json";;\n'
+        f'  "api "*) exec "{bin_dir}/gh-api" "$@";;\n'
         f'  "run list") case "$*" in *--status*) cat "{data}/failed-runs.json";; '
         f'*"--json status"*) cat "{data}/ai-runs.json";; '
         "*) echo '[{\"databaseId\": 7}]';; esac;;\n"
-        f'  "pr update-branch") [ -e "{data}/update-fails" ] && exit 1; '
-        f'echo "$3" >> "{data}/updated.txt";;\n'
         f'  "run rerun") echo "$3" >> "{data}/rerun.txt";;\n'
         f'  "run view") cat "{data}/run-view.json";;\n'
-        f'  "api "*) case "$*" in *"/issues/"*"/comments"*) a="$*"; n="${{a#*/issues/}}"; '
-        f'jq --argjson n "${{n%%/*}}" "$COMMENTS_JQ" "{data}/prs.json";; '
-        f'*) cat "{data}/annotations.txt";; esac;;\n'
         f'  "variable get") [ -e "{data}/var.txt" ] && cat "{data}/var.txt" || exit 1;;\n'
         f'  "variable set") [ -e "{data}/var-locked" ] && exit 1; echo "$5" > "{data}/var.txt";;\n'
         f'  "variable delete") rm -f "{data}/var.txt";;\n'
         f'  "project field-list") cat "{data}/fields.json";;\n'
         f'  "project item-add") [ -e "{data}/add-down" ] && exit 1; '
         f'echo "$*" >> "{data}/adds.txt"; echo \'{{"id": "new-item"}}\';;\n'
-        f'  "project item-list") cat "{data}/board.json";;\n'
+        f'  "project item-list") case "$*" in *1000*) '
+        f'echo x >> "{data}/board-polls.txt";; esac; cat "{data}/board.json";;\n'
         f'  "project item-edit") [ -e "{data}/edit-down" ] && exit 1; '
         f'echo "$*" >> "{data}/edits.txt";;\n'
+        f'  "issue edit") ;;\n'
+        f'  *) echo "GraphQL-backed gh call: $*" >> "{data}/graphql.txt"; exit 1;;\n'
         "esac\n"
     )
     (bin_dir / "wsl.exe").write_text(
         "#!/bin/bash\n"
+        f'echo "$*" >> "{data}/wsl-args.txt"\n'
         f'[ -e "{data}/wsl-hang" ] && exec sleep 60\n'
         f'[ -e "{data}/wsl-fail" ] && '
         "{ printf 'T\\0h\\0e\\0\\nError\\n'; exit 1; }\n"
@@ -144,7 +198,18 @@ def stack(tmp_path):
             }
         )
     )
-    env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", COMMENTS_JQ=COMMENTS_JQ)
+    env = dict(
+        os.environ,
+        PATH=f"{bin_dir}:{os.environ['PATH']}",
+        COMMENTS_JQ=COMMENTS_JQ,
+        PULLS_JQ=PULLS_JQ,
+        PULL_JQ=PULL_JQ,
+        COMMITS_JQ=COMMITS_JQ,
+        RUNS_JQ=RUNS_JQ,
+        VIEW_JQ=VIEW_JQ,
+        ISSUES_JQ=ISSUES_JQ,
+        HELD_JQ=HELD_JQ,
+    )
 
     def run(prs=None, code=0, extra=(), **files):
         if prs is not None:
@@ -1773,3 +1838,78 @@ def test_board_sync_keeps_review_when_the_pr_list_may_be_truncated(stack):
 
 def test_board_sync_keeps_a_reopened_done_issue_in_done(stack):
     assert sync(stack, "Done", [issue(31, "OPEN", ("blocked",))]) == []
+
+
+def test_polling_run_calls_no_graphql_backed_gh_subcommand(stack):
+    run, _, _, data, *_ = stack
+    run(
+        [pr(review="APPROVE", test="PASS"), pr(number=16, head="bbb", branch="claude/issue-14")],
+        issues_all_json=json.dumps([issue(31)]),
+        view_json="",
+    )
+    assert not (data / "graphql.txt").exists()
+    assert (data / "merged.txt").read_text().split() == ["15"]
+    assert (data / "deleted.txt").read_text().split() == ["claude/issue-13"]
+
+
+def test_failed_merge_does_not_delete_the_branch(stack):
+    run, _, _, data, *_ = stack
+    (data / "merge-fails").write_text("")
+    run([pr(review="APPROVE", test="PASS")])
+    assert not (data / "deleted.txt").exists()
+
+
+def test_pr_listing_failure_stops_the_run_without_messages(stack):
+    run, started, inbox, data, *_ = stack
+    (data / "gh-down").write_text("")
+    run([pr(review="APPROVE", test="PASS")], code=1)
+    assert not (data / "merged.txt").exists()
+    assert started() == [] and inbox() == []
+
+
+def test_board_sync_runs_only_when_state_changed(stack):
+    run, _, _, data, *_ = stack
+    board = board_with_labels([(31, "In progress", SYNC_BODY)], [issue(31, "CLOSED")])
+    files = {"board_json": board, "issues_all_json": json.dumps([issue(31, "CLOSED")])}
+    run([], **files)
+    assert len(edits(data)) == 1
+    polls = len((data / "board-polls.txt").read_text().split())
+    run([], **files)
+    run([], **files)
+    assert len(edits(data)) == 1
+    assert len((data / "board-polls.txt").read_text().split()) == polls
+    files["issues_all_json"] = json.dumps([issue(31, "CLOSED", ("note",))])
+    run([], **files)
+    assert len(edits(data)) == 2
+
+
+def test_board_sync_retries_after_a_failed_sync_even_if_nothing_changed(stack):
+    run, _, _, data, *_ = stack
+    board = board_with_labels([(31, "In progress", SYNC_BODY)], [issue(31, "CLOSED")])
+    files = {"board_json": board, "issues_all_json": json.dumps([issue(31, "CLOSED")])}
+    (data / "edit-down").write_text("")
+    run([], **files)
+    assert edits(data) == []
+    (data / "edit-down").unlink()
+    run([], **files)
+    assert len(edits(data)) == 1
+
+
+def test_start_builder_reads_labels_over_rest(stack):
+    _, _, _, data, scripts, _, env = stack
+    source = (AGENTS / "start-builder.ps1").read_text()
+    launch = source.index("Start-Process")
+    (scripts / "start-builder.real.ps1").write_text(
+        source[:launch] + f'Set-Content "{data}/wsl-args.txt" $cmd\n'
+    )
+    (data / "issue.json").write_text(json.dumps({"labels": [{"name": "safety-critical"}]}))
+    result = subprocess.run(  # noqa: S603 - fixed argv, stubbed tools
+        [PWSH, "-NoProfile", "-File", str(scripts / "start-builder.real.ps1"), "-Issue", "99"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not (data / "graphql.txt").exists()
+    assert "claude-opus-5-5" in (data / "wsl-args.txt").read_text()

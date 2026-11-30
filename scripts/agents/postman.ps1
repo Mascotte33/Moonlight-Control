@@ -5,7 +5,7 @@ $inbox = Join-Path $StateDir "inbox"
 New-Item -ItemType Directory -Force $inbox | Out-Null
 $dbFile = Join-Path $StateDir "postman.json"
 $db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown") {
+foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown", "boardSig") {
     if (-not ($db.PSObject.Properties.Name -contains $key)) { $db | Add-Member $key $null }
 }
 if (-not $db.issues) { $db.issues = [pscustomobject]@{} }
@@ -91,8 +91,9 @@ foreach ($r in $restarts) {
 }
 & (Join-Path $PSScriptRoot "dispatch.ps1") -Running $running -Send ${function:Send-Message}
 
-$prs = @(gh pr list --state open --limit 20 --json number,title,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })
+$prsJson = & (Join-Path $PSScriptRoot "get-open-prs.ps1")
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
+$prs = @(($prsJson -join "`n") | ConvertFrom-Json | ForEach-Object { $_ })
 & (Join-Path $PSScriptRoot "board-sync.ps1") -Db $db -Prs $prs -Running $running -Send ${function:Send-Message}
 foreach ($n in $db.finished | Where-Object { $_ }) {
     $own = @($prs | Where-Object { $_.headRefName -match "^claude/issue-$n(\D|$)" })[0]
@@ -113,7 +114,8 @@ foreach ($pr in $prs) {
     $red = $ciRed -or $pr.mergeable -eq "CONFLICTING" -or $review -eq "CHANGES-REQUESTED" -or $test -eq "FAIL"
     $green = $ciGreen -and $pr.mergeable -ne "CONFLICTING" -and $review -eq "APPROVE" -and $test -in "PASS", "SKIPPED"
     if ($green -and $pr.labels.name -notcontains "needs-human") {
-        gh pr merge $pr.number --squash --delete-branch | Out-Null
+        gh api -X PUT "repos/{owner}/{repo}/pulls/$($pr.number)/merge" -f merge_method=squash | Out-Null
+        if ($LASTEXITCODE -eq 0) { gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/$($pr.headRefName)" | Out-Null }
         continue
     }
     $fromBuilder = $pr.headRefName -match '^claude/issue-(\d+)(\D|$)'
@@ -131,7 +133,7 @@ foreach ($pr in $prs) {
         $behind = "$(gh api "repos/{owner}/{repo}/compare/main...$($pr.headRefOid)" --jq .behind_by)".Trim()
         if ($behind -match '^\d+$' -and [int]$behind -gt 0) {
             $s | Add-Member updatedHead $pr.headRefOid -Force
-            gh pr update-branch $pr.number | Out-Null
+            gh api -X PUT "repos/{owner}/{repo}/pulls/$($pr.number)/update-branch" | Out-Null
             if ($LASTEXITCODE -eq 0) { continue }
         }
     }
@@ -176,16 +178,19 @@ foreach ($pr in $prs) {
 
 $openNow = @($prs | ForEach-Object { $_.number })
 foreach ($gone in @($db.openPrs | Where-Object { $_ -and $openNow -notcontains $_ })) {
-    $p = gh pr view $gone --json state,headRefName,url,title | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0 -or -not $p.state -or $p.state -eq "OPEN") { $openNow += $gone; continue }
-    $result = if ($p.state -eq "MERGED") { "DONE" } else { "FAILED" }
-    Send-Message "postman" "PR #$gone" $result "$($p.state.ToLower()): $($p.title)" $p.url
-    if ($p.headRefName -match '^claude/issue-(\d+)(\D|$)') { $db.issues.PSObject.Properties.Remove($Matches[1]) }
+    $raw = gh api "repos/{owner}/{repo}/pulls/$gone"
+    $p = if ($LASTEXITCODE -eq 0) { ($raw -join "`n") | ConvertFrom-Json }
+    if ($LASTEXITCODE -ne 0 -or -not $p.state -or $p.state -eq "open") { $openNow += $gone; continue }
+    $state = if ($p.merged) { "merged" } else { "closed" }
+    $result = if ($p.merged) { "DONE" } else { "FAILED" }
+    Send-Message "postman" "PR #$gone" $result "${state}: $($p.title)" $p.html_url
+    if ($p.head.ref -match '^claude/issue-(\d+)(\D|$)') { $db.issues.PSObject.Properties.Remove($Matches[1]) }
 }
 $db.openPrs = $openNow
 
-$heldIssues = @(gh issue list --label needs-human --state open --json number,title,url | ConvertFrom-Json | ForEach-Object { $_ })
+$heldRaw = gh api --paginate --slurp "repos/{owner}/{repo}/issues?labels=needs-human&state=open&per_page=100"
 if ($LASTEXITCODE -eq 0) {
+    $heldIssues = @(& (Join-Path $PSScriptRoot "flatten-pages.ps1") -Json ($heldRaw -join "`n") | Where-Object { -not $_.pull_request } | ForEach-Object { [pscustomobject]@{ number = $_.number; title = $_.title; url = $_.html_url } })
     $asks = @($prs | Where-Object { $_.labels.name -contains "needs-human" } | ForEach-Object {
             $c = @($_.comments | Where-Object { $_.body -match "needs-human" })[-1]; $why = if ($c) { ($c.body -split "`n")[0] } else { $_.title }; if ($why.Length -gt 200) { $why = $why.Substring(0, 200) }
             [pscustomobject]@{ key = "pr$($_.number)"; ref = "PR #$($_.number)"; why = $why; url = $_.url }
