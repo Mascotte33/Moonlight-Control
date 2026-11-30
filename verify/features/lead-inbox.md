@@ -27,6 +27,14 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
 - `board-sync-cache` `board-sync.ps1` reads issues over REST and hashes issues, PRs and running builders into
   `boardSig` in `postman.json`; unchanged state skips every `gh project` call, a failed sync clears the hash so the
   next run retries.
+- `escalation-policy` `escalation.ps1` is the pure rule (plain data in, `set`, `actions` and `need` out; no gh,
+  wsl or files) and `postman.ps1` only runs what it returns. Per PR: green with APPROVE and PASS/SKIPPED and no
+  `needs-human` merges; an unknown verdict stalls once per head; a judged branch behind main is updated first
+  (a failed update falls back); red climbs the ladder once per head (rung 1 and 2 start fix rounds, rung 3 asks for
+  a split, rung 4 for `blocked`), a conflict alone gets rebase round 3 without climbing, a lead branch gets
+  `FAILED ... fix it yourself`. Per builder exit: 0 is finished, the first crash restarts the same round, the second
+  climbs. `ci-colour.ps1` is the one CI colour rule (none, running, red, green; any completed non-success
+  conclusion such as CANCELLED is red) used by the postman and the panel PR cards.
 - `inbox-heartbeat` `wait-inbox.ps1` prints `HEARTBEAT` after 30 min with no messages, never while paused, never
   before waiting messages.
 - `board-dispatch` each postman run starts builders for the top `Ready` issues on project board 1 while fewer
@@ -71,6 +79,8 @@ Preconditions:
   the bot is only checked to be untouched.
 
 - **All cases.** `uv run pytest -q tests/test_functional_postman.py` (PowerShell 5.1 or pwsh required).
+- **Escalation policy.** `uv run pytest -q tests/test_escalation_policy.py` drives `escalation.ps1` and
+  `ci-colour.ps1` with plain data and an empty `PATH`.
 - **Safety.** `mlc-verify http /state lead-inbox-state`; `live_mode` is `false`.
 
 ## Gotchas

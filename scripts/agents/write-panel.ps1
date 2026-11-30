@@ -4,13 +4,6 @@ $state = Join-Path $env:LOCALAPPDATA "moonlight-control"
 New-Item -ItemType Directory -Force $state | Out-Null
 Set-Location $repo
 
-function Get-Ci($rollup) {
-    if (-not $rollup) { return "none" }
-    if ($rollup | Where-Object { $_.conclusion -in "FAILURE", "CANCELLED", "TIMED_OUT" }) { return "red" }
-    if ($rollup | Where-Object { $_.status -ne "COMPLETED" }) { return "running" }
-    "green"
-}
-
 function ConvertTo-Run($result, $endedAt) {
     $u = $result.usage
     $tokens = 0
@@ -216,7 +209,7 @@ function ConvertTo-PrCard($pr) {
         title    = $pr.title
         url      = $pr.url
         draft    = [bool]$pr.isDraft
-        ci       = Get-Ci $pr.statusCheckRollup
+        ci       = & (Join-Path $PSScriptRoot "ci-colour.ps1") -Checks $pr.statusCheckRollup
         tester   = $pr.tester
         reviewer = $pr.reviewer
         updated  = $pr.updatedAt

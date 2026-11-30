@@ -16,19 +16,41 @@ function Send-Message($agent, $ref, $result, $reason, $link) {
     Set-Content (Join-Path $inbox $name) "$agent | $ref | $result | $reason | $link"
 }
 
-function Get-IssueState($n) {
+function Find-IssueState($n) {
     $s = $db.issues.PSObject.Properties["$n"]
     if ($s) { return $s.Value }
-    $v = [pscustomobject]@{ rung = 0; crashes = 0; handledHead = "" }
-    $db.issues | Add-Member "$n" $v
-    $v
+    [pscustomobject]@{ rung = 0; crashes = 0; handledHead = "" }
 }
 
-function Start-Rung($n, $s, $why, $link) {
-    $s.rung++
-    if ($s.rung -le 2) { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $n -Round $s.rung; return }
-    $ask = if ($s.rung -eq 3) { "rung 3: split the issue into smaller ones and close the PR" } else { "rung 4: label blocked, write a lesson, continue the plan" }
-    Send-Message "postman" "issue #$n" "FAILED" "$why; $ask" $link
+function Get-IssueState($n, $s = (Find-IssueState $n)) {
+    if (-not $db.issues.PSObject.Properties["$n"]) { $db.issues | Add-Member "$n" $s }
+    $s
+}
+
+$escalation = Join-Path $PSScriptRoot "escalation.ps1"
+
+function Set-IssueState($s, $changes) {
+    foreach ($p in $changes.PSObject.Properties) { $s | Add-Member $p.Name $p.Value -Force }
+}
+
+function Invoke-Rerun($pr, $workflow) {
+    $run = gh run list --commit $pr.headRefOid --workflow $workflow --limit 1 --json databaseId | ConvertFrom-Json | ForEach-Object { $_ }
+    if ($run) { gh run rerun $run.databaseId | Out-Null }
+}
+
+function Invoke-Action($a, $n, $pr, $facts) {
+    $link = if ($pr) { $pr.url } else { "" }
+    switch ($a.do) {
+        "message" { Send-Message "postman" $a.ref $a.result $a.reason $link }
+        "start-builder" { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $n -Round $a.round }
+        "merge" {
+            gh api -X PUT "repos/{owner}/{repo}/pulls/$($pr.number)/merge" -f merge_method=squash | Out-Null
+            if ($LASTEXITCODE -eq 0) { gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/$($pr.headRefName)" | Out-Null }
+        }
+        "update-branch" { gh api -X PUT "repos/{owner}/{repo}/pulls/$($pr.number)/update-branch" | Out-Null; $facts.updated = $LASTEXITCODE -eq 0 }
+        "rerun-tester" { Invoke-Rerun $pr "functional-test.yml" }
+        "rerun-ci" { Invoke-Rerun $pr "ci.yml" }
+    }
 }
 
 function Save-Db { $db | ConvertTo-Json -Depth 6 | Set-Content $dbFile }
@@ -72,11 +94,10 @@ $restarts = @()
 foreach ($e in $exits | Where-Object { $_ }) {
     $n, $code = $e -split " "
     $s = Get-IssueState $n
-    if ($code -eq "0") { $s.crashes = 0; $finished += $n; continue }
-    $s.crashes++
-    if ($s.crashes -eq 1) { $restarts += [pscustomobject]@{ n = $n; s = $s; crashed = $false; code = $code }; $running += "$n"; continue }
-    $s.crashes = 0
-    $restarts += [pscustomobject]@{ n = $n; s = $s; crashed = $true; code = $code }
+    $d = & $escalation -ExitCode $code -State $s -Issue $n
+    Set-IssueState $s $d.set
+    if ($d.actions.do -contains "finished") { $finished += $n; continue }
+    $restarts += [pscustomobject]@{ n = $n; actions = $d.actions }
     $running += "$n"
 }
 $db.finished = @(@($db.finished) + $finished | Where-Object { $_ } | Select-Object -Unique)
@@ -85,10 +106,7 @@ if ($exits.Count) {
     $removeCall = & $wsl ("rm -f " + (@($exits | ForEach-Object { '~/mlc-builder-' + ($_ -split " ")[0] + '.exit.taken' }) -join " ")) $WslTimeoutSec
     if (-not $removeCall.ok) { $db.issues = $before.issues; $db.finished = $before.finished; Stop-WslDown $removeCall }
 }
-foreach ($r in $restarts) {
-    if ($r.crashed) { Start-Rung $r.n $r.s "builder crashed twice (exit $($r.code))" "" }
-    else { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $r.n -Round ([Math]::Min($r.s.rung, 2)) }
-}
+foreach ($r in $restarts) { foreach ($a in $r.actions) { Invoke-Action $a $r.n $null @{} } }
 & (Join-Path $PSScriptRoot "dispatch.ps1") -Running $running -Send ${function:Send-Message}
 
 $prsJson = & (Join-Path $PSScriptRoot "get-open-prs.ps1")
@@ -108,72 +126,31 @@ foreach ($pr in $prs) {
     $all = @(& (Join-Path $PSScriptRoot "flatten-pages.ps1") -Json ((gh api --paginate --slurp "repos/{owner}/{repo}/issues/$($pr.number)/comments") -join "`n"))
     $review = & (Join-Path $PSScriptRoot "verdict.ps1") -Comments $all -Kind review -Shas @($pr.headRefOid)
     $test = & (Join-Path $PSScriptRoot "verdict.ps1") -Comments $all -Kind test -Shas @($pr.headRefOid)
-    $checks = @($pr.statusCheckRollup)
-    $ciRed = @($checks | Where-Object { $_.conclusion -in "FAILURE", "TIMED_OUT", "CANCELLED" }).Count -gt 0
-    $ciGreen = $checks.Count -gt 0 -and @($checks | Where-Object { $_.conclusion -ne "SUCCESS" -and $_.conclusion -ne "SKIPPED" -and $_.conclusion -ne "NEUTRAL" }).Count -eq 0
-    $red = $ciRed -or $pr.mergeable -eq "CONFLICTING" -or $review -eq "CHANGES-REQUESTED" -or $test -eq "FAIL"
-    $green = $ciGreen -and $pr.mergeable -ne "CONFLICTING" -and $review -eq "APPROVE" -and $test -in "PASS", "SKIPPED"
-    if ($green -and $pr.labels.name -notcontains "needs-human") {
-        gh api -X PUT "repos/{owner}/{repo}/pulls/$($pr.number)/merge" -f merge_method=squash | Out-Null
-        if ($LASTEXITCODE -eq 0) { gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/$($pr.headRefName)" | Out-Null }
-        continue
-    }
     $fromBuilder = $pr.headRefName -match '^claude/issue-(\d+)(\D|$)'
     $n = if ($fromBuilder) { $Matches[1] } else { "pr$($pr.number)" }
-    $s = Get-IssueState $n
-    if ("INVALID" -in $review, $test) {
-        if ($s.invalidHead -ne $pr.headRefOid) {
-            $s | Add-Member invalidHead $pr.headRefOid -Force
-            Send-Message "postman" "PR #$($pr.number)" "STALLED" "a verdict comment has a value verdict.py does not allow" $pr.url
-        }
-        continue
+    $s = Find-IssueState $n
+    $view = [pscustomobject]@{
+        number    = $pr.number
+        head      = $pr.headRefOid
+        draft     = $false
+        labels    = @($pr.labels | ForEach-Object { $_.name })
+        mergeable = $pr.mergeable
+        checks    = @($pr.statusCheckRollup)
+        review    = $review
+        test      = $test
+        headAt    = ([DateTimeOffset]$headAt.ToUniversalTime()).ToUnixTimeSeconds()
     }
-    $waiting = @($checks | Where-Object { -not $_.conclusion }).Count -gt 0 -or ($ciGreen -and (-not $review -or -not $test))
-    if ($pr.mergeable -ne "CONFLICTING" -and -not $waiting -and $running -notcontains $n -and $s.updatedHead -ne $pr.headRefOid) {
-        $behind = "$(gh api "repos/{owner}/{repo}/compare/main...$($pr.headRefOid)" --jq .behind_by)".Trim()
-        if ($behind -match '^\d+$' -and [int]$behind -gt 0) {
-            $s | Add-Member updatedHead $pr.headRefOid -Force
-            gh api -X PUT "repos/{owner}/{repo}/pulls/$($pr.number)/update-branch" | Out-Null
-            if ($LASTEXITCODE -eq 0) { continue }
+    $facts = @{}
+    do {
+        $d = & $escalation -Pr $view -State $s -Issue $n -FromBuilder:$fromBuilder -Running:($running -contains $n) -Facts $facts -Now $now
+        if ($d.actions.do -notcontains "merge") { $s = Get-IssueState $n $s }
+        Set-IssueState $s $d.set
+        foreach ($a in $d.actions) { Invoke-Action $a $n $pr $facts }
+        switch ($d.need) {
+            "behind" { $facts.behind = "$(gh api "repos/{owner}/{repo}/compare/main...$($pr.headRefOid)" --jq .behind_by)" }
+            "aiRuns" { $facts.aiRuns = @("functional-test.yml", "review.yml" | ForEach-Object { gh run list --commit $pr.headRefOid --workflow $_ --limit 1 --json status | ConvertFrom-Json | ForEach-Object { $_ } }) }
         }
-    }
-    if (-not $red) {
-        if ($test -eq "INFRA") {
-            if ($s.infraHead -ne $pr.headRefOid -or -not $s.infraAt) {
-                $s | Add-Member infraHead $pr.headRefOid -Force
-                $s | Add-Member infraAt $now -Force
-                $tester = gh run list --commit $pr.headRefOid --workflow functional-test.yml --limit 1 --json databaseId | ConvertFrom-Json | ForEach-Object { $_ }
-                if ($tester) { gh run rerun $tester.databaseId | Out-Null }
-            }
-            elseif ($now - $s.infraAt -gt 1800 -and $s.rerunHead -ne $pr.headRefOid) {
-                $s | Add-Member rerunHead $pr.headRefOid -Force
-                Send-Message "postman" "PR #$($pr.number)" "STALLED" "tester rerun gave no verdict 30 min later" $pr.url
-            }
-            continue
-        }
-        $old = ([DateTime]::UtcNow - $headAt.ToUniversalTime()).TotalMinutes -gt 30
-        if (-not $old -and $ciGreen -and (-not $review -or -not $test)) {
-            $ai = @("functional-test.yml", "review.yml" | ForEach-Object { gh run list --commit $pr.headRefOid --workflow $_ --limit 1 --json status | ConvertFrom-Json | ForEach-Object { $_ } })
-            $old = $ai.Count -eq 2 -and @($ai | Where-Object { $_.status -ne "completed" }).Count -eq 0
-        }
-        $stalled = $ciGreen -and (-not $review -or -not $test) -and $old
-        if ($stalled -and $s.rerunHead -ne $pr.headRefOid) {
-            $s | Add-Member rerunHead $pr.headRefOid -Force
-            $ci = gh run list --commit $pr.headRefOid --workflow ci.yml --limit 1 --json databaseId | ConvertFrom-Json | ForEach-Object { $_ }
-            if ($ci) { gh run rerun $ci.databaseId | Out-Null }
-            Send-Message "postman" "PR #$($pr.number)" "STALLED" "CI green but no verdict 30 min after the head, CI rerun" $pr.url
-        }
-        if ($checks.Count -eq 0 -and $old -and $s.noCiHead -ne $pr.headRefOid) {
-            $s | Add-Member noCiHead $pr.headRefOid -Force
-            Send-Message "postman" "PR #$($pr.number)" "STALLED" "no CI run 30 min after the head" $pr.url
-        }
-        continue
-    }
-    if ($running -contains $n -or $s.handledHead -eq $pr.headRefOid) { continue }
-    $s.handledHead = $pr.headRefOid
-    $why = @(if ($ciRed) { "CI red" }; if ($pr.mergeable -eq "CONFLICTING") { "merge conflict" }; if ($review -eq "CHANGES-REQUESTED") { "REVIEW: CHANGES-REQUESTED" }; if ($test -eq "FAIL") { "FUNCTIONAL-TEST: FAIL" }) -join ", "
-    if ($fromBuilder -and $why -eq "merge conflict") { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $n -Round 3 }
-    elseif ($fromBuilder) { Start-Rung $n $s $why $pr.url } else { Send-Message "postman" "PR #$($pr.number)" "FAILED" "$why; your branch, fix it yourself" $pr.url }
+    } while ($d.need)
 }
 
 $openNow = @($prs | ForEach-Object { $_.number })
