@@ -85,18 +85,125 @@ function Get-Total($runs, $since) {
     [math]::Round($sum, 2)
 }
 
-$issues = @(gh issue list --state open --limit 100 --json number,title,labels,url | ConvertFrom-Json | ForEach-Object { $_ })
-$prs = @(gh pr list --state open --limit 50 --json number,title,isDraft,headRefName,headRefOid,updatedAt,statusCheckRollup,labels,url,mergeable | ConvertFrom-Json | ForEach-Object { $_ })
-foreach ($pr in $prs) {
-    $comments = @(gh api --paginate --slurp "repos/{owner}/{repo}/issues/$($pr.number)/comments" | ConvertFrom-Json | ForEach-Object { $_ })
-    foreach ($v in @(@("tester", "test"), @("reviewer", "review"))) {
-        $value = & (Join-Path $PSScriptRoot "verdict.ps1") -Comments $comments -Kind $v[1] -Shas @($pr.headRefOid)
-        $pr | Add-Member $v[0] $(if ($value) { $value } else { "pending" }) -Force
+function Invoke-Gh($arguments) {
+    $errFile = [IO.Path]::GetTempFileName()
+    try {
+        $raw = & gh @arguments 2>$errFile | Out-String
+        if ($LASTEXITCODE -ne 0) {
+            $detail = @(Get-Content $errFile | Where-Object { $_.Trim() })[0]
+            throw "gh api $($arguments[-1]) exit code ${LASTEXITCODE}: $detail"
+        }
+        $raw
+    }
+    finally { Remove-Item $errFile -ErrorAction SilentlyContinue }
+}
+
+function Get-Rest($path) {
+    @((Invoke-Gh @("api", "--paginate", "--slurp", $path)) | ConvertFrom-Json | ForEach-Object { $_ })
+}
+
+function Get-RestPages($path, $maxPages) {
+    $all = @()
+    foreach ($page in 1..$maxPages) {
+        $items = @((Invoke-Gh @("api", "$path&page=$page")) | ConvertFrom-Json | ForEach-Object { $_ })
+        $all += $items
+        if ($items.Count -lt 100) { break }
+    }
+    $all
+}
+
+function ConvertTo-Mergeable($value) {
+    if ($value -eq $true) { return "MERGEABLE" }
+    if ($value -eq $false) { return "CONFLICTING" }
+    "UNKNOWN"
+}
+
+function Get-OpenPrs {
+    foreach ($p in @(Get-Rest "repos/{owner}/{repo}/pulls?state=open&per_page=100" | Select-Object -First 50)) {
+        $detail = Get-Rest "repos/{owner}/{repo}/pulls/$($p.number)"
+        $runs = @(Get-Rest "repos/{owner}/{repo}/commits/$($p.head.sha)/check-runs?per_page=100" | ForEach-Object { $_.check_runs } | ForEach-Object { $_ })
+        $rollup = @($runs | ForEach-Object { [pscustomobject]@{ status = ([string]$_.status).ToUpper(); conclusion = ([string]$_.conclusion).ToUpper() } })
+        [pscustomobject]@{
+            number            = $p.number
+            title             = $p.title
+            isDraft           = [bool]$p.draft
+            headRefName       = $p.head.ref
+            headRefOid        = $p.head.sha
+            updatedAt         = $p.updated_at
+            statusCheckRollup = $rollup
+            labels            = @($p.labels)
+            url               = $p.html_url
+            mergeable         = ConvertTo-Mergeable $detail.mergeable
+        }
     }
 }
-$merged = @(gh pr list --state merged --limit 10 --json number,title,mergedAt,url | ConvertFrom-Json | ForEach-Object { $_ })
-$allIssues = @(gh issue list --state all --limit 300 --json number,title,state,milestone,url | ConvertFrom-Json | ForEach-Object { $_ })
-$milestones = @(gh api "repos/{owner}/{repo}/milestones?state=all" | ConvertFrom-Json | ForEach-Object { $_ })
+
+function Add-StaleJson($json, $staleJson) {
+    $at = $json.LastIndexOf(',"stale":')
+    $clean = if ($at -ge 0) { $json.Substring(0, $at) + "}" } else { $json }
+    $clean.Substring(0, $clean.LastIndexOf("}")) + ',"stale":' + $staleJson + "}"
+}
+
+function Save-Atomic($path, $text) {
+    $tmp = "$path.tmp"
+    [IO.File]::WriteAllText($tmp, $text, $utf8)
+    Move-Item -Force $tmp $path
+}
+
+function Read-Updated($dataPath) {
+    if (-not (Test-Path $dataPath)) { return $null }
+    $m = [regex]::Match((Get-Content $dataPath -Raw), '"updated":"([^"]+)"')
+    if ($m.Success) { $m.Groups[1].Value } else { $null }
+}
+
+function Write-Stale($reason) {
+    $now = (Get-Date).ToString("o")
+    $markerPath = Join-Path $state "panel-last-good.txt"
+    $dataPath = Join-Path $state "panel-data.js"
+    $statusPath = Join-Path $state "status.json"
+    $since = if (Test-Path $markerPath) { (Get-Content $markerPath -Raw).Trim() } else { Read-Updated $dataPath }
+    if (-not $since) { $since = $now }
+    $stale = [pscustomobject]@{ reason = [string]$reason; since = $since; at = $now }
+    $staleJson = $stale | ConvertTo-Json -Compress
+    if (Test-Path $dataPath) {
+        $text = (Get-Content $dataPath -Raw).Trim()
+        $open = $text.IndexOf("(")
+        $close = $text.LastIndexOf(")")
+        if ($open -ge 0 -and $close -gt $open) {
+            $inner = Add-StaleJson $text.Substring($open + 1, $close - $open - 1) $staleJson
+            Save-Atomic $dataPath ($text.Substring(0, $open + 1) + $inner + ");")
+        }
+    }
+    if (Test-Path $statusPath) {
+        Save-Atomic $statusPath (Add-StaleJson (Get-Content $statusPath -Raw).Trim() $staleJson)
+    }
+}
+
+$utf8 = New-Object Text.UTF8Encoding $false
+try {
+    $issues = @(Get-Rest "repos/{owner}/{repo}/issues?state=open&per_page=100" | Where-Object { -not $_.pull_request } | Select-Object -First 100 | ForEach-Object {
+            [pscustomobject]@{ number = $_.number; title = $_.title; labels = @($_.labels); url = $_.html_url }
+        })
+    $prs = @(Get-OpenPrs)
+    foreach ($pr in $prs) {
+        $comments = Get-Rest "repos/{owner}/{repo}/issues/$($pr.number)/comments"
+        foreach ($v in @(@("tester", "test"), @("reviewer", "review"))) {
+            $value = & (Join-Path $PSScriptRoot "verdict.ps1") -Comments $comments -Kind $v[1] -Shas @($pr.headRefOid)
+            $pr | Add-Member $v[0] $(if ($value) { $value } else { "pending" }) -Force
+        }
+    }
+    $merged = @(Get-RestPages "repos/{owner}/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100" 1 | Where-Object { $_.merged_at } | Select-Object -First 10 | ForEach-Object {
+            [pscustomobject]@{ number = $_.number; title = $_.title; mergedAt = $_.merged_at; url = $_.html_url }
+        })
+    $allIssues = @(Get-RestPages "repos/{owner}/{repo}/issues?state=all&per_page=100" 3 | Where-Object { -not $_.pull_request } | Select-Object -First 300 | ForEach-Object {
+            [pscustomobject]@{ number = $_.number; title = $_.title; state = ([string]$_.state).ToUpper(); milestone = $_.milestone; url = $_.html_url }
+        })
+    $milestones = @(Get-Rest "repos/{owner}/{repo}/milestones?state=all&per_page=100")
+}
+catch {
+    Write-Stale ([string]$_.Exception.Message)
+    exit 0
+}
 $builderInfo = Get-Builders
 $leadRuns = @(Get-LeadRuns)
 $tokenScript = "/mnt/" + $PSScriptRoot.Substring(0, 1).ToLower() + ($PSScriptRoot.Substring(2) -replace "\\", "/") + "/agent-tokens.py"
@@ -169,7 +276,6 @@ $data = [pscustomobject]@{
     }
 }
 
-$utf8 = New-Object Text.UTF8Encoding $false
 $js = "window.renderPanel(" + ($data | ConvertTo-Json -Depth 8 -Compress) + ");"
 $tmp = Join-Path $state "panel-data.js.tmp"
 [IO.File]::WriteAllText($tmp, $js, $utf8)
@@ -182,3 +288,5 @@ $status = & (Join-Path $PSScriptRoot "status-snapshot.ps1") -Data $data -Issues 
 $tmp = Join-Path $state "status.json.tmp"
 [IO.File]::WriteAllText($tmp, ($status | ConvertTo-Json -Depth 8 -Compress), $utf8)
 Move-Item -Force $tmp (Join-Path $state "status.json")
+
+[IO.File]::WriteAllText((Join-Path $state "panel-last-good.txt"), $data.updated, $utf8)

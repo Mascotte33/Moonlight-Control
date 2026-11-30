@@ -26,6 +26,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font); font-s
 header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
 h1 { margin: 0; font-size: 20px; text-wrap: balance; }
 .muted { color: var(--muted); }
+.stale-banner { border: 2px solid var(--crit); background: var(--crit-bg); color: var(--crit); padding: 8px 12px; border-radius: 6px; margin: 8px 0; font-weight: 600; }
 .small { font-size: 12.5px; }
 button { font: inherit; min-height: 40px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -139,6 +140,7 @@ a { color: var(--accent); }
     <span class="muted small" id="live-state"></span>
     <button id="refresh">Refresh now</button>
   </header>
+  <div class="stale-banner" id="stale-banner" role="alert" hidden></div>
 
   <nav class="tabs" role="tablist" aria-label="Panel views">
     <button class="tab" role="tab" id="tab-btn-agents" aria-selected="true" aria-controls="view-agents">Agents</button>
@@ -416,7 +418,17 @@ function showTab(name) {
   if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
 }
 
+function renderStale(stale) {
+  const banner = document.getElementById("stale-banner");
+  if (!stale) { banner.hidden = true; banner.textContent = ""; return; }
+  const since = new Date(stale.since);
+  const hhmm = isNaN(since) ? "unknown time" : since.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  banner.textContent = "data from " + hhmm + ", GitHub unreachable: " + (stale.reason || "unknown");
+  banner.hidden = false;
+}
+
 function render() {
+  renderStale(snapshot && snapshot.stale);
   renderRoadmap(snapshot && snapshot.phases);
   renderProgress(snapshot && snapshot.progress);
   renderBoard(snapshot && snapshot.board);
