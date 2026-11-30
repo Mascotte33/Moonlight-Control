@@ -55,6 +55,7 @@ def stack(tmp_path):
     agents = (
         "postman",
         "usage",
+        "invoke-wsl",
         "wait-inbox",
         "ci-runner-switch",
         "dispatch",
@@ -100,13 +101,14 @@ def stack(tmp_path):
     )
     (bin_dir / "wsl.exe").write_text(
         "#!/bin/bash\n"
-        f'[ -e "{data}/wsl-hang" ] && [[ "$*" != *rate_limit_event* ]] && exec sleep 60\n'
-        f'[ -e "{data}/wsl-fail" ] && [[ "$*" != *rate_limit_event* ]] && '
+        f'[ -e "{data}/wsl-hang" ] && exec sleep 60\n'
+        f'[ -e "{data}/wsl-fail" ] && '
         "{ printf 'T\\0h\\0e\\0\\nError\\n'; exit 1; }\n"
         'case "$*" in\n'
         f'  *rate_limit_event*) cat "{data}/usage.txt";;\n'
         f'  *pgrep*) cat "{data}/running.txt";;\n'
-        f'  *.exit*) cat "{data}/exits.txt"; : > "{data}/exits.txt";;\n'
+        f'  *"rm -f"*) echo "$*" >> "{data}/removed.txt"; : > "{data}/exits.txt";;\n'
+        f'  *.exit*) cat "{data}/exits.txt";;\n'
         "esac\n"
     )
     for f in bin_dir.iterdir():
@@ -1395,3 +1397,10 @@ def test_only_plain_numbers_from_wsl_are_used(stack):
     run([], running_txt="The\nError\n13\n", exits_txt="Th\n13 x\n 7 1\n")
     assert "Th" not in (state / "postman.json").read_text()
     assert started() == ["7 0"]
+
+
+def test_exit_files_are_removed_only_after_they_were_read(stack):
+    run, started, _, data, *_ = stack
+    run([], exits_txt="7 1\n")
+    assert started() == ["7 0"]
+    assert "mlc-builder-7.exit" in (data / "removed.txt").read_text()

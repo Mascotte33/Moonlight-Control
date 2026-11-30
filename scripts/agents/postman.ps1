@@ -31,29 +31,24 @@ function Start-Rung($n, $s, $why, $link) {
     Send-Message "postman" "issue #$n" "FAILED" "$why; $ask" $link
 }
 
-function Invoke-Wsl($script) {
-    $info = [Diagnostics.ProcessStartInfo]::new("wsl.exe")
-    $info.Arguments = '-d Ubuntu-24.04 -e bash -lc "' + ($script -replace '"', '\"') + '"'
-    $info.RedirectStandardOutput = $true
-    $info.RedirectStandardError = $true
-    $info.UseShellExecute = $false
-    $proc = [Diagnostics.Process]::Start($info)
-    $out = $proc.StandardOutput.ReadToEndAsync()
-    $null = $proc.StandardError.ReadToEndAsync()
-    if (-not $proc.WaitForExit($WslTimeoutSec * 1000)) {
-        try { $proc.Kill($true) } catch { try { $proc.Kill() } catch { $null = $_ } }
-        return [pscustomobject]@{ ok = $false; reason = "wsl.exe did not finish within $WslTimeoutSec s"; lines = @() }
-    }
-    if ($proc.ExitCode -ne 0) { return [pscustomobject]@{ ok = $false; reason = "wsl.exe exited $($proc.ExitCode)"; lines = @() } }
-    [pscustomobject]@{ ok = $true; reason = ""; lines = @($out.Result -split "\r?\n" | ForEach-Object { $_.Trim() }) }
-}
-
 function Save-Db { $db | ConvertTo-Json -Depth 6 | Set-Content $dbFile }
 
 & (Join-Path $PSScriptRoot "update-checkout.ps1") -State $db -Send ${function:Send-Message}
 & (Join-Path $PSScriptRoot "ci-runner-switch.ps1") -State $db -Send ${function:Send-Message}
 
-$usage = & (Join-Path $PSScriptRoot "usage.ps1")
+function Stop-WslDown($call) {
+    if (-not $db.wslDown) {
+        $db.wslDown = $true
+        Send-Message "postman" "wsl" "FAILED" "$($call.reason); no dispatch, merges or verdict handling until WSL answers" ""
+    }
+    Save-Db
+    exit 1
+}
+
+$wsl = Join-Path $PSScriptRoot "invoke-wsl.ps1"
+$usageCall = & $wsl "grep -h '`"type`":`"rate_limit_event`"' ~/mlc-*.log 2>/dev/null | tail -1" $WslTimeoutSec
+if (-not $usageCall.ok) { Stop-WslDown $usageCall }
+$usage = & (Join-Path $PSScriptRoot "usage.ps1") -Lines $usageCall.lines
 if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
     if ($db.pausedUntil -ne $usage.resetsAt) {
         $db.pausedUntil = $usage.resetsAt
@@ -64,16 +59,10 @@ if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
     exit 0
 }
 
-$runningCall = Invoke-Wsl "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]\+' | grep -o '[0-9]\+' | sort -u"
-$exitsCall = if ($runningCall.ok) { Invoke-Wsl 'for f in ~/mlc-builder-*.exit; do [ -e "$f" ] && echo $(basename "$f" .exit | tr -dc 0-9) $(cat "$f") && rm "$f"; done' } else { $runningCall }
-if (-not $exitsCall.ok) {
-    if (-not $db.wslDown) {
-        $db.wslDown = $true
-        Send-Message "postman" "wsl" "FAILED" "$($exitsCall.reason); nothing dispatched until WSL answers" ""
-    }
-    Save-Db
-    exit 1
-}
+$runningCall = & $wsl "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]\+' | grep -o '[0-9]\+' | sort -u" $WslTimeoutSec
+if (-not $runningCall.ok) { Stop-WslDown $runningCall }
+$exitsCall = & $wsl 'for f in ~/mlc-builder-*.exit; do [ -e "$f" ] && echo $(basename "$f" .exit | tr -dc 0-9) $(cat "$f"); done' $WslTimeoutSec
+if (-not $exitsCall.ok) { Stop-WslDown $exitsCall }
 $db.wslDown = $false
 $running = @($runningCall.lines | Where-Object { $_ -match '^\d+$' })
 $finished = @()
@@ -89,6 +78,9 @@ foreach ($e in $exits | Where-Object { $_ }) {
     $running += "$n"
 }
 $db.finished = @(@($db.finished) + $finished | Where-Object { $_ } | Select-Object -Unique)
+Save-Db
+$taken = @($exits | ForEach-Object { '~/mlc-builder-' + ($_ -split " ")[0] + '.exit' })
+if ($taken.Count) { $null = & $wsl ("rm -f " + ($taken -join " ")) $WslTimeoutSec }
 & (Join-Path $PSScriptRoot "dispatch.ps1") -Running $running -Send ${function:Send-Message}
 
 $prs = @(gh pr list --state open --limit 20 --json number,title,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })
