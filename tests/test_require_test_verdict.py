@@ -92,31 +92,12 @@ def test_no_comments_at_all_posts_infra(tmp_path):
     assert run(tmp_path, []).startswith("FUNCTIONAL-TEST: INFRA")
 
 
-@pytest.mark.parametrize("verdict", ["PASS", "FAIL"])
-def test_own_head_carries_the_parents_verdict(tmp_path, verdict):
-    other = "FAIL" if verdict == "PASS" else "PASS"
-    comments = [
-        f"FUNCTIONAL-TEST: {verdict}\n<!-- tested-sha: {PARENT} -->",
-        f"FUNCTIONAL-TEST: {other}\n<!-- tested-sha: {OLD} -->",
-    ]
-    body = run(tmp_path, comments, "own-head", PARENT)
-    assert body.startswith(f"FUNCTIONAL-TEST: {verdict} (carried over from {PARENT}")
-    assert f"tested-sha: {HEAD}" in body
-
-
-@pytest.mark.parametrize(
-    "comments,parent",
-    [
-        ([f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {OLD} -->"], PARENT),
-        ([("Mascotte33", f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {PARENT} -->")], PARENT),
-        ([f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {PARENT} -->"], None),
-        (["REVIEW: APPROVE"], PARENT),
-    ],
-    ids=["other-sha-pass", "untrusted-parent-pass", "no-parent", "no-verdict"],
-)
-def test_own_head_without_a_trusted_parent_verdict_fails_safe(tmp_path, comments, parent):
-    body = run(tmp_path, comments, "own-head", parent)
-    assert body.startswith("FUNCTIONAL-TEST: FAIL (carried over")
+@pytest.mark.parametrize("outcome", ["own-head", "success", "failure"])
+def test_fallback_never_carries_a_parent_verdict_itself(tmp_path, outcome):
+    comments = [f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {PARENT} -->"]
+    body = run(tmp_path, comments, outcome, PARENT)
+    assert body.startswith("FUNCTIONAL-TEST: INFRA")
+    assert "carried" not in body
 
 
 @pytest.mark.parametrize(

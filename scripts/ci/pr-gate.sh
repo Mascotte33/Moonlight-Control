@@ -71,9 +71,35 @@ if ids=$(git rev-list --parents -n1 "$head" 2>/dev/null); then
     carry_test=$(verdict_of test "PASS|FAIL|SKIPPED" "$carry_from")
   fi
 fi
+carry_why=""
+if [ -n "$carry_from" ]; then carry_why="the head only merges the base branch, the PR's own patch is unchanged"; fi
+if [ "$own_head" = true ]; then
+  carry_from="$parent"
+  carry_test="$parent_test"
+  carry_review=$(verdict_of review "APPROVE|CHANGES-REQUESTED" "$parent" || true)
+  carry_why="the head only adds the tester's own tests"
+fi
 bot_head=false
 if [ "$own_head" = false ] && [[ "${ACTOR:-}" == *"[bot]" ]]; then bot_head=true; fi
+if [ "$draft" != false ]; then
+  test_action=draft
+  review_action=draft
+else
+  if [ "$tested" = true ]; then test_action=done
+  elif [ "$testable" = false ]; then test_action=skip
+  elif [ -n "$carry_test" ]; then test_action=carry
+  elif [ "$bot_head" = true ]; then test_action=bot-head
+  else test_action=run
+  fi
+  if [ "$reviewed" = true ]; then review_action=done
+  elif [ -n "$carry_review" ]; then review_action=carry
+  else review_action=run
+  fi
+fi
 {
+  echo "test_action=$test_action"
+  echo "review_action=$review_action"
+  echo "carry_why=$carry_why"
   echo "carry_from=$carry_from"
   echo "carry_review=$carry_review"
   echo "carry_test=$carry_test"

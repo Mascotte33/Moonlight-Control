@@ -772,12 +772,33 @@ def test_verdicts_bound_to_the_current_head_merge(stack):
     assert (data / "merged.txt").read_text().split() == ["15"]
 
 
-def test_review_of_human_head_and_pass_on_tester_commit_merge(stack):
+def test_review_carried_by_the_gate_to_the_tester_commit_merges(stack):
+    run, _, _, data, *_ = stack
+    h, t = "a" * 40, "b" * 40
+    p = pr(head=t)
+    p["commits"] = [human(h), bot_commit(t)]
+    carried = f"REVIEW: APPROVE (carried over from {h})\n<!-- reviewed-sha: {t} -->"
+    p["comments"] = [*verdicts(h, t), {"createdAt": LATER, "body": carried}]
+    run([p])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+
+
+def test_review_of_an_earlier_head_is_not_reused_for_a_bot_head(stack):
     run, _, _, data, *_ = stack
     h, t = "a" * 40, "b" * 40
     p = pr(head=t)
     p["commits"] = [human(h), bot_commit(t)]
     p["comments"] = verdicts(h, t)
+    run([p])
+    assert not (data / "merged.txt").exists()
+
+
+def test_head_verdicts_count_whatever_their_comment_time(stack):
+    run, _, _, data, *_ = stack
+    h = "a" * 40
+    p = pr(head=h)
+    p["commits"] = [human(h, at="2026-11-24T12:00:00Z")]
+    p["comments"] = verdicts(h, h, at="2026-11-24T09:00:00Z")
     run([p])
     assert (data / "merged.txt").read_text().split() == ["15"]
 

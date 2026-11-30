@@ -14,7 +14,9 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
 - `inbox-verdicts` postman reads verdicts with `verdict.py` (shared rule, see pr-ai-checks `verdict-rule`) from
   REST comments, so a quoted "Merge needs FUNCTIONAL-TEST: PASS", an untrusted author or a missing SHA marker
   never merges. Fallback markers (`tester-fallback-sha`, `reviewer-fallback-sha`) still count for their head. An
-  unknown verdict value sends `STALLED` once per head and blocks the merge.
+  unknown verdict value sends `STALLED` once per head and blocks the merge. Postman only accepts verdicts marked
+  for the exact `headRefOid`, whatever the comment time; it never walks back over bot commits, because
+  `pr-gate.sh` (pr-ai-checks `gate-decision`) already carries a still-valid verdict onto every new head.
 - `comments-flattened` postman reads PR comments through `flatten-pages.ps1`, which flattens `--slurp` pages at any
   nesting depth, so a green PR with a matching APPROVE and PASS is merged in one run (Windows PowerShell 5.1 too).
 - `inbox-heartbeat` `wait-inbox.ps1` prints `HEARTBEAT` after 30 min with no messages, never while paused, never

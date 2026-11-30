@@ -14,8 +14,8 @@ def _steps_using(action):
 @pytest.mark.parametrize("action", ["astral-sh/setup-uv", "actions/upload-artifact"])
 def test_tester_setup_and_evidence_upload_are_skipped_on_a_bot_head(action):
     (step,) = _steps_using(action)
-    assert not evaluate(step["if"], _gate(bot_head="true"))
-    assert evaluate(step["if"], _gate(bot_head="false"))
+    assert not evaluate(step["if"], _gate(test_action="bot-head"))
+    assert evaluate(step["if"], _gate(test_action="run"))
 
 
 @pytest.mark.parametrize("actor", ["claude[bot]", "github-actions[bot]"])

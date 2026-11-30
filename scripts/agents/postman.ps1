@@ -103,14 +103,10 @@ foreach ($n in $db.finished | Where-Object { $_ }) {
 $db.finished = @()
 foreach ($pr in $prs) {
     if ($pr.isDraft) { continue }
-    $last = $pr.commits.Count - 1
-    while ($last -gt 0 -and $pr.commits[$last].authors.login -like "*[[]bot]") { $last-- }
-    $headAt = [DateTime]$pr.commits[$last].committedDate
-    $headShas = @($pr.commits[$last..($pr.commits.Count - 1)] | ForEach-Object { $_.oid })
-    [array]::Reverse($headShas)
-    $fresh = @(& (Join-Path $PSScriptRoot "flatten-pages.ps1") -Json ((gh api --paginate --slurp "repos/{owner}/{repo}/issues/$($pr.number)/comments") -join "`n") | Where-Object { [DateTime]$_.created_at -gt $headAt })
-    $review = & (Join-Path $PSScriptRoot "verdict.ps1") -Comments $fresh -Kind review -Shas $headShas
-    $test = & (Join-Path $PSScriptRoot "verdict.ps1") -Comments $fresh -Kind test -Shas $headShas
+    $headAt = [DateTime]$pr.commits[-1].committedDate
+    $all = @(& (Join-Path $PSScriptRoot "flatten-pages.ps1") -Json ((gh api --paginate --slurp "repos/{owner}/{repo}/issues/$($pr.number)/comments") -join "`n"))
+    $review = & (Join-Path $PSScriptRoot "verdict.ps1") -Comments $all -Kind review -Shas @($pr.headRefOid)
+    $test = & (Join-Path $PSScriptRoot "verdict.ps1") -Comments $all -Kind test -Shas @($pr.headRefOid)
     $checks = @($pr.statusCheckRollup)
     $ciRed = @($checks | Where-Object { $_.conclusion -in "FAILURE", "TIMED_OUT", "CANCELLED" }).Count -gt 0
     $ciGreen = $checks.Count -gt 0 -and @($checks | Where-Object { $_.conclusion -ne "SUCCESS" -and $_.conclusion -ne "SKIPPED" -and $_.conclusion -ne "NEUTRAL" }).Count -eq 0
