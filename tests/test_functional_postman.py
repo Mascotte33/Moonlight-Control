@@ -1031,6 +1031,8 @@ def _postman_checkout(tmp_path, scripts):
     agents.mkdir(parents=True)
     for f in scripts.iterdir():
         shutil.copy(f, agents / f.name)
+    (repo / "scripts" / "ci").mkdir()
+    shutil.copy(ROOT / "scripts" / "ci" / "verdict.py", repo / "scripts" / "ci" / "verdict.py")
     _git(repo, "init", "-q", "-b", "main")
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "add", ".")
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one")
