@@ -10,7 +10,8 @@ NODE = shutil.which("node")
 
 STUB = (
     "const mk = (tag) => ({ tag, children: [], append(...c) { this.children.push(...c); },"
-    " replaceChildren() { this.children = []; }, setAttribute() {} });\n"
+    " replaceChildren() { this.children = []; }, setAttribute() {},"
+    " style: { setProperty() {} } });\n"
     "const el = (tag, cls, text) => { const e = mk(tag); e.textContent = text; return e; };\n"
     'const nodes = { "bd-error": mk("p"), "bd-cols": mk("div") };\n'
     "globalThis.document = { getElementById: (id) => nodes[id], createTextNode: (t) => t };\n"
@@ -114,7 +115,7 @@ def test_render_board_shows_chip_for_single_string_label():
         + 'renderBoard({ columns: [{ name: "T", items: [{ number: 1, title: "x",'
         ' url: "https://u", labels: "agent-ready" }] }] });\n'
         'const card = nodes["bd-cols"].children[0].children[1];\n'
-        "console.log(JSON.stringify(card.children[1].children"
+        "console.log(JSON.stringify(card.children[2].children"
         ".filter((c) => c.textContent).map((c) => c.textContent)));\n"
     )
     res = subprocess.run(  # noqa: S603
