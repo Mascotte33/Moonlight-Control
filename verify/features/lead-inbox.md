@@ -24,6 +24,25 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   `## Acceptance criteria`, a test or `## Files` goes back to `Backlog` with `SKIPPED`. An issue whose builder already runs, or of another repo, is
   skipped; a failed board move starts nothing. "Top" is the order `gh project item-list` returns (first 200).
 
+- `board-sync` each postman run, after listing open PRs, `board-sync.ps1` moves every issue to its true status from
+  one rule table (first match wins; a second run changes nothing; a failing `gh` changes nothing and sends one
+  `postman | board | FAILED` per outage, `boardDown` in `postman.json`):
+
+  | Rule | Move |
+  | --- | --- |
+  | issue closed | any -> Done, never moved back out by the postman |
+  | open, no status or not on the board (added first) | -> Backlog |
+  | open, `blocked` or `split`, no open PR, no running builder | any -> Backlog |
+  | open, `blocked` or `needs-human`, in Ready | Ready -> Backlog (never Ready or In progress) |
+  | open non-draft PR for the issue | In progress -> Review |
+  | PR closed unmerged or back to draft, issue open | Review -> In progress |
+  | `agent-ready`, not `machine`/`blocked`/`needs-human`, has `## Acceptance criteria`, a test mention and `## Files` | Backlog -> Ready, oldest first, at most 3 in Ready |
+  | dispatcher (`board-dispatch`) | Ready -> In progress, or back to Backlog when sections are missing |
+
+  Closed issues missing from the board are not added.
+- `done-24h` the panel hides Done items whose `closedAt` is over 24 h old (`$doneWindowHours` in
+  `board-snapshot.ps1`); they stay on the board itself. Done items without `closedAt` stay visible.
+
 - `wsl-failed` if a WSL call (running builders, exit files) exits non-zero or takes over 30 s, the postman kills
   it, sends one `postman | wsl | FAILED | <reason>` per outage, keeps its state and exits 1; nothing is dispatched, merged or judged until WSL answers (the usage lookup
   counts as a WSL call). Exit files are moved to `.exit.taken` when read (scripts/agents/read-exits.sh, exit 0 also when there are none) and deleted only after their codes are handled and the state is saved, then builders are restarted; a failed delete counts as an outage and leaves the state unchanged.

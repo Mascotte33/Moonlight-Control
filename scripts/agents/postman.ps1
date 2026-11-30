@@ -5,7 +5,7 @@ $inbox = Join-Path $StateDir "inbox"
 New-Item -ItemType Directory -Force $inbox | Out-Null
 $dbFile = Join-Path $StateDir "postman.json"
 $db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman", "finished", "wslDown") {
+foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown") {
     if (-not ($db.PSObject.Properties.Name -contains $key)) { $db | Add-Member $key $null }
 }
 if (-not $db.issues) { $db.issues = [pscustomobject]@{} }
@@ -93,6 +93,7 @@ foreach ($r in $restarts) {
 
 $prs = @(gh pr list --state open --limit 20 --json number,title,headRefName,headRefOid,isDraft,labels,mergeable,statusCheckRollup,comments,commits,url | ConvertFrom-Json | ForEach-Object { $_ })
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
+& (Join-Path $PSScriptRoot "board-sync.ps1") -Db $db -Prs $prs -Running $running -Send ${function:Send-Message}
 foreach ($n in $db.finished | Where-Object { $_ }) {
     $own = @($prs | Where-Object { $_.headRefName -match "^claude/issue-$n(\D|$)" })[0]
     if (-not $own) { Send-Message "postman" "issue #$n" "STALLED" "builder exited without a PR" "" }
