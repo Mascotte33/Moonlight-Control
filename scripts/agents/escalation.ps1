@@ -49,7 +49,7 @@ if ($PSCmdlet.ParameterSetName -eq "exit") {
 if ($Pr.draft) { return Out-Decision }
 $head = $Pr.head
 $prRef = "PR #$($Pr.number)"
-$ci = & (Join-Path $PSScriptRoot "ci-colour.ps1") -Checks $Pr.checks
+$ci = & (Join-Path $PSScriptRoot "ci-colour.ps1") -Checks $Pr.checks -Workflow "CI"
 $review = $Pr.review
 $test = $Pr.test
 $verdictMissing = -not $review -or -not $test

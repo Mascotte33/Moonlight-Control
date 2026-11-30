@@ -31,6 +31,29 @@ def test_draft_runs_nothing_even_with_a_carry(tmp_path):
     assert (got["draft"], got["carry_test"]) == ("true", "PASS")
 
 
+@pytest.mark.parametrize(
+    "run_sha,jobs",
+    [(HEAD, ("skipped", "skipped")), (OTHER, ("success",)), ("", ())],
+    ids=["draft-run-all-skipped", "older-head", "no-run"],
+)
+def test_no_green_ci_for_the_head_runs_nothing_even_with_a_carry_or_docs_only(
+    tmp_path, run_sha, jobs
+):
+    (tmp_path / "m").mkdir()
+    (tmp_path / "d").mkdir()
+    comments = [_t("PASS"), _r("APPROVE")]
+    merged = run_gate(
+        tmp_path / "m",
+        ["src/a.py"],
+        comments,
+        made=make_main_merge(tmp_path),
+        run_sha=run_sha,
+        jobs=jobs,
+    )
+    docs = run_gate(tmp_path / "d", ["docs/plan.md"], run_sha=run_sha, jobs=jobs)
+    assert _actions(merged) == _actions(docs) == ("none", "none")
+
+
 def test_verdicts_for_the_head_are_done(tmp_path):
     got = run_gate(tmp_path, ["src/a.py"], [_t("FAIL", HEAD), _r("APPROVE", HEAD)])
     assert _actions(got) == ("none", "none")

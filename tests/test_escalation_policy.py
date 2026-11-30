@@ -34,6 +34,10 @@ COLOUR = """
 $checks = $env:MLC_POLICY_IN | ConvertFrom-Json
 & (Join-Path $env:MLC_AGENTS "ci-colour.ps1") -Checks $checks
 """
+CI_COLOUR = """
+$checks = $env:MLC_POLICY_IN | ConvertFrom-Json
+& (Join-Path $env:MLC_AGENTS "ci-colour.ps1") -Checks $checks -Workflow CI
+"""
 
 
 def run(script, payload):
@@ -70,7 +74,7 @@ def pr(
         "draft": draft,
         "labels": list(labels),
         "mergeable": mergeable,
-        "checks": [{"name": "python", "conclusion": c} for c in checks],
+        "checks": [{"name": "python", "workflowName": "CI", "conclusion": c} for c in checks],
         "review": review,
         "test": test,
         "headAt": head_at,
@@ -130,6 +134,34 @@ def dos(actions):
 )
 def test_ci_colour(checks, expected):
     assert colour(checks) == expected
+
+
+def _ci(conclusion, workflow="CI"):
+    return {"name": "python", "workflowName": workflow, "conclusion": conclusion}
+
+
+@pytest.mark.parametrize(
+    "checks, expected",
+    [
+        ([_ci("SKIPPED"), _ci("SKIPPED"), _ci("SUCCESS", "Progress GIF")], "none"),
+        ([_ci("SUCCESS", "Progress GIF")], "none"),
+        ([_ci("SUCCESS", "")], "none"),
+        ([_ci("SKIPPED"), _ci("SUCCESS")], "green"),
+        ([_ci("SKIPPED"), _ci("")], "running"),
+        ([_ci("SKIPPED"), _ci("FAILURE", "Progress GIF")], "red"),
+    ],
+    ids=[
+        "draft-runs-only",
+        "other-workflow-only",
+        "no-workflow-name",
+        "ready-run",
+        "ci-running",
+        "other-red",
+    ],
+)
+def test_merge_colour_needs_a_ci_workflow_check_that_ran(checks, expected):
+    assert run(CI_COLOUR, checks) == expected
+    assert '-Workflow "CI"' in (AGENTS / "escalation.ps1").read_text()
 
 
 def test_postman_and_panel_share_the_ci_colour_rule():

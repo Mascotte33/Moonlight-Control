@@ -31,7 +31,7 @@ def pr(number=15, head="aaa", checks="SUCCESS", review=None, test=None, branch="
         "isDraft": False,
         "labels": [],
         "mergeable": "MERGEABLE",
-        "statusCheckRollup": [{"name": "python", "conclusion": checks}],
+        "statusCheckRollup": [{"name": "python", "workflowName": "CI", "conclusion": checks}],
         "comments": comments,
         "commits": [{"oid": head, "committedDate": HEAD_TIME}],
         "url": f"https://example.test/pull/{number}",
@@ -591,6 +591,41 @@ def test_pr_without_ci_runs_is_stalled_once_per_head(stack):
     quiet["headRefOid"] = "e2"
     run([quiet])
     assert len(inbox()) == 2
+
+
+def draft_skipped_ci(p):
+    p["statusCheckRollup"] = [
+        {"name": n, "workflowName": "CI", "conclusion": "SKIPPED"}
+        for n in ("python", "ansible", "ansible-role")
+    ] + [{"name": "record", "workflowName": "Progress GIF", "conclusion": "SUCCESS"}]
+    return p
+
+
+def test_head_with_only_skipped_ci_is_never_merged_and_stalls_as_no_ci(stack):
+    run, _, inbox, data, *_ = stack
+    run([draft_skipped_ci(pr(review="APPROVE", test="PASS"))])
+    assert not (data / "merged.txt").exists()
+    assert inbox() == [
+        "postman | PR #15 | STALLED | no CI run 30 min after the head | https://example.test/pull/15"
+    ]
+
+
+def test_green_check_from_another_workflow_is_not_green_ci(stack):
+    run, _, _, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["statusCheckRollup"] = [
+        {"name": "record", "workflowName": "Progress GIF", "conclusion": "SUCCESS"}
+    ]
+    run([p])
+    assert not (data / "merged.txt").exists()
+
+
+def test_skipped_draft_run_beside_a_green_ready_run_still_merges(stack):
+    run, _, _, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["statusCheckRollup"] += draft_skipped_ci(pr())["statusCheckRollup"]
+    run([p])
+    assert (data / "merged.txt").read_text().split() == ["15"]
 
 
 def test_wait_inbox_heartbeat_when_nothing_arrives(stack):

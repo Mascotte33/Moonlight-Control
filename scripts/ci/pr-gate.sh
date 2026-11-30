@@ -6,6 +6,11 @@ info=$(gh api "repos/$repo/pulls/$pr")
 draft=$(jq -r .draft <<<"$info")
 head=$(jq -r .head.sha <<<"$info")
 risk=$(jq -r 'if any(.labels[]; .name == "safety-critical") then "high" else "low" end' <<<"$info")
+ci_green=false
+if [ -n "${RUN_ID:-}" ] && [ "${RUN_SHA:-}" = "$head" ]; then
+  passed=$(gh api "repos/$repo/actions/runs/$RUN_ID/jobs" --jq '[.jobs[] | select(.conclusion == "success")] | length' || echo 0)
+  if [ "${passed:-0}" -gt 0 ] 2>/dev/null; then ci_green=true; fi
+fi
 files=$(gh api --paginate "repos/$repo/pulls/$pr/files" --jq '.[].filename')
 testable=false
 while IFS= read -r f; do
@@ -84,6 +89,9 @@ if [ "$own_head" = false ] && [[ "${ACTOR:-}" == *"[bot]" ]]; then bot_head=true
 if [ "$draft" != false ]; then
   test_action=none
   review_action=none
+elif [ "$ci_green" != true ]; then
+  test_action=none
+  review_action=none
 else
   if [ "$tested" = true ]; then test_action=none
   elif [ "$testable" = false ]; then test_action=skip
@@ -100,6 +108,7 @@ fi
   echo "test_action=$test_action"
   echo "review_action=$review_action"
   echo "carry_why=$carry_why"
+  echo "ci_green=$ci_green"
   echo "carry_from=$carry_from"
   echo "carry_review=$carry_review"
   echo "carry_test=$carry_test"
