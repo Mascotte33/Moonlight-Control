@@ -46,7 +46,7 @@ def stack(tmp_path):
     state = tmp_path / "state"
     for d in (bin_dir, scripts, data, state):
         d.mkdir()
-    agents = ("postman", "usage", "wait-inbox", "ci-runner-switch", "dispatch")
+    agents = ("postman", "usage", "wait-inbox", "ci-runner-switch", "dispatch", "update-checkout")
     for name in (f"{a}.ps1" for a in agents):
         shutil.copy(AGENTS / name, scripts / name)
     (scripts / "start-builder.ps1").write_text(
@@ -1045,33 +1045,96 @@ def _run_postman(repo, state, env):
     )
 
 
+def _checkout_msgs(state):
+    return [
+        p.read_text().strip()
+        for p in sorted((state / "inbox").glob("*.msg"))
+        if "| checkout |" in p.read_text()
+    ]
+
+
 def test_postman_moves_a_clean_detached_checkout_to_latest_main(stack, tmp_path):
     *_, scripts, state, env = stack
     repo, latest = _postman_checkout(tmp_path, scripts)
     _run_postman(repo, state, env)
     assert _git(repo, "rev-parse", "HEAD") == latest
+    assert _checkout_msgs(state) == []
 
 
-@pytest.mark.parametrize("setup", ["dirty", "branch"])
-def test_postman_leaves_a_dirty_or_branch_checkout_alone(stack, tmp_path, setup):
+def test_postman_moves_a_clean_branch_checkout_to_detached_latest_main(stack, tmp_path):
+    *_, scripts, state, env = stack
+    repo, latest = _postman_checkout(tmp_path, scripts)
+    _git(repo, "switch", "-q", "main")
+    _run_postman(repo, state, env)
+    assert _git(repo, "rev-parse", "HEAD") == latest
+    assert (
+        subprocess.run(  # noqa: S603 - fixed git argv in a temp repo
+            [GIT, "-C", str(repo), "symbolic-ref", "-q", "HEAD"], capture_output=True
+        ).returncode
+        == 1
+    )
+    assert _checkout_msgs(state) == []
+
+
+def test_postman_leaves_a_dirty_checkout_alone_and_reports_once(stack, tmp_path):
     *_, scripts, state, env = stack
     repo, _ = _postman_checkout(tmp_path, scripts)
-    if setup == "dirty":
-        (repo / "wip.txt").write_text("x")
-    else:
-        _git(repo, "switch", "-q", "-c", "work")
+    (repo / "wip.txt").write_text("x")
     before = _git(repo, "rev-parse", "HEAD")
+    short = _git(repo, "rev-parse", "--short", "HEAD")
+    _run_postman(repo, state, env)
     _run_postman(repo, state, env)
     assert _git(repo, "rev-parse", "HEAD") == before
+    assert (repo / "wip.txt").read_text() == "x"
+    assert _checkout_msgs(state) == [
+        "postman | checkout | FAILED | dirty checkout, 1 files changed, "
+        f"running {short} not origin/main |"
+    ]
+    assert json.loads((state / "postman.json").read_text())["checkoutDirty"] is True
+
+
+def test_postman_dirty_spell_after_a_clean_update_reports_again(stack, tmp_path):
+    *_, scripts, state, env = stack
+    repo, latest = _postman_checkout(tmp_path, scripts)
+    (repo / "wip.txt").write_text("x")
+    _run_postman(repo, state, env)
+    (repo / "wip.txt").unlink()
+    _run_postman(repo, state, env)
+    assert _git(repo, "rev-parse", "HEAD") == latest
+    assert json.loads((state / "postman.json").read_text())["checkoutDirty"] is False
+    (repo / "other.txt").write_text("y")
+    _run_postman(repo, state, env)
+    short = _git(repo, "rev-parse", "--short", "HEAD")
+    msgs = _checkout_msgs(state)
+    assert len(msgs) == 2
+    assert f"dirty checkout, 1 files changed, running {short} not origin/main" in msgs[1]
 
 
 def test_postman_keeps_checkout_when_origin_is_unreachable(stack, tmp_path):
-    *_, scripts, state, env = stack
+    run, started, inbox, data, scripts, state, env = stack
     repo, _ = _postman_checkout(tmp_path, scripts)
     _git(repo, "remote", "set-url", "origin", str(tmp_path / "missing.git"))
     before = _git(repo, "rev-parse", "HEAD")
+    (data / "prs.json").write_text(json.dumps([pr(review="APPROVE", test="PASS")]))
+    _run_postman(repo, state, env)
     _run_postman(repo, state, env)
     assert _git(repo, "rev-parse", "HEAD") == before
+    msgs = _checkout_msgs(state)
+    assert len(msgs) == 1
+    assert msgs[0].startswith("postman | checkout | FAILED | git fetch failed: ")
+    assert "missing.git" in msgs[0]
+    assert (data / "merged.txt").read_text().split() == ["15", "15"]
+
+
+def test_postman_never_touches_a_repo_it_is_only_nested_in(stack, tmp_path):
+    *_, scripts, state, env = stack
+    repo, _ = _postman_checkout(tmp_path, scripts)
+    nested = repo / "nested"
+    shutil.copytree(repo / "scripts", nested / "scripts")
+    before = _git(repo, "rev-parse", "HEAD")
+    _run_postman(nested, state, env)
+    assert _git(repo, "rev-parse", "HEAD") == before
+    assert _checkout_msgs(state) == []
 
 
 def test_dispatcher_skipped_issue_does_not_use_a_slot(stack):
