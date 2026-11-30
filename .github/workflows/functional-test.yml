@@ -29,6 +29,7 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: |
           git show origin/${{ github.event.repository.default_branch }}:scripts/ci/pr-gate.sh > "$RUNNER_TEMP/pr-gate.sh"
+          git show origin/${{ github.event.repository.default_branch }}:scripts/ci/verdict.py > "$RUNNER_TEMP/verdict.py"
           bash "$RUNNER_TEMP/pr-gate.sh" "$PR"
       - if: steps.gate.outputs.draft == 'false' && steps.gate.outputs.testable == 'true' && steps.gate.outputs.tested != 'true' && steps.gate.outputs.own_head != 'true' && steps.gate.outputs.carry_test
         run: |
@@ -59,6 +60,7 @@ jobs:
           HEAD_SHA: ${{ steps.gate.outputs.head }}
         run: |
           git show origin/${{ github.event.repository.default_branch }}:scripts/ci/require-test-verdict.sh > "$RUNNER_TEMP/require-test-verdict.sh"
+          git show origin/${{ github.event.repository.default_branch }}:scripts/ci/verdict.py > "$RUNNER_TEMP/verdict.py"
           bash "$RUNNER_TEMP/require-test-verdict.sh" "$PR" "$HEAD_SHA" check
       - id: retry
         if: '!cancelled() && steps.check.outputs.missing == ''true'''
@@ -83,8 +85,9 @@ jobs:
           HEAD_SHA: ${{ steps.gate.outputs.head }}
           PARENT_SHA: ${{ steps.gate.outputs.parent }}
         run: |
-          if ! git show origin/${{ github.event.repository.default_branch }}:scripts/ci/require-test-verdict.sh > "$RUNNER_TEMP/require-test-verdict.sh"; then
-            echo "::warning::require-test-verdict.sh is not on the default branch yet"
+          if ! git show origin/${{ github.event.repository.default_branch }}:scripts/ci/require-test-verdict.sh > "$RUNNER_TEMP/require-test-verdict.sh" \
+            || ! git show origin/${{ github.event.repository.default_branch }}:scripts/ci/verdict.py > "$RUNNER_TEMP/verdict.py"; then
+            echo "::warning::require-test-verdict.sh or verdict.py is not on the default branch yet"
             exit 0
           fi
           bash "$RUNNER_TEMP/require-test-verdict.sh" "$PR" "$HEAD_SHA" "$OUTCOME" "$PARENT_SHA"

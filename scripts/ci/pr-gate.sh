@@ -15,18 +15,20 @@ while IFS= read -r f; do
     *) testable=true ;;
   esac
 done <<<"$files"
-trusted='["claude[bot]","github-actions[bot]"]'
-bodies=$(gh api --paginate "repos/$repo/issues/$pr/comments" \
-  --jq ".[] | select(.user.login as \$u | $trusted | index(\$u)) | .body | @json")
-has_verdict() {
-  jq -e -s --arg v "(?m)^$1: ($2)" --arg m "$3-sha: $4" \
-    'any(.[]; test($v) and contains($m))' <<<"$bodies" >/dev/null
+verdict="$(dirname "${BASH_SOURCE[0]}")/verdict.py"
+trusted=$(python3 "$verdict" trusted)
+comments=$(gh api --paginate "repos/$repo/issues/$pr/comments" --jq '.[]')
+bodies=$(jq -c --argjson t "$trusted" 'select(.user.login as $u | $t | index($u)) | .body' <<<"$comments")
+verdict_of() {
+  python3 "$verdict" "$1" "$3" <<<"$comments" | jq -r --arg ok "$2" '.value | select(. != null and test("^(" + $ok + ")$")) // ""'
 }
 since=$(jq -r -s '[.[] | match("reviewed-sha: ([0-9a-f]{40})"; "g").captures[0].string] | last // ""' <<<"$bodies")
 reviewed=false
 tested=false
-if has_verdict REVIEW "APPROVE|CHANGES-REQUESTED" reviewed "$head"; then reviewed=true; fi
-if has_verdict FUNCTIONAL-TEST "PASS|FAIL|SKIPPED" tested "$head"; then tested=true; fi
+head_review=$(verdict_of review "APPROVE|CHANGES-REQUESTED" "$head")
+head_test=$(verdict_of test "PASS|FAIL|SKIPPED" "$head")
+if [ -n "$head_review" ]; then reviewed=true; fi
+if [ -n "$head_test" ]; then tested=true; fi
 parent=""
 subject=""
 changed=""
@@ -45,17 +47,15 @@ if [ -n "$changed" ]; then
     if [[ "$p" == .* ]] || [[ ! "$p" =~ (^|/)tests/ ]]; then tests_only=false; fi
   done <<<"$changed"
 fi
+parent_test=""
+if [ -n "$parent" ]; then parent_test=$(verdict_of test "PASS|FAIL" "$parent"); fi
 own_head=false
 if [ "$tests_only" = true ] && [[ "$subject" == "test: functional coverage for #"* ]] \
   && author=$(gh api "repos/$repo/commits/$head" --jq '.author.login // ""') \
   && jq -e --arg a "$author" --argjson t "$trusted" '$t | index($a)' <<<null >/dev/null \
-  && has_verdict FUNCTIONAL-TEST "PASS|FAIL" tested "$parent"; then
+  && [ -n "$parent_test" ]; then
   own_head=true
 fi
-verdict_of() {
-  jq -r -s --arg v "(?m)^$1: ($2)" --arg m "$3-sha: $4" \
-    '[.[] | select(contains($m)) | match($v; "g").captures[0].string] | last // ""' <<<"$bodies"
-}
 patch_of() { git diff "$@" | git patch-id --stable | cut -d' ' -f1; }
 base=$(jq -r '.base.ref // "main"' <<<"$info")
 carry_from=""
@@ -68,8 +68,8 @@ if ids=$(git rev-list --parents -n1 "$head" 2>/dev/null); then
     && [ -n "$(patch_of "$fork" "${ids[1]}")" ] \
     && [ "$(patch_of "$fork" "${ids[1]}")" = "$(patch_of "${ids[2]}" "$head")" ]; then
     carry_from="${ids[1]}"
-    carry_review=$(verdict_of REVIEW "APPROVE|CHANGES-REQUESTED" reviewed "$carry_from")
-    carry_test=$(verdict_of FUNCTIONAL-TEST "PASS|FAIL|SKIPPED" tested "$carry_from")
+    carry_review=$(verdict_of review "APPROVE|CHANGES-REQUESTED" "$carry_from")
+    carry_test=$(verdict_of test "PASS|FAIL|SKIPPED" "$carry_from")
   fi
 fi
 bot_head=false

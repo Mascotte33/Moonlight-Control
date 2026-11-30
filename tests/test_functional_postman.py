@@ -20,8 +20,8 @@ LATER = "2026-11-24T11:00:00Z"
 
 def pr(number=15, head="aaa", checks="SUCCESS", review=None, test=None, branch="claude/issue-13"):
     comments = [
-        {"createdAt": LATER, "body": f"{k}: {v}"}
-        for k, v in (("REVIEW", review), ("FUNCTIONAL-TEST", test))
+        {"createdAt": LATER, "body": f"{k}: {v}\n<!-- {m}-sha: {head} -->"}
+        for k, m, v in (("REVIEW", "reviewed", review), ("FUNCTIONAL-TEST", "tested", test))
         if v
     ]
     return {
@@ -33,9 +33,15 @@ def pr(number=15, head="aaa", checks="SUCCESS", review=None, test=None, branch="
         "mergeable": "MERGEABLE",
         "statusCheckRollup": [{"name": "python", "conclusion": checks}],
         "comments": comments,
-        "commits": [{"committedDate": HEAD_TIME}],
+        "commits": [{"oid": head, "committedDate": HEAD_TIME}],
         "url": f"https://example.test/pull/{number}",
     }
+
+
+COMMENTS_JQ = (
+    "[[.[] | select(.number == $n) | .comments[]? | {body, created_at: .createdAt, "
+    'user: (.user // {login: "github-actions[bot]"})}]]'
+)
 
 
 @pytest.fixture
@@ -46,9 +52,19 @@ def stack(tmp_path):
     state = tmp_path / "state"
     for d in (bin_dir, scripts, data, state):
         d.mkdir()
-    agents = ("postman", "usage", "wait-inbox", "ci-runner-switch", "dispatch", "update-checkout")
+    agents = (
+        "postman",
+        "usage",
+        "wait-inbox",
+        "ci-runner-switch",
+        "dispatch",
+        "update-checkout",
+        "verdict",
+    )
     for name in (f"{a}.ps1" for a in agents):
         shutil.copy(AGENTS / name, scripts / name)
+    (tmp_path / "ci").mkdir()
+    shutil.copy(ROOT / "scripts" / "ci" / "verdict.py", tmp_path / "ci" / "verdict.py")
     (scripts / "start-builder.ps1").write_text(
         f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
     )
@@ -70,7 +86,9 @@ def stack(tmp_path):
         f'echo "$3" >> "{data}/updated.txt";;\n'
         f'  "run rerun") echo "$3" >> "{data}/rerun.txt";;\n'
         f'  "run view") cat "{data}/run-view.json";;\n'
-        f'  "api "*) cat "{data}/annotations.txt";;\n'
+        f'  "api "*) case "$*" in *"/issues/"*"/comments"*) a="$*"; n="${{a#*/issues/}}"; '
+        f'jq --argjson n "${{n%%/*}}" "$COMMENTS_JQ" "{data}/prs.json";; '
+        f'*) cat "{data}/annotations.txt";; esac;;\n'
         f'  "variable get") [ -e "{data}/var.txt" ] && cat "{data}/var.txt" || exit 1;;\n'
         f'  "variable set") [ -e "{data}/var-locked" ] && exit 1; echo "$5" > "{data}/var.txt";;\n'
         f'  "variable delete") rm -f "{data}/var.txt";;\n'
@@ -96,7 +114,7 @@ def stack(tmp_path):
     (data / "ai-runs.json").write_text('[{"status": "in_progress"}]')
     (data / "failed-runs.json").write_text("[]")
     (data / "board.json").write_text('{"items": []}')
-    env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
+    env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", COMMENTS_JQ=COMMENTS_JQ)
 
     def run(prs=None, **files):
         if prs is not None:
@@ -1220,3 +1238,61 @@ def test_pr_with_pending_checks_or_missing_verdicts_is_not_updated(stack):
     unjudged = pr(number=16, head="p2", branch="claude/issue-14", review="APPROVE")
     run([pending, unjudged], annotations_txt="4")
     assert not (data / "updated.txt").exists()
+
+
+def test_quoted_functional_test_pass_is_not_a_verdict(stack):
+    run, started, _, data, *_ = stack
+    p = pr(head="a" * 40, review="APPROVE")
+    p["comments"].append(
+        {
+            "createdAt": LATER,
+            "body": f"Merge needs FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {'a' * 40} -->",
+        }
+    )
+    run([p])
+    assert not (data / "merged.txt").exists()
+
+
+def test_verdict_from_untrusted_author_does_not_merge(stack):
+    run, _, _, data, *_ = stack
+    p = pr(head="a" * 40, review="APPROVE", test="PASS")
+    for c in p["comments"]:
+        c["user"] = {"login": "Mascotte33"}
+    run([p])
+    assert not (data / "merged.txt").exists()
+
+
+def test_verdict_without_sha_marker_does_not_merge(stack):
+    run, _, _, data, *_ = stack
+    p = pr(head="a" * 40)
+    p["comments"] = [
+        {"createdAt": LATER, "body": "REVIEW: APPROVE"},
+        {"createdAt": LATER, "body": "FUNCTIONAL-TEST: PASS"},
+    ]
+    run([p])
+    assert not (data / "merged.txt").exists()
+
+
+def test_unknown_verdict_value_stalls_once_and_does_not_merge(stack):
+    run, started, inbox, data, *_ = stack
+    p = pr(head="a" * 40, review="APPROVE", test="ERROR")
+    run([p])
+    run([p])
+    assert not (data / "merged.txt").exists()
+    assert started() == []
+    assert [m.split(" | ")[2:4] for m in inbox()] == [
+        ["STALLED", "a verdict comment has a value verdict.py does not allow"]
+    ]
+
+
+def test_tester_fallback_infra_still_reruns_the_tester(stack):
+    run, _, _, data, *_ = stack
+    p = pr(head="f3", review="APPROVE")
+    p["comments"].append(
+        {
+            "createdAt": LATER,
+            "body": "FUNCTIONAL-TEST: INFRA (no verdict)\n<!-- tester-fallback-sha: f3 -->",
+        }
+    )
+    run([p])
+    assert (data / "rerun.txt").read_text().split() == ["7"]
