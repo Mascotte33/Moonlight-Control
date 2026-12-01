@@ -2,20 +2,20 @@ import json
 
 import pytest
 import test_functional_postman
-from test_ai_job_triggers import _gate, _job, evaluate
 from test_functional_postman import pr as postman_pr
 from test_pr_gate_functional import OWN, PARENT_TESTED, run_gate
+from workflow_steps import fires, steps
 
 
 def _steps_using(action):
-    return [s for s in _job("functional-test")["steps"] if action in s.get("uses", "")]
+    return [s for s in steps("functional-test") if action in s.get("uses", "")]
 
 
 @pytest.mark.parametrize("action", ["astral-sh/setup-uv", "actions/upload-artifact"])
 def test_tester_setup_and_evidence_upload_are_skipped_on_a_bot_head(action):
     (step,) = _steps_using(action)
-    assert not evaluate(step["if"], _gate(test_action="bot-head"))
-    assert evaluate(step["if"], _gate(test_action="run"))
+    assert not fires(step, "test_action", "fallback")
+    assert fires(step, "test_action", "agent")
 
 
 @pytest.mark.parametrize("actor", ["claude[bot]", "github-actions[bot]"])
