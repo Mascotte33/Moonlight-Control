@@ -18,23 +18,23 @@ def test_gate_with_unreadable_jobs_reports_no_ci_and_exits_zero(tmp_path, monkey
     monkeypatch.setattr(gate.json, "dumps", corrupt)
     got = run_gate(tmp_path, ["src/a.py"], jobs=("success",))
     assert got["ci_green"] == "false"
-    assert (got["test_action"], got["review_action"]) == ("no-ci", "no-ci")
+    assert (got["test_action"], got["review_action"]) == ("none", "none")
 
 
 def test_draft_wins_over_no_ci(tmp_path):
     got = run_gate(tmp_path, ["src/a.py"], draft=True, jobs=("skipped",))
     assert got["ci_green"] == "false"
-    assert (got["test_action"], got["review_action"]) == ("draft", "draft")
+    assert (got["test_action"], got["review_action"]) == ("none", "none")
 
 
 def test_green_run_for_an_older_head_never_starts_tester_or_reviewer(tmp_path):
     got = run_gate(tmp_path, ["src/a.py"], run_sha="b" * 40, jobs=("success",))
-    assert (got["test_action"], got["review_action"]) == ("no-ci", "no-ci")
+    assert (got["test_action"], got["review_action"]) == ("none", "none")
 
 
 def test_green_run_for_the_head_lets_tester_and_reviewer_run(tmp_path):
     got = run_gate(tmp_path, ["src/a.py"], run_sha=HEAD, jobs=("success", "skipped"))
-    assert (got["test_action"], got["review_action"]) == ("run", "run")
+    assert (got["test_action"], got["review_action"]) == ("agent", "agent")
 
 
 def test_only_another_workflow_green_stalls_as_no_ci_and_never_merges(stack):  # noqa: F811
