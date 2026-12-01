@@ -35,6 +35,10 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   `FAILED ... fix it yourself`. Per builder exit: 0 is finished, the first crash restarts the same round, the second
   climbs. `ci-colour.ps1` is the one CI colour rule (none, running, red, green; any completed non-success
   conclusion such as CANCELLED is red) used by the postman and the panel PR cards.
+- `postman-watchdog` `watchdog.ps1` (Task Scheduler, every 5 min, no model) reads the "Moonlight Control Postman" task and
+  alerts once through `notify-user.ps1` when it is missing, disabled, last run over 11 min ago (ExecutionTimeLimit 10 min + 1 min trigger) or failed in two
+  consecutive checks; state in `%LOCALAPPDATA%\moonlight-control\watchdog.json`; one "recovered" notice clears it.
+  The pure rule is `Get-WatchdogDecision` in `watchdog-decision.ps1`; `install-watchdog-task.ps1 -Force` is idempotent.
 - `inbox-heartbeat` `wait-inbox.ps1` prints `HEARTBEAT` after 30 min with no messages, never while paused, never
   before waiting messages.
 - `board-dispatch` each postman run starts builders for the top `Ready` issues on project board 1 while fewer
