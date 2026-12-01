@@ -110,4 +110,4 @@ Preconditions:
   not count as a verdict, so a rerun after it does retest.
 - A newer push cancels the older run; a cancelled run posts no fallback.
 - A run whose jobs are all skipped still completes and fires `workflow_run`; only `ci_green` stops the agents.
-- `pr-metrics.py` counts every CI run of the branch, skipped draft runs included, as a fix round (#106).
+- `pr-metrics.py` ignores CI runs whose conclusion is skipped (draft runs) in `fix_rounds` and `first_pass_ci` (#106).
