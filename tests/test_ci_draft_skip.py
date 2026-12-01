@@ -2,7 +2,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-from test_ai_job_triggers import evaluate
 
 CI = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml"
 PR_JOBS = ("python", "ansible", "ansible-role")
@@ -12,16 +11,8 @@ def _ci():
     return yaml.safe_load(CI.read_text())
 
 
-def _pr(draft, action="synchronize"):
-    return {
-        "github": {
-            "event_name": "pull_request",
-            "event": {"action": action, "pull_request": {"number": 7, "draft": draft}},
-        }
-    }
-
-
-PUSH_MAIN = {"github": {"event_name": "push", "event": {}, "ref": "refs/heads/main"}}
+READY_PR_IF = "github.event_name == 'pull_request' && !github.event.pull_request.draft"
+PUSH_IF = "github.event_name == 'push'"
 
 
 def test_ci_listens_for_ready_for_review_and_pushes_to_a_pr():
@@ -32,27 +23,14 @@ def test_ci_listens_for_ready_for_review_and_pushes_to_a_pr():
 
 
 @pytest.mark.parametrize("job", PR_JOBS)
-@pytest.mark.parametrize("action", ["opened", "synchronize", "reopened"])
-def test_pr_jobs_skip_every_draft_event(job, action):
-    assert not evaluate(_ci()["jobs"][job]["if"], _pr(True, action))
-
-
-@pytest.mark.parametrize("job", PR_JOBS)
-@pytest.mark.parametrize("action", ["ready_for_review", "synchronize", "opened", "reopened"])
-def test_pr_jobs_run_when_ready_and_on_fix_round_pushes(job, action):
-    assert evaluate(_ci()["jobs"][job]["if"], _pr(False, action))
-
-
-@pytest.mark.parametrize("job", PR_JOBS)
-def test_full_suite_does_not_run_again_on_main(job):
-    assert not evaluate(_ci()["jobs"][job]["if"], PUSH_MAIN)
+def test_pr_jobs_run_only_for_a_ready_pull_request(job):
+    assert _ci()["jobs"][job]["if"] == READY_PR_IF
 
 
 def test_main_gets_only_a_smoke_job():
     jobs = _ci()["jobs"]
-    ran = [name for name, job in jobs.items() if evaluate(job["if"], PUSH_MAIN)]
-    assert ran == ["smoke"]
-    assert not evaluate(jobs["smoke"]["if"], _pr(False))
+    assert [name for name, job in jobs.items() if job["if"] == PUSH_IF] == ["smoke"]
+    assert {job["if"] for job in jobs.values()} == {READY_PR_IF, PUSH_IF}
     runs = [s.get("run") for s in jobs["smoke"]["steps"]]
     assert "uv sync --locked" in runs
     assert any(r and r.startswith("uv run python -c") and "mlc.agent.app" in r for r in runs)
