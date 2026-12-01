@@ -6,6 +6,22 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
 
 ## Sub-features
 
+- `ci-ready-only` `ci.yml` listens to `opened`, `synchronize`, `reopened` and `ready_for_review`; its
+  `python`, `ansible` and `ansible-role` jobs are skipped while the PR is a draft, so CI runs first when the PR
+  turns ready and again on every push to a ready PR (fix rounds, postman's branch updates). A draft run gets
+  its own concurrency group (`ci-draft-<run_id>`), so it never cancels a ready run; ready runs of one PR still
+  cancel each other.
+- `ci-main-smoke` a push to main runs only the `smoke` job (`uv sync --locked`, import every console-script
+  module). The full suite already passed on the PR head, which postman updates to main before it merges.
+- `ai-green-head` `pr-gate.sh` gets `RUN_ID`/`RUN_SHA` of the triggering CI run and reports `ci_green=true` only
+  when that run is for the PR's current head and at least one of its jobs succeeded (a draft run has only
+  skipped jobs). Otherwise, on a ready PR, `test_action` and `review_action` are `none`, so the agent,
+  carry-over, docs-only SKIPPED and fallback verdict steps are all skipped and no verdict exists for a head
+  without green CI.
+- `merge-needs-ci` postman merges only when the head has a `SUCCESS` check from the `CI` workflow and no other
+  check is failing or pending; a head whose CI checks are all `SKIPPED` (or only other workflows passed) is
+  never merged and is reported `STALLED | no CI run 30 min after the head`. `get-open-prs.ps1` names each
+  check's workflow from `actions/runs?head_sha=` (matched on `check_suite_id`), one REST call per open PR.
 - `ai-any-actor` the job condition has no actor filter; bot pushes and reruns trigger both jobs.
 - `ai-green-pr-only` both jobs still need `workflow_run.event == pull_request`, CI success and a linked PR
   (the job `if:` is pinned word for word).
@@ -48,8 +64,9 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
 
 ## How to get to it (user POV)
 
-- Push to a non-draft PR branch (or rerun CI); after CI passes, the `Independent review` and
-  `Functional testing agent` runs appear under Actions and each posts a comment for that head SHA.
+- Push to a non-draft PR branch, mark a draft ready (or rerun CI); after CI passes, the `Independent review`
+  and `Functional testing agent` runs appear under Actions and each posts a comment for that head SHA.
+- Push to a draft: the CI run shows its jobs as skipped and nothing else happens.
 
 ## Driving it with mlc-verify
 
@@ -62,12 +79,18 @@ Preconditions:
   repos (draft, new code, head verdict, own commit, docs only, merge of main, bot head) and checks which steps
   its decision starts, through `tests/workflow_steps.py`, which rejects any gated `if:` that reads more than the
   decision. Job, `check` and `retry` conditions are pinned word for word; there is no expression evaluator.
+  A head without green CI for itself (`ci_green` not true) gets `none` like a draft, so no step fires.
+- **Draft skip.** `uv run pytest -q tests/test_ci_draft_skip.py` evaluates each `ci.yml` job `if` for draft and
+  ready events and a push to main, and checks the trigger types, the draft concurrency group and the smoke job.
 - **Gate outputs.** `uv run pytest -q tests/test_pr_gate_functional.py` covers `reviewed`, `tested`, `own_head`
-  (any `tests/` directory) and `bot_head`.
+  (any `tests/` directory), `bot_head` and `ci_green`.
 - **Gate decision.** `uv run pytest -q tests/test_pr_gate_decision.py` builds real git repos and checks every
   `test_action`/`review_action`: patch-id carry on a merge of main (and `agent` when the merge edits the patch),
   own-head carry of the parent's test and review (and `agent` without a trusted parent verdict), `fallback` for a bot head,
-  `none` for a head verdict and for a draft, and `skip`.
+  `none` for a head verdict, a draft and a head without green CI, and `skip`.
+- **Merge needs CI.** `uv run pytest -q tests/test_functional_postman.py -k "skipped_ci or another_workflow or
+  skipped_draft_run"` runs postman with SKIPPED-only CI, a green check from another workflow, and a skipped
+  draft run beside a green ready run.
 - **Verdict rule.** `uv run pytest -q tests/test_verdict.py` drives `verdict.py` through stdin/stdout: every
   value, quoted and mid-line text, untrusted authors, wrong or missing SHA, newest wins, unknown value exits 2.
   By hand: `echo '[{"user":{"login":"claude[bot]"},"body":"Merge needs FUNCTIONAL-TEST: PASS\ntested-sha: abc"}]' | python3 scripts/ci/verdict.py test abc`
@@ -86,3 +109,5 @@ Preconditions:
 - A rerun of CI on a head that already has a real verdict does not run the agent again; a fallback FAIL does
   not count as a verdict, so a rerun after it does retest.
 - A newer push cancels the older run; a cancelled run posts no fallback.
+- A run whose jobs are all skipped still completes and fires `workflow_run`; only `ci_green` stops the agents.
+- `pr-metrics.py` counts every CI run of the branch, skipped draft runs included, as a fix round (#106).

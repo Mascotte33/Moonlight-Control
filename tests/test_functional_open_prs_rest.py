@@ -24,7 +24,18 @@ ROUTES = {
     ],
     "pulls/7/commits": [[{"sha": "abc", "commit": {"committer": {"date": "d"}}, "author": None}]],
     "comments": [[{"body": "b", "created_at": "c"}]],
-    "check-runs": {"check_runs": [{"name": "python", "conclusion": None}]},
+    "check-runs": {
+        "check_runs": [
+            {"name": "python", "conclusion": None, "check_suite": {"id": 11}},
+            {"name": "record", "conclusion": "success", "check_suite": {"id": 12}},
+        ]
+    },
+    "actions/runs": {
+        "workflow_runs": [
+            {"name": "CI", "check_suite_id": 11},
+            {"name": "Progress GIF", "check_suite_id": 12},
+        ]
+    },
     "pulls/7": {"mergeable": None},
 }
 
@@ -40,7 +51,8 @@ def run(tmp_path, fail=None):
         "if sys.argv[1]!='api' or 'graphql' in args: sys.exit(9)\n"
         "if fail and fail in args: sys.exit(1)\n"
         f"r=json.load(open({str(tmp_path / 'routes.json')!r}))\n"
-        "for k in ['pulls?state=open','pulls/7/commits','comments','check-runs','pulls/7']:\n"
+        "for k in ['pulls?state=open','pulls/7/commits','comments','check-runs',\n"
+        "          'actions/runs','pulls/7']:\n"
         "    if k in args:\n        print(json.dumps(r[k])); break\n"
     )
     gh.chmod(0o755)
@@ -60,7 +72,19 @@ def test_unknown_mergeable_and_pending_check_keep_gh_pr_list_shape(tmp_path):
     assert out[0]["commits"][0]["authors"][0]["login"] == ""
 
 
-@pytest.mark.parametrize("fail", ["check-runs", "commits", "comments", "per_page=20"])
+def test_each_check_names_the_workflow_it_belongs_to(tmp_path):
+    p = run(tmp_path)
+    assert p.returncode == 0, p.stderr
+    checks = json.loads(p.stdout)[0]["statusCheckRollup"]
+    assert [(c["name"], c["workflowName"]) for c in checks] == [
+        ("python", "CI"),
+        ("record", "Progress GIF"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "fail", ["check-runs", "actions/runs", "commits", "comments", "per_page=20"]
+)
 def test_any_rest_failure_exits_nonzero_without_output(tmp_path, fail):
     p = run(tmp_path, fail)
     assert p.returncode == 1

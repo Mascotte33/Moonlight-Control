@@ -29,6 +29,7 @@ for a in "$@"; do
   prev="$a"
 done
 case "$*" in
+  *"/jobs"*) f="$STUB_JOBS" ;;
   *"/files"*) f="$STUB_FILES" ;;
   *"/comments"*) f="$STUB_COMMENTS" ;;
   *"/commits/"*) f="$STUB_COMMIT" ;;
@@ -57,6 +58,8 @@ def run_gate(
     merge=False,
     made=None,
     actor="",
+    run_sha=HEAD,
+    jobs=("success",),
 ):
     repo, parent, head = made or make_commit(tmp_path, message, write, delete, rename, merge)
     real = {HEAD: head, PARENT: parent}
@@ -76,6 +79,7 @@ def run_gate(
             c["body"] = c["body"].replace(token, sha)
     (tmp_path / "comments").write_text(json.dumps(comments))
     (tmp_path / "commit").write_text(json.dumps({"author": {"login": author} if author else None}))
+    (tmp_path / "jobs").write_text(json.dumps({"jobs": [{"conclusion": c} for c in jobs]}))
     out = tmp_path / "out"
     out.touch()
     env = {
@@ -88,6 +92,9 @@ def run_gate(
         "STUB_INFO": str(info),
         "STUB_COMMIT": str(tmp_path / "commit"),
         "ACTOR": actor,
+        "STUB_JOBS": str(tmp_path / "jobs"),
+        "RUN_ID": "7" if run_sha else "",
+        "RUN_SHA": real.get(run_sha, run_sha),
     }
     subprocess.run(["bash", str(SCRIPT), "1"], env=env, cwd=repo, check=True)  # noqa: S603, S607 - fixed script path, stubbed gh
     back = {sha: token for token, sha in real.items()}
@@ -125,6 +132,23 @@ def test_risk_and_draft(tmp_path):
     got = run_gate(tmp_path, ["src/a.py"], labels=["safety-critical"], draft=True)
     assert got["risk"] == "high"
     assert got["draft"] == "true"
+
+
+@pytest.mark.parametrize(
+    "run_sha,jobs,green",
+    [
+        (HEAD, ("success", "skipped"), "true"),
+        (HEAD, ("skipped", "skipped", "skipped"), "false"),
+        (HEAD, (), "false"),
+        ("b" * 40, ("success",), "false"),
+        ("", ("success",), "false"),
+    ],
+    ids=["ready-run", "draft-run-all-skipped", "no-jobs", "older-head", "no-run"],
+)
+def test_ci_green_only_when_the_triggering_run_is_for_the_head_and_a_job_passed(
+    tmp_path, run_sha, jobs, green
+):
+    assert run_gate(tmp_path, ["src/a.py"], run_sha=run_sha, jobs=jobs)["ci_green"] == green
 
 
 def test_new_head_has_no_verdict_yet(tmp_path):

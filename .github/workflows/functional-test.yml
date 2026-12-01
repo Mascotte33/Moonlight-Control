@@ -27,6 +27,8 @@ jobs:
       - id: gate
         env:
           ACTOR: ${{ github.actor }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           git show origin/${{ github.event.repository.default_branch }}:scripts/ci/pr-gate.sh > "$RUNNER_TEMP/pr-gate.sh"
           git show origin/${{ github.event.repository.default_branch }}:scripts/ci/verdict.py > "$RUNNER_TEMP/verdict.py"

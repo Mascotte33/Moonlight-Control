@@ -92,6 +92,36 @@ def test_agent_runs_only_when_the_gate_says_agent(name):
     assert gate_read(agent_step(name))[2] is None
 
 
+@pytest.mark.parametrize("name", WORKFLOWS)
+@pytest.mark.parametrize(
+    "run_sha,jobs",
+    [(HEAD, ("skipped", "skipped")), ("b" * 40, ("success",)), ("", ())],
+    ids=["draft-run-all-skipped", "older-head", "no-run"],
+)
+def test_nothing_posts_a_verdict_without_green_ci_for_the_current_head(
+    tmp_path, name, run_sha, jobs
+):
+    (tmp_path / "m").mkdir()
+    (tmp_path / "d").mkdir()
+    carried = _decide(
+        tmp_path / "m",
+        comments=["REVIEW: APPROVE", "FUNCTIONAL-TEST: PASS"],
+        made=make_main_merge(tmp_path),
+        run_sha=run_sha,
+        jobs=jobs,
+    )
+    docs = _decide(tmp_path / "d", files=("docs/plan.md",), run_sha=run_sha, jobs=jobs)
+    for got in (carried, docs):
+        assert [s for s in steps(name) if fires(s, KEYS[name], got[KEYS[name]])] == []
+
+
+@pytest.mark.parametrize("name", WORKFLOWS)
+def test_gate_gets_the_triggering_run_and_its_head(name):
+    gate = step(name, "gate")
+    assert gate["env"]["RUN_ID"] == "${{ github.event.workflow_run.id }}"
+    assert gate["env"]["RUN_SHA"] == "${{ github.event.workflow_run.head_sha }}"
+
+
 def test_reviewer_runs_once_per_head_sha(tmp_path):
     got = _decide(tmp_path, comments=[f"REVIEW: APPROVE\n<!-- reviewed-sha: {HEAD} -->"])
     assert not fires(agent_step("review"), "review_action", got["review_action"])
