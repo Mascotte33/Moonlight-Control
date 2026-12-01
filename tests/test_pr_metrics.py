@@ -109,3 +109,11 @@ def test_nested_numbered_item_under_bullet_is_not_a_finding():
 
 def test_approved_review_counts_no_blocking_items():
     assert blocking("### BLOCKING\n1. a\n2. b\n\nREVIEW: APPROVED") == (0, False)
+
+
+def test_skipped_draft_runs_are_not_fix_rounds():
+    runs = [run("CI", "skipped", "1"), run("CI", "skipped", "2"), run("CI", "success", "3")]
+    row = pr_metrics.summarize(INFO, runs, [])
+    assert row["first_pass_ci"] is True
+    assert row["fix_rounds"] == 0
+    assert row["needs_retro"] is False

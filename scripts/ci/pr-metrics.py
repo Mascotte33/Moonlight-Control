@@ -58,7 +58,10 @@ def count_blocking(body: str) -> int:
 
 
 def summarize(info: dict, runs: list, comments: list) -> dict:
-    ci = sorted((r for r in runs if r["name"] == "CI"), key=lambda r: r["created_at"])
+    ci = sorted(
+        (r for r in runs if r["name"] == "CI" and r["conclusion"] != "skipped"),
+        key=lambda r: r["created_at"],
+    )
     bodies = [c.get("body") or "" for c in comments]
     row = {
         "pr": info["number"],
