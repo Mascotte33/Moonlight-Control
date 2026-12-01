@@ -3,7 +3,7 @@
 Monitor, control and fully automate the [Moonlight](https://github.com/Mascotte33/Moonlight) bot
 running on a Linux machine, from a Windows PC, over Tailscale.
 
-Status: **phase 0 (foundations)**. See [docs/plan.md](docs/plan.md).
+Status: **phase 1 (machine hardening) complete, phase 2 not started**. See [docs/plan.md](docs/plan.md) and the [phase reports](#phase-reports).
 
 ## Quick start (no game, no hardware)
 
@@ -25,3 +25,68 @@ uv run mlc-agent &                     # http://127.0.0.1:8787/health and /state
 
 ## Required repository secret
 `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, uses your Claude subscription, no API key), used by the functional testing agent and the independent reviewer workflows.
+
+## Phase reports
+The project is an experiment: can a team of AI agents build, test and ship it with a human only deciding?
+One report per phase, same sections, so phases can be compared. Data: `metrics.jsonl` (branch `agent-data`, one row per merged PR),
+`scripts/agents/agent-tokens.py`, `docs/lessons.md`, the process changes log in `docs/plan.md`.
+
+### Phase 1: machine hardening (23 Nov to 1 Dec 2026)
+**Scope.** Ansible base role (X11, LightDM autologin, no blanking), udev and ModemManager, Tailscale, self-hosted runner, nightly hardware-in-the-loop test.
+In parallel the agent process itself was built, because nothing moves fast without it. 11 of 11 issues closed.
+
+**Process built in this phase.**
+- Agents report to the Lead through an inbox. The postman (Task Scheduler, no model) runs fix rounds, merges green PRs and pauses at usage limits.
+- One place decides verdict freshness (#97) and which AI step runs (#96). Escalation policy is separate from postman I/O (#98).
+- CI runs once per PR, when it turns ready (#103). pr-metrics ignores skipped draft runs (#106).
+- Agent scripts use REST and always start in `Ubuntu-24.04`, never the game distro (#99).
+- Watchdog for a dead postman (#110, in progress).
+
+**Results (65 merged PRs).**
+| Metric | Value |
+| --- | --- |
+| PRs with green CI on the first run | 80% (52 of 65) |
+| Fix rounds per PR | 3.4 average, 219 total |
+| Worst days | 28-29 Nov: 6.0 and 9.0 rounds per PR (agents were building their own pipeline) |
+| Since 30 Nov (17 PRs) | about 2 rounds per PR, every PR green on the first run |
+| Lessons recorded | 5 |
+
+| Day | PRs | Fix rounds | Green first | Blocking findings | Functional FAIL |
+| --- | --- | --- | --- | --- | --- |
+| 23 Nov | 2 | 8 | 0 of 2 | 5 | 0 |
+| 24 Nov | 26 | 81 | 24 of 26 | 217 | 7 |
+| 25 Nov | 11 | 39 | 7 of 11 | 13 | 6 |
+| 26 Nov | 3 | 5 | 2 of 3 | 1 | 2 |
+| 28 Nov | 2 | 12 | 0 of 2 | 3 | 7 |
+| 29 Nov | 4 | 36 | 2 of 4 | 24 | 10 |
+| 30 Nov | 12 | 25 | 12 of 12 | 2 | 2 |
+| 1 Dec | 5 | 13 | 5 of 5 | 2 | 0 |
+
+**Token use (1 Dec 2026).**
+| Role | Usage | Runs |
+| --- | --- | --- |
+| Builders | 80.4M tokens (92% of tokens) | 18 |
+| Lead | 7.1M tokens | 50 |
+| Reviewer | $10.07 (about $0.26 per run) | 38 |
+| Functional tester | $11.84 (about $0.39 per run) | 30 |
+
+Builder tokens follow fix rounds: #103 (6 rounds) 21.8M, #79 (5 rounds) 13.0M, #98 (3 rounds) 8.6M, #77 (2 rounds) 5.5M,
+#97 (2 rounds) 4.0M, #96 (2 rounds) 1.8M, #106 (1 round) 0.8M. The two most expensive issues used 43% of builder tokens.
+
+**Optimization strategy, biggest lever first.**
+1. Fewer fix rounds: smaller issues (about 60 turns), concrete acceptance criteria, builder self-review before the PR. Target under 3M tokens at 2 rounds.
+2. Record tokens per PR in `metrics.jsonl`. The `agent_runs` field is always 0 today.
+3. A script instead of an agent for work without judgment (watchdog, generating this report). A task repeated 3 times becomes an `automate` issue.
+4. The Lead is cheap (heartbeat is 24 h); nothing more to gain there.
+5. Reviewer and tester stay. $21.91 over 68 runs catches defects before merge.
+6. Opus only for `safety-critical`, Sonnet for the rest, effort medium at most. Phase 2 touches the input path, so cost will rise on purpose.
+
+**Caveats.**
+- The 28-29 Nov peak is the agents fixing their own tooling, which is harder than ordinary code.
+- The drop to about 2 rounds comes after rules and tests added from retrospectives, but 17 PRs is a trend, not proof.
+- 24 Nov has 217 blocking findings from a few PRs, not an even spread. Fewer findings can also mean easier tasks.
+- It is not known whether the token counter includes cache reads. Compare issues with each other, not with a bill.
+- Phase 0 predates the metrics and has no numbers.
+
+### Phase 2: Moonlight integration
+Not started. It starts when the owner says so. Fill the same sections, then compare with phase 1: first-run green rate, fix rounds per PR, tokens per PR.
