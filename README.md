@@ -62,31 +62,30 @@ In parallel the agent process itself was built, because nothing moves fast witho
 | 30 Nov | 12 | 25 | 12 of 12 | 2 | 2 |
 | 1 Dec | 5 | 13 | 5 of 5 | 2 | 0 |
 
-**Token use (1 Dec 2026).**
-| Role | Usage | Runs |
-| --- | --- | --- |
-| Builders | 80.4M tokens (92% of tokens) | 18 |
-| Lead | 7.1M tokens | 50 |
-| Reviewer | $10.07 (about $0.26 per run) | 38 |
-| Functional tester | $11.84 (about $0.39 per run) | 30 |
+**Cost per agent (1 Dec 2026).** Dollars where CI logs report them (tester, reviewer); tokens where only transcripts exist (lead, builder).
+| Agent | Cost | Runs | Per run |
+| --- | --- | --- | --- |
+| Builder | 80.7M tokens (92% of all tokens) | 18 | 4.5M tokens |
+| Lead | 7.1M tokens | 50 | 0.14M tokens |
+| Reviewer | $10.46 | 38 | $0.28 |
+| Functional tester | $10.99 | 28 | $0.39 |
 
-Builder tokens follow fix rounds: #103 (6 rounds) 21.8M, #79 (5 rounds) 13.0M, #98 (3 rounds) 8.6M, #77 (2 rounds) 5.5M,
-#97 (2 rounds) 4.0M, #96 (2 rounds) 1.8M, #106 (1 round) 0.8M. The two most expensive issues used 43% of builder tokens.
+Token counts include cache reads, so they overstate spend compared with a bill. Lead and builder have no dollar figure yet:
+the counter does not split input, output and cache tokens, so a price per model cannot be applied. Phase 2 should record that split per agent.
 
 **Optimization strategy, biggest lever first.**
 1. Fewer fix rounds: smaller issues (about 60 turns), concrete acceptance criteria, builder self-review before the PR. Target under 3M tokens at 2 rounds.
-2. Record tokens per PR in `metrics.jsonl`. The `agent_runs` field is always 0 today.
+2. Record input, output, cache and dollar cost per agent run (lead, builder, tester, reviewer) in `metrics.jsonl`. The `agent_runs` field is always 0 today.
 3. A script instead of an agent for work without judgment (watchdog, generating this report). A task repeated 3 times becomes an `automate` issue.
 4. The Lead is cheap (heartbeat is 24 h); nothing more to gain there.
-5. Reviewer and tester stay. $21.91 over 68 runs catches defects before merge.
+5. Reviewer and tester stay. $21.45 over 66 runs catches defects before merge.
 6. Opus only for `safety-critical`, Sonnet for the rest, effort medium at most. Phase 2 touches the input path, so cost will rise on purpose.
 
 **Caveats.**
 - The 28-29 Nov peak is the agents fixing their own tooling, which is harder than ordinary code.
 - The drop to about 2 rounds comes after rules and tests added from retrospectives, but 17 PRs is a trend, not proof.
 - 24 Nov has 217 blocking findings from a few PRs, not an even spread. Fewer findings can also mean easier tasks.
-- It is not known whether the token counter includes cache reads. Compare issues with each other, not with a bill.
 - Phase 0 predates the metrics and has no numbers.
 
 ### Phase 2: Moonlight integration
-Not started. It starts when the owner says so. Fill the same sections, then compare with phase 1: first-run green rate, fix rounds per PR, tokens per PR.
+Not started. It starts when the owner says so. Fill the same sections, then compare with phase 1: first-run green rate, fix rounds per PR, and cost per agent (builder, lead, reviewer, tester).
