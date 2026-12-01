@@ -76,7 +76,51 @@ def test_single_failure_waits_for_a_second():
 def test_success_between_failures_resets_the_count():
     first = decide(task(LastTaskResult=1))
     assert decide(task(), first["state"])["state"] is None
-    assert decide(task(LastTaskResult=1))["action"] == "none"
+    again = decide(task(LastTaskResult=1), decide(task(), first["state"])["state"])
+    assert again["action"] == "none"
+    assert again["state"]["failures"] == 1
+
+
+def test_running_task_over_two_checks_is_not_a_failure():
+    running = task(State="Running", LastTaskResult=267009)
+    first = decide(running)
+    assert first["action"] == "none"
+    assert decide(running, first["state"])["action"] == "none"
+
+
+def test_running_for_seven_minutes_is_not_stale():
+    running = task(State="Running", LastTaskResult=267009, LastRunTime="2026-12-01T11:53:00")
+    assert decide(running)["action"] == "none"
+
+
+def test_running_for_over_eleven_minutes_alerts():
+    running = task(State="Running", LastTaskResult=267009, LastRunTime="2026-12-01T11:48:00")
+    assert decide(running)["action"] == "alert"
+
+
+def test_task_that_has_not_run_yet_is_not_a_failure():
+    fresh = task(LastTaskResult=267011)
+    first = decide(fresh)
+    assert first["action"] == "none"
+    assert decide(fresh, first["state"])["action"] == "none"
+
+
+@pytest.mark.parametrize("content", ["", "{not json", "null"])
+def test_corrupt_state_file_falls_back_to_default(tmp_path, content):
+    state_file = tmp_path / "watchdog.json"
+    state_file.write_text(content)
+    script = (
+        f". '{AGENTS / 'watchdog-decision.ps1'}'; "
+        f"Read-WatchdogState '{state_file}' | ConvertTo-Json"
+    )
+    out = subprocess.run([PWSH, "-NoProfile", "-Command", script], capture_output=True, text=True)  # noqa: S603
+    assert json.loads(out.stdout) == {"alerted": False, "failures": 0}
+
+
+def test_ensure_agent_tasks_installs_the_watchdog():
+    text = (AGENTS / "ensure-agent-tasks.ps1").read_text()
+    assert 'Test-HiddenTask "Moonlight Control Watchdog" "watchdog.ps1"' in text
+    assert "install-watchdog-task.ps1" in text
 
 
 def test_recovery_sends_one_notice_and_clears_state():
@@ -87,7 +131,7 @@ def test_recovery_sends_one_notice_and_clears_state():
     assert decide(task(), recovered["state"])["action"] == "none"
 
 
-def test_installer_supports_force_and_opens_no_port():
+def test_installer_supports_force_and_scripts_have_no_listener():
     text = (AGENTS / "install-watchdog-task.ps1").read_text()
     assert "[switch]$Force" in text
     for name in ("watchdog.ps1", "watchdog-decision.ps1", "install-watchdog-task.ps1"):

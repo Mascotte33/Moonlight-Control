@@ -1,11 +1,11 @@
 param([string]$TaskName = "Moonlight Control Postman", [string]$StateDir = (Join-Path $env:LOCALAPPDATA "moonlight-control"))
 . (Join-Path $PSScriptRoot "watchdog-decision.ps1")
 $stateFile = Join-Path $StateDir "watchdog.json"
-$state = if (Test-Path $stateFile) { Get-Content $stateFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{ alerted = $false; failures = 0 } }
+$state = Read-WatchdogState $stateFile
 $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 $info = if ($task) {
     $i = Get-ScheduledTaskInfo -TaskName $TaskName
-    [pscustomobject]@{ Exists = $true; Enabled = $task.State -ne "Disabled"; LastRunTime = $i.LastRunTime; LastTaskResult = $i.LastTaskResult }
+    [pscustomobject]@{ Exists = $true; Enabled = $task.State -ne "Disabled"; State = [string]$task.State; LastRunTime = $i.LastRunTime; LastTaskResult = $i.LastTaskResult }
 }
 else { [pscustomobject]@{ Exists = $false } }
 $decision = Get-WatchdogDecision -Task $info -State $state -Now (Get-Date)
