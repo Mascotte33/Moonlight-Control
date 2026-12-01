@@ -1,0 +1,373 @@
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+AGENTS = ROOT / "scripts" / "agents"
+PWSH = shutil.which("pwsh")
+
+pytestmark = pytest.mark.skipif(PWSH is None, reason="pwsh not installed")
+
+NOW = 1_800_000_000
+YOUNG = NOW - 60
+OLD = NOW - 3600
+
+DECIDE = """
+$in = $env:MLC_POLICY_IN | ConvertFrom-Json
+$facts = @{}
+if ($in.facts) { foreach ($p in $in.facts.PSObject.Properties) { $facts[$p.Name] = $p.Value } }
+$common = @{
+    State = $in.state; Issue = $in.issue; Facts = $facts; Now = $in.now
+    FromBuilder = [bool]$in.fromBuilder; Running = [bool]$in.running
+}
+$policy = Join-Path $env:MLC_AGENTS "escalation.ps1"
+$d = if ($null -ne $in.exitCode) { & $policy -ExitCode $in.exitCode @common }
+else { & $policy -Pr $in.pr @common }
+$d | ConvertTo-Json -Depth 6 -Compress
+"""
+
+COLOUR = """
+$checks = $env:MLC_POLICY_IN | ConvertFrom-Json
+& (Join-Path $env:MLC_AGENTS "ci-colour.ps1") -Checks $checks
+"""
+
+
+def run(script, payload):
+    env = {
+        "MLC_POLICY_IN": json.dumps(payload),
+        "MLC_AGENTS": str(AGENTS),
+        "PATH": "",
+        "HOME": os.environ["HOME"],
+    }
+    out = subprocess.run(  # noqa: S603 - fixed pwsh argv, PATH empty so no gh or wsl can run
+        [PWSH, "-NoProfile", "-NonInteractive", "-Command", script],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=60,
+    )
+    assert out.returncode == 0, out.stderr
+    return out.stdout.strip()
+
+
+def pr(
+    checks=("SUCCESS",),
+    review=None,
+    test=None,
+    mergeable="MERGEABLE",
+    head="h1",
+    head_at=OLD,
+    labels=(),
+    draft=False,
+):
+    return {
+        "number": 15,
+        "head": head,
+        "draft": draft,
+        "labels": list(labels),
+        "mergeable": mergeable,
+        "checks": [{"name": "python", "conclusion": c} for c in checks],
+        "review": review,
+        "test": test,
+        "headAt": head_at,
+    }
+
+
+def decide(
+    pr_view=None,
+    state=None,
+    facts=None,
+    exit_code=None,
+    from_builder=True,
+    running=False,
+    issue="13",
+):
+    payload = {
+        "pr": pr_view,
+        "exitCode": exit_code,
+        "state": state or {"rung": 0, "crashes": 0, "handledHead": ""},
+        "facts": facts or {},
+        "issue": issue,
+        "fromBuilder": from_builder,
+        "running": running,
+        "now": NOW,
+    }
+    d = json.loads(run(DECIDE, payload))
+    actions = d["actions"] or []
+    return d["set"] or {}, actions if isinstance(actions, list) else [actions], d["need"]
+
+
+def colour(checks):
+    return run(COLOUR, checks)
+
+
+def dos(actions):
+    return [a["do"] for a in actions]
+
+
+@pytest.mark.parametrize(
+    "checks, expected",
+    [
+        ([], "none"),
+        (
+            [{"conclusion": "SUCCESS"}, {"conclusion": "SKIPPED"}, {"conclusion": "NEUTRAL"}],
+            "green",
+        ),
+        ([{"conclusion": "SUCCESS"}, {"conclusion": "CANCELLED"}], "red"),
+        ([{"conclusion": "TIMED_OUT"}], "red"),
+        ([{"conclusion": "FAILURE"}, {"status": "IN_PROGRESS", "conclusion": ""}], "red"),
+        ([{"conclusion": "STARTUP_FAILURE"}], "red"),
+        ([{"conclusion": "SUCCESS"}, {"status": "QUEUED", "conclusion": None}], "running"),
+        ([{"status": "IN_PROGRESS", "conclusion": ""}], "running"),
+        ([{"state": "PENDING"}, {"conclusion": "SUCCESS"}], "running"),
+        ([{"state": "ERROR"}], "red"),
+        ([{"state": "SUCCESS"}], "green"),
+    ],
+)
+def test_ci_colour(checks, expected):
+    assert colour(checks) == expected
+
+
+def test_postman_and_panel_share_the_ci_colour_rule():
+    panel = (AGENTS / "write-panel.ps1").read_text()
+    postman = (AGENTS / "postman.ps1").read_text()
+    policy = (AGENTS / "escalation.ps1").read_text()
+    assert '"ci-colour.ps1"' in panel and '"ci-colour.ps1"' in policy
+    assert '"escalation.ps1"' in postman
+    for text in (panel, postman, policy):
+        assert "CANCELLED" not in text and "TIMED_OUT" not in text
+
+
+def test_policy_and_colour_make_no_gh_or_wsl_calls():
+    for name in ("escalation.ps1", "ci-colour.ps1"):
+        text = (AGENTS / name).read_text()
+        for word in (
+            "gh ",
+            "wsl",
+            "Set-Content",
+            "Add-Content",
+            "Start-Process",
+            "Invoke-",
+            "start-builder.ps1",
+        ):
+            assert word not in text, f"{name} uses {word}"
+
+
+def test_green_approved_pr_merges():
+    _, actions, need = decide(pr(review="APPROVE", test="PASS"))
+    assert dos(actions) == ["merge"] and need is None
+
+
+def test_skipped_functional_test_still_merges():
+    _, actions, _ = decide(pr(review="APPROVE", test="SKIPPED"))
+    assert dos(actions) == ["merge"]
+
+
+def test_needs_human_label_blocks_the_merge():
+    _, actions, _ = decide(
+        pr(review="APPROVE", test="PASS", labels=["needs-human"]), facts={"behind": "0"}
+    )
+    assert "merge" not in dos(actions)
+
+
+def test_cancelled_check_blocks_the_merge_and_climbs():
+    changes, actions, _ = decide(
+        pr(checks=("SUCCESS", "CANCELLED"), review="APPROVE", test="PASS"), facts={"behind": "0"}
+    )
+    assert actions == [{"do": "start-builder", "round": 1}]
+    assert changes == {"handledHead": "h1", "rung": 1}
+
+
+def test_draft_pr_gets_no_action():
+    assert decide(pr(checks=("FAILURE",), draft=True)) == ({}, [], None)
+
+
+@pytest.mark.parametrize("rung, round_", [(0, 1), (1, 2)])
+def test_red_builder_pr_climbs_to_a_fix_round(rung, round_):
+    changes, actions, _ = decide(
+        pr(checks=("FAILURE",)), state={"rung": rung, "handledHead": ""}, facts={"behind": "0"}
+    )
+    assert actions == [{"do": "start-builder", "round": round_}]
+    assert changes == {"handledHead": "h1", "rung": round_}
+
+
+@pytest.mark.parametrize(
+    "rung, ask", [(2, "rung 3: split the issue"), (3, "rung 4: label blocked")]
+)
+def test_ladder_ends_with_a_message_to_the_lead(rung, ask):
+    changes, actions, _ = decide(
+        pr(review="CHANGES-REQUESTED", test="PASS"),
+        state={"rung": rung, "handledHead": ""},
+        facts={"behind": "0"},
+    )
+    assert dos(actions) == ["message"]
+    assert actions[0]["ref"] == "issue #13" and actions[0]["result"] == "FAILED"
+    assert actions[0]["reason"].startswith("REVIEW: CHANGES-REQUESTED; " + ask)
+    assert changes["rung"] == rung + 1
+
+
+def test_handled_head_is_not_climbed_twice():
+    assert decide(
+        pr(checks=("FAILURE",)), state={"rung": 1, "handledHead": "h1"}, facts={"behind": "0"}
+    ) == ({}, [], None)
+
+
+def test_running_builder_is_left_alone():
+    assert decide(pr(checks=("FAILURE",)), running=True) == ({}, [], None)
+
+
+def test_conflict_alone_gets_a_rebase_round_without_climbing():
+    changes, actions, need = decide(
+        pr(mergeable="CONFLICTING"), state={"rung": 1, "handledHead": ""}
+    )
+    assert actions == [{"do": "start-builder", "round": 3}]
+    assert changes == {"handledHead": "h1"} and need is None
+
+
+def test_conflict_with_red_ci_climbs():
+    changes, actions, _ = decide(pr(checks=("FAILURE",), mergeable="CONFLICTING"))
+    assert actions == [{"do": "start-builder", "round": 1}] and changes["rung"] == 1
+
+
+def test_red_lead_branch_goes_to_the_inbox():
+    changes, actions, _ = decide(
+        pr(test="FAIL", review="APPROVE"), from_builder=False, issue="pr15", facts={"behind": "0"}
+    )
+    assert actions == [
+        {
+            "do": "message",
+            "ref": "PR #15",
+            "result": "FAILED",
+            "reason": "FUNCTIONAL-TEST: FAIL; your branch, fix it yourself",
+        }
+    ]
+    assert "rung" not in changes
+
+
+def test_judged_pr_asks_how_far_behind_main_it_is():
+    assert decide(pr(checks=("FAILURE",))) == ({}, [], "behind")
+
+
+def test_branch_behind_main_is_updated_before_a_fix_round():
+    changes, actions, need = decide(pr(checks=("FAILURE",)), facts={"behind": "3\n"})
+    assert dos(actions) == ["update-branch"] and need == "updated"
+    assert changes == {"updatedHead": "h1"}
+
+
+def test_successful_update_ends_the_decision():
+    assert decide(
+        pr(checks=("FAILURE",)),
+        state={"rung": 0, "updatedHead": "h1"},
+        facts={"behind": "3", "updated": True},
+    ) == ({}, [], None)
+
+
+def test_failed_update_falls_back_to_a_fix_round():
+    _, actions, _ = decide(
+        pr(checks=("FAILURE",)),
+        state={"rung": 0, "updatedHead": "h1"},
+        facts={"behind": "3", "updated": False},
+    )
+    assert actions == [{"do": "start-builder", "round": 1}]
+
+
+@pytest.mark.parametrize("behind", ["0", "", "error"])
+def test_branch_not_behind_is_not_updated(behind):
+    _, actions, _ = decide(pr(checks=("FAILURE",)), facts={"behind": behind})
+    assert dos(actions) == ["start-builder"]
+
+
+def test_pending_checks_neither_update_nor_climb():
+    assert decide(pr(checks=("",))) == ({}, [], None)
+
+
+def test_green_without_verdicts_on_a_young_head_asks_for_ai_runs():
+    assert decide(pr(head_at=YOUNG)) == ({}, [], "aiRuns")
+
+
+def test_ai_runs_done_without_verdict_rerun_ci_and_stall():
+    changes, actions, _ = decide(
+        pr(head_at=YOUNG), facts={"aiRuns": [{"status": "completed"}, {"status": "completed"}]}
+    )
+    assert dos(actions) == ["rerun-ci", "message"]
+    assert actions[1]["reason"] == "CI green but no verdict 30 min after the head, CI rerun"
+    assert changes == {"rerunHead": "h1"}
+
+
+def test_ai_runs_still_going_wait():
+    assert decide(
+        pr(head_at=YOUNG), facts={"aiRuns": [{"status": "completed"}, {"status": "in_progress"}]}
+    ) == ({}, [], None)
+
+
+def test_old_head_without_verdict_stalls_once_per_head():
+    _, actions, _ = decide(pr())
+    assert dos(actions) == ["rerun-ci", "message"]
+    assert decide(pr(), state={"rung": 0, "rerunHead": "h1"}) == ({}, [], None)
+
+
+def test_no_ci_on_an_old_head_stalls_once():
+    changes, actions, _ = decide(pr(checks=()), facts={"behind": "0"})
+    assert actions == [
+        {
+            "do": "message",
+            "ref": "PR #15",
+            "result": "STALLED",
+            "reason": "no CI run 30 min after the head",
+        }
+    ]
+    assert changes == {"noCiHead": "h1"}
+
+
+def test_infra_verdict_reruns_the_tester_then_stalls_after_30_min():
+    changes, actions, _ = decide(pr(review="APPROVE", test="INFRA"), facts={"behind": "0"})
+    assert dos(actions) == ["rerun-tester"] and changes == {"infraHead": "h1", "infraAt": NOW}
+    state = {"rung": 0, "infraHead": "h1", "infraAt": NOW - 1700}
+    assert decide(pr(review="APPROVE", test="INFRA"), state=state, facts={"behind": "0"}) == (
+        {},
+        [],
+        None,
+    )
+    state["infraAt"] = NOW - 1900
+    changes, actions, _ = decide(
+        pr(review="APPROVE", test="INFRA"), state=state, facts={"behind": "0"}
+    )
+    assert actions[0]["reason"] == "tester rerun gave no verdict 30 min later" and changes == {
+        "rerunHead": "h1"
+    }
+
+
+def test_invalid_verdict_stalls_once_and_never_merges():
+    changes, actions, _ = decide(pr(review="APPROVE", test="INVALID"))
+    assert dos(actions) == ["message"] and changes == {"invalidHead": "h1"}
+    assert decide(pr(review="APPROVE", test="INVALID"), state={"invalidHead": "h1"}) == (
+        {},
+        [],
+        None,
+    )
+
+
+def test_clean_exit_is_finished_and_resets_crashes():
+    assert decide(exit_code="0", state={"rung": 1, "crashes": 1}) == (
+        {"crashes": 0},
+        [{"do": "finished"}],
+        None,
+    )
+
+
+@pytest.mark.parametrize("rung, round_", [(0, 0), (1, 1), (3, 2)])
+def test_first_crash_gets_one_free_restart_in_the_same_round(rung, round_):
+    changes, actions, _ = decide(exit_code="1", state={"rung": rung, "crashes": 0})
+    assert actions == [{"do": "start-builder", "round": round_}] and changes == {"crashes": 1}
+
+
+def test_second_crash_climbs_the_ladder():
+    changes, actions, _ = decide(exit_code="-1", state={"rung": 0, "crashes": 1})
+    assert actions == [{"do": "start-builder", "round": 1}]
+    assert changes == {"crashes": 0, "rung": 1}
+    _, actions, _ = decide(exit_code="2", state={"rung": 2, "crashes": 1})
+    assert actions[0]["reason"].startswith("builder crashed twice (exit 2); rung 3")

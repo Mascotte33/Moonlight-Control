@@ -94,6 +94,8 @@ def stack(tmp_path):
         "flatten-pages",
         "get-open-prs",
         "board-sync",
+        "escalation",
+        "ci-colour",
     )
     for name in (f"{a}.ps1" for a in agents):
         shutil.copy(AGENTS / name, scripts / name)
