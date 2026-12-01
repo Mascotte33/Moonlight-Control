@@ -55,14 +55,35 @@ def test_disabled_task_alerts_once_then_stays_silent():
 
 
 def test_stale_last_run_alerts_once_then_stays_silent():
-    stale = task(LastRunTime="2026-12-01T11:50:00")
+    stale = task(LastRunTime="2026-12-01T11:40:00")
     first = decide(stale)
     assert first["action"] == "alert"
     assert decide(stale, first["state"])["action"] == "none"
 
 
-def test_run_exactly_five_minutes_old_is_not_stale():
-    assert decide(task(LastRunTime="2026-12-01T11:55:00"))["action"] == "none"
+def test_long_run_that_just_ended_is_not_stale():
+    ended = task(State="Ready", LastTaskResult=0, LastRunTime="2026-12-01T11:53:00")
+    assert decide(ended)["action"] == "none"
+
+
+def test_run_exactly_eleven_minutes_old_is_not_stale():
+    assert decide(task(LastRunTime="2026-12-01T11:49:00"))["action"] == "none"
+
+
+def test_ready_task_older_than_eleven_minutes_alerts():
+    assert decide(task(State="Ready", LastRunTime="2026-12-01T11:48:00"))["action"] == "alert"
+
+
+def test_ready_task_reporting_267009_still_counts_failures():
+    odd = task(State="Ready", LastTaskResult=267009)
+    first = decide(odd)
+    assert first["state"]["failures"] == 1
+    assert decide(odd, first["state"])["action"] == "alert"
+
+
+def test_failure_reason_shows_result_as_hex():
+    first = decide(task(LastTaskResult=267014))
+    assert "0x41306" in decide(task(LastTaskResult=267014), first["state"])["reason"]
 
 
 def test_single_failure_waits_for_a_second():

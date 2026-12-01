@@ -1,16 +1,15 @@
 function Get-WatchdogDecision {
-    param($Task, $State, [datetime]$Now, [int]$StaleMinutes = 5, [int]$RunningMinutes = 11)
-    $running = $Task -and ($Task.State -eq "Running" -or $Task.LastTaskResult -eq 267009)
-    $limit = if ($running) { $RunningMinutes } else { $StaleMinutes }
+    param($Task, $State, [datetime]$Now, [int]$StaleMinutes = 11)
+    $running = $Task -and $Task.State -eq "Running"
     $failures = 0
     $reason = $null
     if (-not $Task -or -not $Task.Exists) { $reason = "task is missing" }
     elseif (-not $Task.Enabled) { $reason = "task is disabled" }
-    elseif (($Now - $Task.LastRunTime).TotalMinutes -gt $limit) { $reason = "last run $($Task.LastRunTime.ToString('s')) is older than $limit minutes" }
+    elseif (($Now - $Task.LastRunTime).TotalMinutes -gt $StaleMinutes) { $reason = "last run $($Task.LastRunTime.ToString('s')) is older than $StaleMinutes minutes" }
     elseif ($running -or $Task.LastTaskResult -eq 267011) { $failures = [int]$State.failures }
     else {
         if ($Task.LastTaskResult -ne 0) { $failures = [int]$State.failures + 1 }
-        if ($failures -ge 2) { $reason = "last two runs failed (result $($Task.LastTaskResult))" }
+        if ($failures -ge 2) { $reason = "last two runs failed (result 0x{0:X})" -f [uint32]$Task.LastTaskResult }
     }
     $alerted = [bool]$State.alerted
     if ($reason) {
