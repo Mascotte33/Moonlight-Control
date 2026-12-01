@@ -20,14 +20,21 @@ def decide(task, state=None):
         f"$t = '{json.dumps(task)}' | ConvertFrom-Json; "
         f"$s = '{json.dumps(state or {'alerted': False, 'failures': 0})}' | ConvertFrom-Json; "
         "if ($t.LastRunTime) { $t.LastRunTime = [datetime]$t.LastRunTime }; "
-        f"Get-WatchdogDecision -Task $t -State $s -Now ([datetime]'{NOW}') | ConvertTo-Json -Depth 4"
+        f"Get-WatchdogDecision -Task $t -State $s -Now ([datetime]'{NOW}') "
+        "| ConvertTo-Json -Depth 4"
     )
-    out = subprocess.run([PWSH, "-NoProfile", "-Command", script], capture_output=True, text=True, check=True)
+    cmd = [PWSH, "-NoProfile", "-Command", script]
+    out = subprocess.run(cmd, capture_output=True, text=True, check=True)  # noqa: S603
     return json.loads(out.stdout)
 
 
 def task(**kw):
-    base = {"Exists": True, "Enabled": True, "LastRunTime": "2026-12-01T11:58:00", "LastTaskResult": 0}
+    base = {
+        "Exists": True,
+        "Enabled": True,
+        "LastRunTime": "2026-12-01T11:58:00",
+        "LastTaskResult": 0,
+    }
     return {**base, **kw}
 
 
