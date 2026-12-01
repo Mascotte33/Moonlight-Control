@@ -20,7 +20,8 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   without green CI.
 - `merge-needs-ci` postman merges only when the head has a `SUCCESS` check from the `CI` workflow and no other
   check is failing or pending; a head whose CI checks are all `SKIPPED` (or only other workflows passed) is
-  never merged and is reported `STALLED | no CI run 30 min after the head`.
+  never merged and is reported `STALLED | no CI run 30 min after the head`. `get-open-prs.ps1` names each
+  check's workflow from `actions/runs?head_sha=` (matched on `check_suite_id`), one REST call per open PR.
 - `ai-any-actor` the job condition has no actor filter; bot pushes and reruns trigger both jobs.
 - `ai-green-pr-only` both jobs still need `workflow_run.event == pull_request`, CI success and a linked PR
   (the job `if:` is pinned word for word).

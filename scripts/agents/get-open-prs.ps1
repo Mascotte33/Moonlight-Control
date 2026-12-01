@@ -11,6 +11,8 @@ $out = foreach ($p in @(Invoke-Api "repos/{owner}/{repo}/pulls?state=open&per_pa
     $commits = @(Invoke-Api "repos/{owner}/{repo}/pulls/$($p.number)/commits?per_page=100" -Pages)
     $comments = @(Invoke-Api "repos/{owner}/{repo}/issues/$($p.number)/comments?per_page=100" -Pages)
     $runs = Invoke-Api "repos/{owner}/{repo}/commits/$($p.head.sha)/check-runs?per_page=100"
+    $workflows = @{}
+    foreach ($w in @((Invoke-Api "repos/{owner}/{repo}/actions/runs?head_sha=$($p.head.sha)&per_page=100").workflow_runs)) { $workflows["$($w.check_suite_id)"] = $w.name }
     [pscustomobject]@{
         number = $p.number
         title = $p.title
@@ -19,7 +21,7 @@ $out = foreach ($p in @(Invoke-Api "repos/{owner}/{repo}/pulls?state=open&per_pa
         isDraft = [bool]$p.draft
         labels = @($p.labels | ForEach-Object { [pscustomobject]@{ name = $_.name } })
         mergeable = if ($one.mergeable -eq $true) { "MERGEABLE" } elseif ($one.mergeable -eq $false) { "CONFLICTING" } else { "UNKNOWN" }
-        statusCheckRollup = @($runs.check_runs | ForEach-Object { [pscustomobject]@{ name = $_.name; conclusion = "$($_.conclusion)".ToUpper() } })
+        statusCheckRollup = @($runs.check_runs | ForEach-Object { [pscustomobject]@{ name = $_.name; workflowName = "$($workflows["$($_.check_suite.id)"])"; conclusion = "$($_.conclusion)".ToUpper() } })
         comments = @($comments | ForEach-Object { [pscustomobject]@{ body = $_.body; createdAt = $_.created_at } })
         commits = @($commits | ForEach-Object { [pscustomobject]@{ oid = $_.sha; committedDate = $_.commit.committer.date; authors = @([pscustomobject]@{ login = "$($_.author.login)" }) } })
         url = $p.html_url

@@ -31,6 +31,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$path" in
+  */actions/runs/*/jobs*) doc='{"jobs": [{"conclusion": "success"}]}' ;;
   */pulls/*/files*) doc=$(jq '.pr_files' "$STUB_API") ;;
   */pulls/*) doc=$(jq '.pr' "$STUB_API") ;;
   */issues/*/comments*) doc=$(jq '.comments' "$STUB_API") ;;
@@ -57,6 +58,8 @@ def _env(tmp_path, api):
         "GITHUB_OUTPUT": str(tmp_path / "out"),
         "STUB_API": str(tmp_path / "api.json"),
         "STUB_POSTED": str(tmp_path / "posted"),
+        "RUN_ID": "7",
+        "RUN_SHA": api["pr"]["head"]["sha"],
     }
 
 
