@@ -35,10 +35,10 @@ jobs:
         run: |
           gh pr comment "$PR" --body "FUNCTIONAL-TEST: ${{ steps.gate.outputs.carry_test }} (carried over from ${{ steps.gate.outputs.carry_from }}: ${{ steps.gate.outputs.carry_why }})
           <!-- tested-sha: ${{ steps.gate.outputs.head }} -->"
-      - if: steps.gate.outputs.test_action == 'run'
+      - if: steps.gate.outputs.test_action == 'agent'
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - id: agent
-        if: steps.gate.outputs.test_action == 'run'
+        if: steps.gate.outputs.test_action == 'agent'
         continue-on-error: true
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
         with:
@@ -79,9 +79,9 @@ jobs:
             Use the evidence already in .verify-evidence/, run `uv run pytest -q` once, and post the verdict comment
             as .claude/skills/functional-test/SKILL.md describes, by turn 20 at the latest.
             End your verdict comment with exactly `<!-- tested-sha: ${{ steps.gate.outputs.head }} -->`.
-      - if: '!cancelled() && (steps.gate.outputs.test_action == ''run'' || steps.gate.outputs.test_action == ''bot-head'')'
+      - if: '!cancelled() && (steps.gate.outputs.test_action == ''agent'' || steps.gate.outputs.test_action == ''fallback'')'
         env:
-          OUTCOME: ${{ steps.gate.outputs.test_action == 'bot-head' && 'bot-head' || steps.retry.outcome || steps.agent.outcome }}
+          OUTCOME: ${{ steps.gate.outputs.test_action == 'fallback' && 'bot-head' || steps.retry.outcome || steps.agent.outcome }}
           HEAD_SHA: ${{ steps.gate.outputs.head }}
         run: |
           if ! git show origin/${{ github.event.repository.default_branch }}:scripts/ci/require-test-verdict.sh > "$RUNNER_TEMP/require-test-verdict.sh" \
@@ -90,7 +90,7 @@ jobs:
             exit 0
           fi
           bash "$RUNNER_TEMP/require-test-verdict.sh" "$PR" "$HEAD_SHA" "$OUTCOME"
-      - if: always() && steps.gate.outputs.test_action == 'run'
+      - if: always() && steps.gate.outputs.test_action == 'agent'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verify-evidence-pr-${{ env.PR }}

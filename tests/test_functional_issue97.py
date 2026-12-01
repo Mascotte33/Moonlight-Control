@@ -1,12 +1,11 @@
 import re
 
 import pytest
-from test_ai_job_triggers import _gate, _job, evaluate
+import workflow_steps as wf
 from test_pr_gate_functional import HEAD, PARENT, run_gate
+from workflow_steps import REVIEW_DECISIONS, TEST_DECISIONS, fires
 
 OWN = "test: functional coverage for #97\n"
-TEST_ACTIONS = ("draft", "done", "skip", "carry", "bot-head", "run")
-REVIEW_ACTIONS = ("draft", "done", "carry", "run")
 
 
 def _t(v, sha=PARENT):
@@ -18,30 +17,24 @@ def _r(v, sha=PARENT):
 
 
 def _posting_steps(name, marker):
-    return [s for s in _job(name)["steps"] if s.get("if") and marker in s.get("run", "")]
+    return [s for s in wf.steps(name) if s.get("if") and marker in s.get("run", "")]
 
 
-def _fires(step, key, action):
-    ctx = _gate(**{key: action})
-    ctx["cancelled"] = False
-    return evaluate(step["if"], ctx)
-
-
-@pytest.mark.parametrize("action", TEST_ACTIONS)
+@pytest.mark.parametrize("action", TEST_DECISIONS)
 def test_tester_workflow_posts_at_most_one_verdict_per_gate_decision(action):
     steps = _posting_steps("functional-test", "FUNCTIONAL-TEST") + [
         s
-        for s in _job("functional-test")["steps"]
+        for s in wf.steps("functional-test")
         if "require-test-verdict.sh" in s.get("run", "") and s.get("id") != "check"
     ]
-    fired = [s for s in steps if _fires(s, "test_action", action)]
-    assert len(fired) == (0 if action in ("draft", "done") else 1)
+    fired = [s for s in steps if fires(s, "test_action", action)]
+    assert len(fired) == (0 if action == "none" else 1)
 
 
-@pytest.mark.parametrize("action", REVIEW_ACTIONS)
+@pytest.mark.parametrize("action", REVIEW_DECISIONS)
 def test_review_workflow_posts_a_carry_only_when_the_gate_says_carry(action):
     steps = _posting_steps("review", "REVIEW:")
-    assert [_fires(s, "review_action", action) for s in steps] == [action == "carry"]
+    assert [fires(s, "review_action", action) for s in steps] == [action == "carry"]
 
 
 @pytest.mark.parametrize(
@@ -54,35 +47,35 @@ def test_carried_comment_states_the_gates_reason_and_marks_the_new_head(name, ki
     assert re.search(r"(tested|reviewed)-sha: \$\{\{ steps\.gate\.outputs\.head \}\}", step["run"])
 
 
-@pytest.mark.parametrize("action", TEST_ACTIONS)
+@pytest.mark.parametrize("action", TEST_DECISIONS)
 def test_evidence_is_uploaded_exactly_when_the_tester_runs(action):
-    steps = _job("functional-test")["steps"]
-    step = next(s for s in steps if "upload-artifact" in s.get("uses", ""))
-    assert step["if"].startswith("always()")
-    assert _fires(step, "test_action", action) is (action == "run")
+    step = next(s for s in wf.steps("functional-test") if "upload-artifact" in s.get("uses", ""))
+    assert wf.gate_read(step)[2] == "always()"
+    assert fires(step, "test_action", action) is (action == "agent")
 
 
 def test_bot_pushed_tests_only_commit_on_an_infra_parent_is_a_bot_head_not_a_carry(tmp_path):
     got = run_gate(tmp_path, ["src/a.py"], [_t("INFRA")], message=OWN, actor="claude[bot]")
-    assert (got["test_action"], got["carry_test"], got["own_head"]) == ("bot-head", "", "false")
+    assert (got["test_action"], got["carry_test"], got["own_head"]) == ("fallback", "", "false")
 
 
 def test_untrusted_author_of_a_tests_only_commit_gets_no_carry_of_test_or_review(tmp_path):
     comments = [_t("PASS"), _r("APPROVE")]
     got = run_gate(tmp_path, ["src/a.py"], comments, message=OWN, author="someone")
-    assert (got["test_action"], got["review_action"]) == ("run", "run")
+    assert (got["test_action"], got["review_action"]) == ("agent", "agent")
     assert (got["carry_test"], got["carry_review"], got["carry_from"]) == ("", "", "")
 
 
 def test_own_head_with_its_own_review_is_done_not_carried_again(tmp_path):
     comments = [_t("PASS"), _r("APPROVE"), _r("CHANGES-REQUESTED", HEAD)]
     got = run_gate(tmp_path, ["src/a.py"], comments, message=OWN)
-    assert (got["test_action"], got["review_action"]) == ("carry", "done")
+    assert (got["test_action"], got["review_action"]) == ("carry", "none")
 
 
 def test_own_head_with_its_own_test_verdict_is_done(tmp_path):
     got = run_gate(tmp_path, ["src/a.py"], [_t("FAIL"), _t("PASS", HEAD)], message=OWN)
-    assert got["test_action"] == "done"
+    assert got["test_action"] == "none"
+    assert got["tested"] == "true"
 
 
 def test_carry_why_is_empty_when_nothing_is_carried(tmp_path):

@@ -82,18 +82,18 @@ fi
 bot_head=false
 if [ "$own_head" = false ] && [[ "${ACTOR:-}" == *"[bot]" ]]; then bot_head=true; fi
 if [ "$draft" != false ]; then
-  test_action=draft
-  review_action=draft
+  test_action=none
+  review_action=none
 else
-  if [ "$tested" = true ]; then test_action=done
+  if [ "$tested" = true ]; then test_action=none
   elif [ "$testable" = false ]; then test_action=skip
   elif [ -n "$carry_test" ]; then test_action=carry
-  elif [ "$bot_head" = true ]; then test_action=bot-head
-  else test_action=run
+  elif [ "$bot_head" = true ]; then test_action=fallback
+  else test_action=agent
   fi
-  if [ "$reviewed" = true ]; then review_action=done
+  if [ "$reviewed" = true ]; then review_action=none
   elif [ -n "$carry_review" ]; then review_action=carry
-  else review_action=run
+  else review_action=agent
   fi
 fi
 {
