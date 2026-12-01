@@ -93,3 +93,21 @@ def test_installer_supports_force_and_opens_no_port():
     for name in ("watchdog.ps1", "watchdog-decision.ps1", "install-watchdog-task.ps1"):
         body = (AGENTS / name).read_text()
         assert "HttpListener" not in body and "TcpListener" not in body
+
+
+def test_never_run_task_alerts_as_stale():
+    never = task(LastRunTime="1999-11-30T00:00:00", LastTaskResult=267011)
+    assert decide(never)["action"] == "alert"
+
+
+def test_alert_persists_through_a_single_failed_run_then_recovers():
+    alerted = decide(task(Enabled=False))["state"]
+    assert decide(task(LastTaskResult=1), alerted)["action"] == "recover"
+
+
+def test_failure_streak_keeps_state_alerted_and_silent():
+    second = decide(task(LastTaskResult=1), {"alerted": False, "failures": 1})
+    assert second["action"] == "alert"
+    third = decide(task(LastTaskResult=1), second["state"])
+    assert third["action"] == "none"
+    assert third["state"]["alerted"] is True
