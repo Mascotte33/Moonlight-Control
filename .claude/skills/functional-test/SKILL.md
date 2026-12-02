@@ -19,6 +19,9 @@ You are the functional testing agent. You did not write this code; test it as a 
 5c. For any stop, pause, estop or release path (including HIL scripts): test that every exit path sends firmware `X`: normal
    return, exception, KeyboardInterrupt and SIGTERM raised mid-exchange. A report-presence check must also validate
    content (required keys, not only `test -s`), or it is a FAIL.
+5d. For any script that reads external calls (`gh`, subprocess) or parsed input files (JSONL rows): one test makes each
+   external call raise and one feeds a row missing a key or a non-dict line. The output must still be produced for the
+   other rows and PRs, or it is a FAIL.
 6. Commit the new tests in their own commit: `test: functional coverage for #<issue>`.
 7. Post a PR comment: a table of criteria/risks -> PASS/FAIL with evidence, then a verdict line
    `FUNCTIONAL-TEST: PASS` or `FUNCTIONAL-TEST: FAIL`. Any FAIL blocks auto-merge.

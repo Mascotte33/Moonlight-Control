@@ -11,6 +11,11 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-02 — Metrics script dropped the whole row on a `gh` error or a token row without `role` (PR #123)
+- What happened: Review of the per-agent metrics change found 6 non-blocking defects: a `gh` failure on the linked issue and a `KeyError` on an incomplete token row would each lose the PR's metrics row; `phase-report` had a dead `day` key and crashed on a missing `date`; one file held five functions. Two fix rounds. The tester's FAIL was only the bot-push fallback (head pushed by github-actions), not a defect; it passed on the next commit.
+- Root cause: Tests covered the happy path. No test made an external call raise or fed a malformed input row, so the row-level failure mode surfaced only in review.
+- Prevention: check added to skill functional-test (step 5d: every external call and every parsed input file gets one test with a raised error and one with a malformed row; the rest of the output must still be produced). Regression tests for #123 landed in 5affa07.
+
 ## 2026-11-24 — HIL stop path skips the final release on interrupt; report check accepts `{}` (PR #40)
 - What happened: Hardened nightly HIL passed review with 3 findings: `Require smoke report` only checks `test -s`, so `{}` passes; a KeyboardInterrupt during the serial exchange skips the final firmware `X` (pre-existing, not fixed here); static workflow tests cannot show cancel behaviour.
 - Root cause: Stop-path tests cover only the normal return, never an interrupt mid-exchange, and the report check was tested for missing or empty files but not for content.
