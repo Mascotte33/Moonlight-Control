@@ -1,6 +1,11 @@
 import datetime
 import json
 import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from model_price import cost_usd  # noqa: E402 - sibling script, not a package
 
 ROLE_EFFORT = {"lead": "medium", "builder": "high"}
 QUIET_SECONDS = 3600
@@ -30,6 +35,10 @@ def transcript_row(role, session):
         "turns": session["turns"],
         "tokens": session["tokens"],
         "cache_read_tokens": session["cache_read_tokens"],
+        "input_tokens": session["split"]["input"],
+        "output_tokens": session["split"]["output"],
+        "cache_write_tokens": session["split"]["cache_write"],
+        "cost_usd": cost_usd(session["model"], session["split"]),
     }
 
 
@@ -45,6 +54,10 @@ def ci_row(role, run, facts):
         "turns": facts["turns"],
         "tokens": None,
         "cache_read_tokens": None,
+        "input_tokens": None,
+        "output_tokens": None,
+        "cache_write_tokens": None,
+        "cost_usd": facts.get("cost_usd"),
     }
 
 

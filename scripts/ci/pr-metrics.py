@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import re
@@ -5,8 +6,24 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from phase import phase_of  # noqa: E402 - sibling script, not a package
 from verdict import verdict_lines  # noqa: E402 - verdict.py is a sibling script, not a package
+
+
+def load_sibling(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), HERE / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+link = load_sibling("issue-link")
+timing = load_sibling("pr-timing")
+size = load_sibling("pr-size")
+escalation = load_sibling("pr-escalation")
+costs = load_sibling("agent-costs")
 
 AGENT_WORKFLOWS = ("Independent review", "Functional testing agent")
 BLOCKING_HEADER = re.compile(r"^\s*(?:#+\s*)?\**BLOCKING\b")
@@ -26,6 +43,15 @@ def gh(path: str) -> list:
         text=True,
     )
     return json.loads(out.stdout)
+
+
+def fetch_issue(repo: str, number: int | None) -> dict | None:
+    if not number:
+        return None
+    try:
+        return gh(f"repos/{repo}/issues/{number}")[0]
+    except subprocess.CalledProcessError:
+        return None
 
 
 def flatten(pages: list, key: str | None = None) -> list:
@@ -57,7 +83,13 @@ def count_blocking(body: str) -> int:
     return max(1, count)
 
 
-def summarize(info: dict, runs: list, comments: list) -> dict:
+def summarize(
+    info: dict,
+    runs: list,
+    comments: list,
+    issue: dict | None = None,
+    token_rows: list | None = None,
+) -> dict:
     ci = sorted(
         (r for r in runs if r["name"] == "CI" and r["conclusion"] != "skipped"),
         key=lambda r: r["created_at"],
@@ -67,6 +99,7 @@ def summarize(info: dict, runs: list, comments: list) -> dict:
         "pr": info["number"],
         "title": info["title"],
         "merged_at": info["merged_at"],
+        "phase": phase_of(info["merged_at"]),
         "risk": "high" if any(lb["name"] == "safety-critical" for lb in info["labels"]) else "low",
         "first_pass_ci": bool(ci) and ci[0]["conclusion"] == "success",
         "fix_rounds": max(0, len(ci) - 1),
@@ -75,6 +108,13 @@ def summarize(info: dict, runs: list, comments: list) -> dict:
         "human_comments": sum(is_human(c) for c in comments),
         "agent_runs": sum(r["name"] in AGENT_WORKFLOWS for r in runs),
     }
+    agents = costs.agent_costs(token_rows or [], info["number"], link.issue_number(info))
+    if agents:
+        row["agent_runs"] = sum(a["runs"] for a in agents.values())
+    row["agents"] = agents
+    row.update(timing.timing(info, issue, ci, comments))
+    row.update(size.size(info, issue))
+    row["escalation"] = escalation.escalation(info, row["fix_rounds"])
     row["needs_retro"] = bool(
         row["blocking_findings"]
         or row["functional_fail"]
@@ -84,13 +124,16 @@ def summarize(info: dict, runs: list, comments: list) -> dict:
     return row
 
 
-def main(pr: str) -> None:
+def main(pr: str, tokens_path: str | None = None) -> None:
     repo = os.environ["GITHUB_REPOSITORY"]
     info = gh(f"repos/{repo}/pulls/{pr}")[0]
     runs = flatten(gh(f"repos/{repo}/actions/runs?branch={info['head']['ref']}"), "workflow_runs")
     comments = flatten(gh(f"repos/{repo}/issues/{pr}/comments"))
-    print(json.dumps(summarize(info, runs, comments)))
+    number = link.issue_number(info)
+    issue = fetch_issue(repo, number)
+    text = Path(tokens_path).read_text(encoding="utf-8") if tokens_path else ""
+    print(json.dumps(summarize(info, runs, comments, issue, costs.read_token_rows(text))))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:3])
