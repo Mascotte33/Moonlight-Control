@@ -85,38 +85,49 @@ pie title Cost per agent, phase 1 (USD)
 
 Not priced: about 2.0M Haiku tokens.
 
-**Local cost per day** (tester and reviewer not included).
+![Cost per agent split by token type](docs/phase-1/cost.svg)
 
-```mermaid
-xychart-beta
-    x-axis ["11-23", "11-24", "11-25", "11-26", "11-27", "11-28", "11-29", "11-30", "12-01"]
-    y-axis "USD"
-    bar [6.81, 9.79, 32.71, 23.41, 30.94, 7.99, 6.41, 38.45, 13.65]
-```
+![Context before the first word per agent](docs/phase-1/start.svg)
 
 **What fills the context** (estimate from character counts, without system prompt, thinking and images).
 
-| Agent | Command output | Tool calls | File reads | Prompts | Model replies | Other tools |
-| --- | --- | --- | --- | --- | --- | --- |
-| Chats and other sessions (incl. Lead chats) | 36% | 23% | 5% | 18% | 6% | 12% |
-| Builder | 54% | 31% | 6% | 2% | 4% | 2% |
-| Subagents | 60% | 24% | 1% | 3% | 0% | 11% |
-| Lead (scheduled) | 76% | 11% | 5% | 1% | 6% | 0% |
+![What fills the context per agent](docs/phase-1/context.svg)
 
-**Repository at the end of phase 1** (305 files, 23125 lines; 7 files removed during the phase).
+**10 most expensive sessions.**
 
-| Folder | Files | Lines | New | Changed |
-| --- | --- | --- | --- | --- |
-| tests/ | 88 | 11813 | 81 | 2 |
-| infra/ | 91 | 3446 | 91 | 0 |
-| scripts/ | 54 | 3229 | 52 | 2 |
-| (root files) | 6 | 1454 | 1 | 5 |
-| verify/ | 17 | 1091 | 17 | 0 |
-| src/ | 15 | 783 | 8 | 2 |
-| .claude/ | 20 | 606 | 1 | 10 |
-| .github/ | 8 | 445 | 3 | 5 |
-| docs/ | 4 | 148 | 1 | 3 |
-| contract/ | 2 | 110 | 0 | 0 |
+| Session | Cost | Requests | Peak context |
+| --- | --- | --- | --- |
+| Chats and other sessions (77ddd4b1) | $63.26 | 1242 | 169k |
+| Chats and other sessions (80ee8edd) | $30.80 | 525 | 169k |
+| Chats and other sessions (47868956) | $10.96 | 442 | 167k |
+| Builder #103 (c0e9758e) | $8.39 | 161 | 218k |
+| Builder #79 (2ce89adb) | $5.42 | 118 | 176k |
+| Chats and other sessions (2b4e7ad0) | $5.28 | 123 | 166k |
+| Chats and other sessions (3e2ea09d) | $4.70 | 182 | 167k |
+| Builder #98 (b791bbee) | $3.97 | 87 | 143k |
+| Chats and other sessions (faae9b03) | $3.63 | 193 | 166k |
+| Builder #60 (7714a8af) | $3.42 | 67 | 104k |
+
+**Repository map at the end of phase 1** (305 files, 23125 lines; 7 files removed during the phase). Dot colour: green new in phase 1, orange changed, grey unchanged. Changes are commits in the phase; reads count only the Read tool, so they are low.
+
+![Repository map, top level](docs/phase-1/repo-map.svg)
+
+[Full map with every file](docs/phase-1/repo-map-full.svg) (open the raw file and zoom with the browser).
+
+**Hot files** (lines times changes plus reads).
+
+| File | Lines | Changes | Reads |
+| --- | --- | --- | --- |
+| tests/test_functional_postman.py | 1960 | 17 | 25 |
+| scripts/agents/panel.html | 565 | 9 | 3 |
+| scripts/agents/postman.ps1 | 194 | 17 | 10 |
+| infra/ansible/tests/test_tailscale_role.py | 390 | 6 | 2 |
+| tests/test_pr_gate_functional.py | 383 | 6 | 2 |
+| scripts/agents/write-panel.ps1 | 285 | 7 | 0 |
+| tests/test_ai_job_triggers.py | 241 | 6 | 2 |
+| .claude/agents/lead.md | 84 | 6 | 15 |
+| .github/workflows/functional-test.yml | 102 | 14 | 3 |
+| verify/features/lead-inbox.md | 103 | 12 | 3 |
 
 **Optimization strategy, biggest lever first.**
 1. Chats are 65% of the cost: start a new session after each topic and compact earlier (threshold lowered to 150k on 2 Dec).
