@@ -253,7 +253,7 @@ const usageText = (ag) => {
 };
 
 function liveFor(role) {
-  return live.filter((s) => (s.title || "").startsWith("[mlc:" + role + "]") && s.session_status !== "SESSION_STATUS_ARCHIVED");
+  return live.filter((s) => ((s.title || "").startsWith("[mlc:" + role + "]") || (role === "lead" && (s.title || "").startsWith("lead:"))) && s.session_status !== "SESSION_STATUS_ARCHIVED");
 }
 
 function agentsView() {

@@ -19,7 +19,7 @@ tester rerun gave no verdict: the postman already reran, put the PR under Needs 
 leaves you listening. When the run ends stay idle; the waiter's output is your next run's input.
 
 ## Messages
-Title your chat "[mlc:lead] Lead chat". All chats and agents talk through you, never to each other or to the owner directly. Every message you receive
+Title your chat "lead:phase<phase number>_successor<successor number in that phase>" (a naming title never starts a phase). All chats and agents talk through you, never to each other or to the owner directly. Every message you receive
 (inbox line or session message) that asks something or reports an end of work gets a reply to its sender in the same
 run: the next task, a decision, or "no action, because ...". A question only the owner can settle goes to Needs you
 with the `needs-human` label; tell the sender so. Never end a run with an unanswered message.
