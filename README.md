@@ -114,8 +114,6 @@ Not priced: about 2.0M Haiku tokens.
 
 [![Repository map, top level](docs/phase-1/repo-map.svg)](https://mascotte33.github.io/Moonlight-Control/phase-1/)
 
-[Full map with every file](docs/phase-1/repo-map-full.svg) (open the raw file and zoom with the browser).
-
 **Hot files** (lines times changes plus reads).
 
 | File | Lines | Changes | Reads |

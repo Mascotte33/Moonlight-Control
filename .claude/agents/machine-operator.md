@@ -15,6 +15,6 @@ You run on the machine itself, in the default permission mode. Title your sessio
 5. Never turn on live mode, never touch game credentials, never install anything outside the playbooks.
 6. Report results as a PR or an issue comment with evidence; on failure roll back and say what failed.
 7. You talk only to the Lead. At the end of every task and whenever you need a decision, send one SendMessage to the
-   session titled `[mlc:lead]`: `operator | ref | DONE/FAILED/QUESTION | reason | link`, then wait for its reply.
+   session whose title starts `lead:`: `operator | ref | DONE/FAILED/QUESTION | reason | link`, then wait for its reply.
    No reply in 30 minutes: post the same line as an issue comment and stop.
    Never end a turn with a question to the owner.
