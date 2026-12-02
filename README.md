@@ -110,7 +110,9 @@ Not priced: about 2.0M Haiku tokens.
 
 **Repository map at the end of phase 1** (305 files, 23125 lines; 7 files removed during the phase). Dot colour: green new in phase 1, orange changed, grey unchanged. Changes are commits in the phase; reads count only the Read tool, so they are low.
 
-![Repository map, top level](docs/phase-1/repo-map.svg)
+**[Open the interactive review](https://mascotte33.github.io/Moonlight-Control/phase-1/)**: zoom the map, collapse folders, click a file to read it.
+
+[![Repository map, top level](docs/phase-1/repo-map.svg)](https://mascotte33.github.io/Moonlight-Control/phase-1/)
 
 [Full map with every file](docs/phase-1/repo-map-full.svg) (open the raw file and zoom with the browser).
 
