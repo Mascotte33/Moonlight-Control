@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -16,7 +17,10 @@ def load(name):
 
 phase = load("phase")
 metrics = load("pr-metrics")
-extras = load("pr-extras")
+link = load("issue-link")
+size = load("pr-size")
+escalation = load("pr-escalation")
+costs = load("agent-costs")
 backfill = load("metrics-backfill")
 report = load("phase-report")
 
@@ -79,8 +83,8 @@ def test_size_fields():
 
 
 def test_criteria_counts_paragraph_when_no_list():
-    assert extras.count_criteria("## Acceptance criteria\nrunning it works\n") == 1
-    assert extras.count_criteria("no section") == 0
+    assert size.count_criteria("## Acceptance criteria\nrunning it works\n") == 1
+    assert size.count_criteria("no section") == 0
 
 
 def test_escalation_rung_and_outcome():
@@ -93,9 +97,9 @@ def test_escalation_rung_and_outcome():
 
 
 def test_issue_number_from_branch_or_body():
-    assert extras.issue_number(INFO) == 5
-    assert extras.issue_number({"head": {"ref": "x"}, "body": "Closes #12"}) == 12
-    assert extras.issue_number({"head": {"ref": "x"}, "body": ""}) is None
+    assert link.issue_number(INFO) == 5
+    assert link.issue_number({"head": {"ref": "x"}, "body": "Closes #12"}) == 12
+    assert link.issue_number({"head": {"ref": "x"}, "body": ""}) is None
 
 
 def token_row(role, **kw):
@@ -144,7 +148,7 @@ def test_agents_empty_without_token_rows_keeps_workflow_count():
 
 def test_read_token_rows_skips_garbage():
     text = json.dumps({"role": "lead"}) + "\nnope\n[1]\n"
-    assert extras.read_token_rows(text) == [{"role": "lead"}]
+    assert costs.read_token_rows(text) == [{"role": "lead"}]
 
 
 def test_backfill_adds_phase_once_and_keeps_other_lines():
@@ -202,7 +206,7 @@ def test_render_lists_each_group_with_cost_columns():
     assert "lead $" in text
 
 
-def test_report_reproduces_phase_1_readme_days(tmp_path):
+def test_report_counts_a_day(tmp_path):
     rows = [pr_row("2026-11-30", True, 2)] * 12
     path = tmp_path / "m.jsonl"
     path.write_text("\n".join(json.dumps(r) for r in rows))
@@ -215,3 +219,32 @@ def test_workflow_passes_tokens_and_backfills():
     assert "pr-metrics.py" in text
     assert "tokens.jsonl > " in text
     assert "metrics-backfill.py metrics.jsonl" in text
+
+
+def test_token_row_without_role_is_skipped():
+    rows = costs.read_token_rows('{"pr": 7}\n{"role": "tester", "pr": 7}\n')
+    assert list(costs.agent_costs(rows, 7, None)) == ["tester"]
+
+
+def test_unreadable_issue_still_produces_a_row(monkeypatch, capsys):
+    def fake_gh(path):
+        if "/issues/5" in path and not path.endswith("/comments"):
+            raise subprocess.CalledProcessError(1, "gh")
+        if path.endswith("/pulls/7"):
+            return [INFO]
+        if "/actions/runs" in path:
+            return [{"workflow_runs": []}]
+        return [[]]
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(metrics, "gh", fake_gh)
+    metrics.main("7")
+    row = json.loads(capsys.readouterr().out)
+    assert row["pr"] == 7
+    assert row["issue_to_merge_s"] is None
+
+
+def test_report_skips_rows_without_a_date():
+    rows = [pr_row("2026-11-24", True, 1), {"pr": 1}]
+    days = report.aggregate(rows, [{"role": "lead", "cost_usd": 1}], "day")
+    assert [d["prs"] for d in days] == [1]

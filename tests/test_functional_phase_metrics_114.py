@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from test_phase_metrics import backfill, extras, phase
+from test_phase_metrics import backfill, costs, escalation, phase
 
 ROOT = Path(__file__).parents[1]
 
@@ -22,7 +22,7 @@ def test_backfill_is_idempotent_and_keeps_bad_lines():
 
 
 def test_token_rows_skip_unparsable_lines_and_non_dicts():
-    rows = extras.read_token_rows('garbage\n[1]\n{"role": "builder", "pr": 3}\n')
+    rows = costs.read_token_rows('garbage\n[1]\n{"role": "builder", "pr": 3}\n')
     assert rows == [{"role": "builder", "pr": 3}]
 
 
@@ -32,7 +32,7 @@ def test_agent_costs_match_by_pr_or_issue_and_ignore_null_cost():
         {"role": "tester", "pr": 7, "cost_usd": None},
         {"role": "builder", "pr": 99, "cost_usd": 9},
     ]
-    agents = extras.agent_costs(rows, 7, 5)
+    agents = costs.agent_costs(rows, 7, 5)
     assert agents["builder"]["cost_usd"] == 1.25
     assert agents["builder"]["input_tokens"] == 10
     assert agents["tester"]["cost_usd"] == 0.0
@@ -54,8 +54,8 @@ def test_phase_report_cli_runs_on_metrics_without_tokens(tmp_path):
 
 
 def test_escalation_rungs():
-    assert extras.escalation({"labels": []}, 5)["rung"] == 2
-    stuck = extras.escalation({"labels": [{"name": "needs-human"}]}, 0)
+    assert escalation.escalation({"labels": []}, 5)["rung"] == 2
+    stuck = escalation.escalation({"labels": [{"name": "needs-human"}]}, 0)
     assert stuck == {"rung": 3, "outcome": "needs-human"}
 
 

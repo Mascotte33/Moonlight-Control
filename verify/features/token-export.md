@@ -31,7 +31,7 @@ Preconditions:
 
 ## Gotchas
 
-- Unpriced models (Haiku) get `cost_usd` null. Prices are in `scripts/agents/model_price.py`. Builder rows join a PR by issue number, so a PR merged before the daily export has no builder cost yet.
+- Unpriced models (Haiku) get `cost_usd` null. Prices are in `scripts/agents/model_price.py`; they are estimates, not checked against the published price list, so check them before comparing phases by cost. Builder rows join a PR by issue number, so a PR merged before the daily export has no builder cost yet.
 - Escalation rung is derived: fix rounds capped at 2, 3 with the `needs-human` label.
 - A new phase starts when its date is added to `PHASE_STARTS` in `scripts/ci/phase.py`.
 - Sessions quiet for under an hour are treated as unfinished and skipped until the next run.

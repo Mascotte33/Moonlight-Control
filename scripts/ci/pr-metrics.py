@@ -19,7 +19,11 @@ def load_sibling(name):
     return module
 
 
-extras = load_sibling("pr-extras")
+link = load_sibling("issue-link")
+timing = load_sibling("pr-timing")
+size = load_sibling("pr-size")
+escalation = load_sibling("pr-escalation")
+costs = load_sibling("agent-costs")
 
 AGENT_WORKFLOWS = ("Independent review", "Functional testing agent")
 BLOCKING_HEADER = re.compile(r"^\s*(?:#+\s*)?\**BLOCKING\b")
@@ -39,6 +43,15 @@ def gh(path: str) -> list:
         text=True,
     )
     return json.loads(out.stdout)
+
+
+def fetch_issue(repo: str, number: int | None) -> dict | None:
+    if not number:
+        return None
+    try:
+        return gh(f"repos/{repo}/issues/{number}")[0]
+    except subprocess.CalledProcessError:
+        return None
 
 
 def flatten(pages: list, key: str | None = None) -> list:
@@ -95,13 +108,13 @@ def summarize(
         "human_comments": sum(is_human(c) for c in comments),
         "agent_runs": sum(r["name"] in AGENT_WORKFLOWS for r in runs),
     }
-    agents = extras.agent_costs(token_rows or [], info["number"], extras.issue_number(info))
+    agents = costs.agent_costs(token_rows or [], info["number"], link.issue_number(info))
     if agents:
         row["agent_runs"] = sum(a["runs"] for a in agents.values())
     row["agents"] = agents
-    row.update(extras.timing(info, issue, ci, comments))
-    row.update(extras.size(info, issue))
-    row["escalation"] = extras.escalation(info, row["fix_rounds"])
+    row.update(timing.timing(info, issue, ci, comments))
+    row.update(size.size(info, issue))
+    row["escalation"] = escalation.escalation(info, row["fix_rounds"])
     row["needs_retro"] = bool(
         row["blocking_findings"]
         or row["functional_fail"]
@@ -116,10 +129,10 @@ def main(pr: str, tokens_path: str | None = None) -> None:
     info = gh(f"repos/{repo}/pulls/{pr}")[0]
     runs = flatten(gh(f"repos/{repo}/actions/runs?branch={info['head']['ref']}"), "workflow_runs")
     comments = flatten(gh(f"repos/{repo}/issues/{pr}/comments"))
-    number = extras.issue_number(info)
-    issue = gh(f"repos/{repo}/issues/{number}")[0] if number else None
+    number = link.issue_number(info)
+    issue = fetch_issue(repo, number)
     text = Path(tokens_path).read_text(encoding="utf-8") if tokens_path else ""
-    print(json.dumps(summarize(info, runs, comments, issue, extras.read_token_rows(text))))
+    print(json.dumps(summarize(info, runs, comments, issue, costs.read_token_rows(text))))
 
 
 if __name__ == "__main__":
