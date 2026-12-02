@@ -5,7 +5,10 @@ Once a day the Windows PC appends one row per finished lead, builder, tester or 
 
 ## Sub-features
 
-- `tokens-rows` each row has run_id, date, role, issue, pr, model, effort, turns, tokens, cache_read_tokens.
+- `tokens-rows` each row has run_id, date, role, issue, pr, model, effort, turns, tokens, cache_read_tokens, input_tokens, output_tokens, cache_write_tokens, cost_usd (lead and builder: token split times model price; tester and reviewer: CI `total_cost_usd`).
+- `metrics-phase` every `metrics.jsonl` row has `phase`; old rows are backfilled on the next merge.
+- `metrics-agents` a merged PR's row has `agents` (per role: runs, token split, cost_usd, models, efforts), `agent_runs`, time (`issue_to_merge_s`, `queue_s`, `ci_wait_s`, `verdict_wait_s`), size (`files_changed`, `lines_changed`, `acceptance_criteria`) and `escalation` (`rung` 0 to 3, `outcome`).
+- `metrics-report` `python3 scripts/ci/phase-report.py metrics.jsonl [--tokens tokens.jsonl]` prints per phase and per day: PRs, first-run green, fix rounds, blocking, functional FAIL, cost per agent. No model.
 - `tokens-idempotent` a second run adds 0 rows.
 - `tokens-no-text` rows carry no prompt or transcript text.
 - `tokens-task` Task Scheduler runs `Moonlight Control Token Export` daily at 03:00.
@@ -23,10 +26,14 @@ Preconditions:
 
 - **Row building.** Run `uv run pytest -q tests/test_token_export.py`; all pass.
 - **Idempotent publish.** The tests publish twice into a local bare repository and assert the second run adds 0 rows.
+- **Metrics fields and report.** Run `uv run pytest -q tests/test_phase_metrics.py`; all pass. Then `git show origin/agent-data:metrics.jsonl > /tmp/m.jsonl && python3 scripts/ci/phase-report.py /tmp/m.jsonl`; the per-day rows for 24 to 30 Nov match the README phase 1 table.
 - **Safety.** Run `mlc-verify http /state tokens-state`; `live_mode` is `false` and the export did not touch the bot.
 
 ## Gotchas
 
+- Unpriced models (Haiku) get `cost_usd` null. Prices are in `scripts/agents/model_price.py`. Builder rows join a PR by issue number, so a PR merged before the daily export has no builder cost yet.
+- Escalation rung is derived: fix rounds capped at 2, 3 with the `needs-human` label.
+- A new phase starts when its date is added to `PHASE_STARTS` in `scripts/ci/phase.py`.
 - Sessions quiet for under an hour are treated as unfinished and skipped until the next run.
 - Tester and reviewer rows have `null` tokens: CI logs only report turns.
 - CI runs that report no turns are remembered in `skipped-ci-runs.json` next to the clone and not re-fetched.

@@ -18,6 +18,7 @@ def load(name):
 rows = load("token-rows")
 tokens = load("agent-tokens")
 export = load("export-tokens")
+price = load("model_price")
 
 BUILDER_PROMPT = "You are the builder agent. Implement issue #17 with private text hunter2"
 
@@ -88,6 +89,10 @@ def test_builder_row_has_the_documented_fields_and_no_prompt_text(tmp_path):
         "turns": 2,
         "tokens": 163,
         "cache_read_tokens": 100,
+        "input_tokens": 11,
+        "output_tokens": 22,
+        "cache_write_tokens": 30,
+        "cost_usd": 0.0008,
     }
     assert "hunter2" not in json.dumps(row)
 
@@ -124,6 +129,7 @@ def test_run_log_facts_reads_model_turns_effort_and_pr():
         "turns": 6,
         "effort": "high",
         "pr": 16,
+        "cost_usd": None,
     }
 
 
@@ -133,6 +139,7 @@ def test_run_log_facts_missing_values_are_none():
         "turns": None,
         "effort": None,
         "pr": None,
+        "cost_usd": None,
     }
 
 
@@ -320,3 +327,35 @@ def test_run_whose_log_failed_once_is_exported_by_the_next_collect():
     assert export.collect(rows, fake, set(), skipped, 0) == []
     assert skipped == set()
     assert [row["run_id"] for row in export.collect(rows, fake, set(), skipped, 0)] == ["ci-1"]
+
+
+def test_run_log_facts_reads_the_ci_cost():
+    log = 'x "total_cost_usd": 0.5\nx "total_cost_usd": 1.25\n'
+    assert tokens.run_log_facts(log)["cost_usd"] == 1.25
+
+
+def test_ci_row_keeps_ci_cost_and_has_no_token_split():
+    facts = {"pr": 4, "model": "m", "effort": "high", "turns": 3, "cost_usd": 0.75}
+    row = rows.ci_row("reviewer", {"databaseId": 9, "createdAt": "2026-11-24T10:00:00Z"}, facts)
+    assert row["cost_usd"] == 0.75
+    assert row["input_tokens"] is None
+
+
+def test_unpriced_model_has_no_dollar_cost(tmp_path):
+    path = tmp_path / "h.jsonl"
+    transcript(path)
+    text = path.read_text().replace("claude-opus-5-5", "claude-haiku-4")
+    path.write_text(text)
+    row = rows.transcript_row("builder", tokens.session_usage(str(path)))
+    assert row["cost_usd"] is None
+    assert row["output_tokens"] == 22
+
+
+def test_sonnet_price_applies_to_the_split():
+    split = {
+        "input": 1_000_000,
+        "output": 1_000_000,
+        "cache_write": 1_000_000,
+        "cache_read": 1_000_000,
+    }
+    assert price.cost_usd("claude-sonnet-5-5", split) == 16.1

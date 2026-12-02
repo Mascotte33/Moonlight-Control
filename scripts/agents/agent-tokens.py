@@ -10,6 +10,12 @@ LEAD_GLOB = "/mnt/c/Users/*/.claude/projects/C--Users-*-moonlight-control/*.json
 BUILDER_GLOB = os.path.expanduser("~/.claude/projects/-root-mlc-builder-*/*.jsonl")
 CACHE = os.path.expanduser("~/.mlc-ci-costs.json")
 CI_ROLES = {"tester": "functional-test.yml", "reviewer": "review.yml"}
+SPLIT_FIELDS = {
+    "input": "input_tokens",
+    "output": "output_tokens",
+    "cache_write": "cache_creation_input_tokens",
+    "cache_read": "cache_read_input_tokens",
+}
 SYNTHETIC_MODEL = "<synthetic>"
 USAGE_KEYS = (
     "input_tokens",
@@ -20,7 +26,8 @@ USAGE_KEYS = (
 
 
 def session_usage(path):
-    seen, total, cache_read, first_prompt = set(), 0, 0, ""
+    seen, total, first_prompt = set(), 0, ""
+    split = dict.fromkeys(SPLIT_FIELDS, 0)
     model, ended = None, None
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
@@ -42,13 +49,15 @@ def session_usage(path):
             if msg.get("model") != SYNTHETIC_MODEL:
                 model = msg.get("model") or model
             ended = row.get("timestamp") or ended
-            cache_read += usage.get("cache_read_input_tokens") or 0
+            for key, field in SPLIT_FIELDS.items():
+                split[key] += usage.get(field) or 0
             total += sum(usage.get(k) or 0 for k in USAGE_KEYS)
     return {
         "session_id": os.path.splitext(os.path.basename(path))[0],
         "prompt": first_prompt,
         "tokens": total,
-        "cache_read_tokens": cache_read,
+        "cache_read_tokens": split["cache_read"],
+        "split": split,
         "turns": len(seen),
         "model": model,
         "ended": ended,
@@ -104,13 +113,17 @@ def run_log_facts(log):
         "turns": first(r'"num_turns":\s*(\d+)', int),
         "effort": first(r"--effort (\w+)", str),
         "pr": first(r"\bPR: (\d+)", int),
+        "cost_usd": run_cost_from_log(log),
     }
 
 
-def run_cost(run_id):
-    log = run_log(run_id) or ""
+def run_cost_from_log(log):
     costs = [float(c) for c in re.findall(r'"total_cost_usd":\s*([0-9.]+)', log)]
-    return round(max(costs), 4) if costs else 0.0
+    return round(max(costs), 4) if costs else None
+
+
+def run_cost(run_id):
+    return run_cost_from_log(run_log(run_id) or "") or 0.0
 
 
 def finished_runs(workflow):

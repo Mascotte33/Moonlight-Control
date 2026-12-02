@@ -1,0 +1,217 @@
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+CI = Path(__file__).parents[1] / "scripts" / "ci"
+sys.path.insert(0, str(CI))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), CI / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+phase = load("phase")
+metrics = load("pr-metrics")
+extras = load("pr-extras")
+backfill = load("metrics-backfill")
+report = load("phase-report")
+
+INFO = {
+    "number": 7,
+    "title": "t",
+    "created_at": "2026-11-24T10:00:00Z",
+    "merged_at": "2026-11-24T12:00:00Z",
+    "labels": [],
+    "head": {"ref": "claude/issue-5"},
+    "body": "",
+    "changed_files": 3,
+    "additions": 10,
+    "deletions": 4,
+}
+ISSUE = {
+    "created_at": "2026-11-24T08:00:00Z",
+    "body": "Goal: x\n\n## Acceptance criteria\n- one\n- two\n\n## Files\n- a.py\n",
+}
+
+
+def ci_run(created, updated, conclusion="success"):
+    return {"name": "CI", "conclusion": conclusion, "created_at": created, "updated_at": updated}
+
+
+def test_phase_of_dates():
+    assert phase.phase_of("2026-11-22T10:00:00Z") == 0
+    assert phase.phase_of("2026-11-23T00:00:00Z") == 1
+    assert phase.phase_of("2026-12-30T00:00:00Z") == 1
+
+
+def test_row_carries_phase():
+    assert metrics.summarize(INFO, [], [])["phase"] == 1
+
+
+def test_time_fields():
+    runs = [ci_run("2026-11-24T10:30:00Z", "2026-11-24T10:40:00Z")]
+    comments = [
+        {"body": "REVIEW: APPROVE", "user": {"type": "Bot"}, "created_at": "2026-11-24T11:00:00Z"}
+    ]
+    row = metrics.summarize(INFO, runs, comments, ISSUE)
+    assert row["issue_to_merge_s"] == 4 * 3600
+    assert row["queue_s"] == 2 * 3600
+    assert row["ci_wait_s"] == 600
+    assert row["verdict_wait_s"] == 1200
+
+
+def test_time_fields_are_null_without_issue():
+    row = metrics.summarize(INFO, [], [])
+    assert row["issue_to_merge_s"] is None
+    assert row["queue_s"] is None
+    assert row["verdict_wait_s"] is None
+
+
+def test_size_fields():
+    row = metrics.summarize(INFO, [], [], ISSUE)
+    assert row["files_changed"] == 3
+    assert row["lines_changed"] == 14
+    assert row["acceptance_criteria"] == 2
+
+
+def test_criteria_counts_paragraph_when_no_list():
+    assert extras.count_criteria("## Acceptance criteria\nrunning it works\n") == 1
+    assert extras.count_criteria("no section") == 0
+
+
+def test_escalation_rung_and_outcome():
+    runs = [ci_run("1", "1", "failure"), ci_run("2", "2"), ci_run("3", "3"), ci_run("4", "4")]
+    row = metrics.summarize(INFO, runs, [])
+    assert row["escalation"] == {"rung": 2, "outcome": "merged"}
+    stuck = dict(INFO, labels=[{"name": "needs-human"}])
+    assert metrics.summarize(stuck, runs, [])["escalation"] == {"rung": 3, "outcome": "needs-human"}
+    assert metrics.summarize(INFO, [ci_run("1", "1")], [])["escalation"]["rung"] == 0
+
+
+def test_issue_number_from_branch_or_body():
+    assert extras.issue_number(INFO) == 5
+    assert extras.issue_number({"head": {"ref": "x"}, "body": "Closes #12"}) == 12
+    assert extras.issue_number({"head": {"ref": "x"}, "body": ""}) is None
+
+
+def token_row(role, **kw):
+    base = {
+        "run_id": role,
+        "role": role,
+        "issue": None,
+        "pr": None,
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "input_tokens": 1,
+        "output_tokens": 2,
+        "cache_read_tokens": 3,
+        "cache_write_tokens": 4,
+        "cost_usd": 0.5,
+    }
+    return {**base, **kw}
+
+
+def test_agents_filled_from_token_rows_and_agent_runs_counted():
+    tokens = [
+        token_row("builder", issue=5),
+        token_row("builder", issue=5, run_id="b2", model="claude-sonnet-5-5"),
+        token_row("reviewer", pr=7, input_tokens=None, cost_usd=0.25),
+        token_row("builder", issue=99),
+    ]
+    row = metrics.summarize(INFO, [], [], ISSUE, tokens)
+    builder = row["agents"]["builder"]
+    assert builder["runs"] == 2
+    assert builder["input_tokens"] == 2
+    assert builder["output_tokens"] == 4
+    assert builder["cache_read_tokens"] == 6
+    assert builder["cache_write_tokens"] == 8
+    assert builder["cost_usd"] == 1.0
+    assert builder["models"] == ["claude-opus-5-5", "claude-sonnet-5-5"]
+    assert builder["efforts"] == ["high"]
+    assert row["agents"]["reviewer"]["cost_usd"] == 0.25
+    assert row["agent_runs"] == 3
+
+
+def test_agents_empty_without_token_rows_keeps_workflow_count():
+    row = metrics.summarize(INFO, [{"name": "Independent review", "conclusion": "success"}], [])
+    assert row["agents"] == {}
+    assert row["agent_runs"] == 1
+
+
+def test_read_token_rows_skips_garbage():
+    text = json.dumps({"role": "lead"}) + "\nnope\n[1]\n"
+    assert extras.read_token_rows(text) == [{"role": "lead"}]
+
+
+def test_backfill_adds_phase_once_and_keeps_other_lines():
+    old = json.dumps({"pr": 1, "merged_at": "2026-11-24T10:00:00Z"})
+    new = json.dumps({"pr": 2, "merged_at": "2026-11-24T10:00:00Z", "phase": 9})
+    out = backfill.backfill(f"{old}\ngarbage\n{new}\n")
+    lines = out.splitlines()
+    assert json.loads(lines[0])["phase"] == 1
+    assert lines[1] == "garbage"
+    assert json.loads(lines[2])["phase"] == 9
+    assert backfill.backfill(out) == out
+
+
+def pr_row(day, green, rounds, blocking=0, fail=0):
+    return {
+        "merged_at": f"{day}T10:00:00Z",
+        "first_pass_ci": green,
+        "fix_rounds": rounds,
+        "blocking_findings": blocking,
+        "functional_fail": fail,
+    }
+
+
+def test_aggregate_per_day_and_phase():
+    rows = [
+        pr_row("2026-11-24", True, 1),
+        pr_row("2026-11-24", False, 3, 2, 1),
+        pr_row("2026-11-25", True, 0),
+    ]
+    tokens = [
+        {"date": "2026-11-24", "role": "builder", "cost_usd": 1.5},
+        {"date": "2026-11-24", "role": "builder", "cost_usd": 0.5},
+        {"date": "2026-11-25", "role": "lead", "cost_usd": 2.0},
+        {"date": "2026-11-25", "role": "tester", "cost_usd": None},
+    ]
+    days = report.aggregate(rows, tokens, "day")
+    assert days[0]["prs"] == 2
+    assert days[0]["first_run_green"] == 1
+    assert days[0]["fix_rounds"] == 4
+    assert days[0]["fix_rounds_per_pr"] == 2.0
+    assert days[0]["blocking_findings"] == 2
+    assert days[0]["functional_fail"] == 1
+    assert days[0]["cost"]["builder"] == 2.0
+    assert days[1]["cost"]["lead"] == 2.0
+    phases = report.aggregate(rows, tokens, "phase")
+    assert phases[0]["group"] == 1
+    assert phases[0]["prs"] == 3
+    assert phases[0]["cost"] == {"lead": 2.0, "builder": 2.0, "tester": 0.0, "reviewer": 0.0}
+
+
+def test_render_lists_each_group_with_cost_columns():
+    rows = report.aggregate([pr_row("2026-11-24", True, 1)], [], "day")
+    text = report.render("day", rows)
+    assert "2026-11-24 | 1 | 1 of 1 | 1 | 1.0 | 0 | 0 |" in text
+    assert "lead $" in text
+
+
+def test_report_reproduces_phase_1_readme_days(tmp_path):
+    rows = [pr_row("2026-11-30", True, 2)] * 12
+    path = tmp_path / "m.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows))
+    days = report.aggregate(report.read_rows(path.read_text()), [], "day")
+    assert (days[0]["prs"], days[0]["first_run_green"], days[0]["fix_rounds"]) == (12, 12, 24)
+
+
+def test_workflow_passes_tokens_and_backfills():
+    text = (Path(__file__).parents[1] / ".github/workflows/retro-data.yml").read_text()
+    assert "pr-metrics.py" in text
+    assert "tokens.jsonl > " in text
+    assert "metrics-backfill.py metrics.jsonl" in text
