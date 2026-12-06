@@ -1,0 +1,105 @@
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+from postman_helpers import (
+    AGENTS,
+    LATER,
+    PWSH,
+    not_stalled,
+    pr,
+)
+
+pytestmark = pytest.mark.skipif(PWSH is None, reason="pwsh not installed")
+
+
+def test_needs_human_pr_is_not_merged(stack):
+    run, _, _, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["labels"] = [{"name": "needs-human"}]
+    run([p])
+    assert not (data / "merged.txt").exists()
+
+
+def test_needs_human_tells_lead_and_owner_once_per_labelling(stack):
+    run, _, inbox, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["labels"] = [{"name": "needs-human"}]
+    p["comments"].append(
+        {"createdAt": LATER, "body": "needs-human: Lead: edit .claude/settings.json\nmore"}
+    )
+    held = [{"number": 29, "title": "Two disagreements", "url": "i29"}]
+    run([p], issues_json=json.dumps(held))
+    run([p])
+    toasts = (data / "toasts.txt").read_text().splitlines()
+    assert toasts == [
+        "Moonlight Control needs you: PR #15 | needs-human: Lead: edit .claude/settings.json | https://example.test/pull/15",
+        "Moonlight Control needs you: issue #29 | Two disagreements | i29",
+    ]
+    asked = [m.split(" | ")[1:3] for m in inbox()]
+    assert asked == [["PR #15", "NEEDS-HUMAN"], ["issue #29", "NEEDS-HUMAN"]]
+    run([pr(review="APPROVE")], issues_json="[]")
+    run([p])
+    assert len((data / "toasts.txt").read_text().splitlines()) == 3
+
+
+def test_needs_human_not_repeated_when_issue_list_fails(stack):
+    run, _, _, data, *_ = stack
+    p = pr()
+    p["labels"] = [{"name": "needs-human"}]
+    run([p])
+    (data / "issues.json").write_text("")
+    run([p])
+    assert len((data / "toasts.txt").read_text().splitlines()) == 1
+
+
+def test_safety_critical_green_pr_merges_like_any_other(stack):
+    run, _, _, data, *_ = stack
+    p = pr(review="APPROVE", test="PASS")
+    p["labels"] = [{"name": "safety-critical"}]
+    run([p])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+
+
+def test_needs_human_not_repeated_when_gh_issue_list_exits_nonzero(stack):
+    run, _, inbox, data, _, _, env = stack
+    gh = Path(env["PATH"].split(":")[0]) / "gh"
+    gh.write_text(
+        gh.read_text().replace(
+            f'"issue list") [ -e "{data}/gh-down" ]',
+            f'"issue list") [ -e "{data}/issues-down" ]',
+        )
+    )
+    p = pr()
+    p["labels"] = [{"name": "needs-human"}]
+    held = [{"number": 29, "title": "Two disagreements", "url": "i29"}]
+    run([p], issues_json=json.dumps(held))
+    (data / "issues-down").write_text("")
+    run([p])
+    (data / "issues-down").unlink()
+    run([p], issues_json=json.dumps(held))
+    assert len((data / "toasts.txt").read_text().splitlines()) == 2
+    assert len([m for m in not_stalled(inbox()) if "| board |" not in m]) == 2
+
+
+def test_notify_user_unicode_quote_in_title_is_data_not_code(tmp_path):
+    script = AGENTS / "notify-user.ps1"
+    probe = (
+        "function Start-Process { param($f, $WindowStyle, $ArgumentList)"
+        " $e = $ArgumentList[-1];"
+        " $c = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($e));"
+        " $c = $c.Replace('Add-Type -AssemblyName PresentationFramework',"
+        " 'Write-Output \"T=$Title\"; return');"
+        " Invoke-Expression $c };"
+        f" & '{script}' -Title \"x\u2019; Write-Output INJECTED; \u2019\" -Text t -Url https://github.com/a"
+    )
+    out = subprocess.run(  # noqa: S603 - fixed argv
+        [PWSH, "-NoProfile", "-Command", probe],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+    ).stdout
+    assert "INJECTED" not in out.replace("; Write-Output INJECTED; ", "")
+    assert "T=x\u2019; Write-Output INJECTED; \u2019" in out

@@ -82,7 +82,7 @@ Preconditions:
 - A fresh launch of `hunt`; doctor passes. The postman runs against a fake `gh`, so the proof is the test suite;
   the bot is only checked to be untouched.
 
-- **All cases.** `uv run pytest -q tests/test_functional_postman.py` (PowerShell 5.1 or pwsh required).
+- **All cases.** `uv run pytest -q tests/test_functional_postman_*.py` (PowerShell 5.1 or pwsh required).
 - **Escalation policy.** `uv run pytest -q tests/test_escalation_policy.py` drives `escalation.ps1` and
   `ci-colour.ps1` with plain data and an empty `PATH`.
 - **Safety.** `mlc-verify http /state lead-inbox-state`; `live_mode` is `false`.

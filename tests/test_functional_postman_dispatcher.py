@@ -1,0 +1,107 @@
+import json
+
+import pytest
+from postman_helpers import (
+    PWSH,
+    READY_BODY,
+    board,
+)
+
+pytestmark = pytest.mark.skipif(PWSH is None, reason="pwsh not installed")
+
+
+def test_dispatcher_starts_ready_issues_up_to_two_slots(stack):
+    run, started, inbox, data, *_ = stack
+    run(
+        board_json=board(
+            (21, "Backlog", READY_BODY),
+            (22, "Ready", READY_BODY),
+            (23, "Ready", READY_BODY),
+            (24, "Ready", READY_BODY),
+        )
+    )
+    assert started() == ["22 0", "23 0"]
+    edits = (data / "edits.txt").read_text()
+    assert "--id item-22" in edits and "--id item-23" in edits and "item-24" not in edits
+    assert "e686d272" in edits
+    assert sum("| READY | builder started from the board" in m for m in inbox()) == 2
+
+
+def test_dispatcher_fills_only_free_slots(stack):
+    run, started, *_ = stack
+    run(running_txt="13\n", board_json=board((22, "Ready", READY_BODY), (23, "Ready", READY_BODY)))
+    assert started() == ["22 0"]
+    started_before = started()
+    run(running_txt="13\n22\n", board_json=board((23, "Ready", READY_BODY)))
+    assert started() == started_before
+
+
+def test_dispatcher_sends_an_issue_without_definition_of_ready_back(stack):
+    run, started, inbox, data, *_ = stack
+    run(board_json=board((25, "Ready", "## Acceptance criteria\n- x works\n")))
+    assert started() == []
+    assert "950dcb0a" in (data / "edits.txt").read_text()
+    assert any(
+        "issue #25 | SKIPPED | not ready, missing a test, a file scope" in m for m in inbox()
+    )
+
+
+def test_dispatcher_skips_an_issue_whose_builder_already_runs(stack):
+    run, started, inbox, data, *_ = stack
+    run(running_txt="22\n", board_json=board((22, "Ready", READY_BODY)))
+    assert started() == []
+    assert not (data / "edits.txt").exists()
+    assert inbox() == []
+
+
+def test_dispatcher_starts_nothing_when_the_board_move_fails(stack):
+    run, started, inbox, data, *_ = stack
+    (data / "edit-down").write_text("")
+    run(board_json=board((22, "Ready", READY_BODY), (25, "Ready", "## Acceptance criteria\n")))
+    assert started() == []
+    assert inbox() == []
+
+
+def test_dispatcher_does_not_count_latest_as_a_test(stack):
+    run, started, inbox, *_ = stack
+    body = "## Acceptance criteria\n- use the latest image\n\n## Files\n- a.py\n"
+    run(board_json=board((26, "Ready", body)))
+    assert started() == []
+    assert any("issue #26 | SKIPPED | not ready, missing a test" in m for m in inbox())
+
+
+def test_dispatcher_ignores_issues_from_other_repos(stack):
+    run, started, inbox, *_ = stack
+    other = json.loads(board((27, "Ready", READY_BODY)))
+    other["items"][0]["content"]["repository"] = "someone/else"
+    run(board_json=json.dumps(other))
+    assert started() == []
+    assert inbox() == []
+
+
+def test_dispatcher_does_nothing_when_the_board_is_unreachable(stack):
+    run, started, inbox, data, *_ = stack
+    (data / "board.json").write_text("")
+    run()
+    assert started() == []
+    assert not any("dispatcher" in m for m in inbox())
+
+
+def test_dispatcher_skipped_issue_does_not_use_a_slot(stack):
+    run, started, inbox, data, *_ = stack
+    run(
+        board_json=board(
+            (31, "Ready", "no sections"),
+            (32, "Ready", READY_BODY),
+            (33, "Ready", READY_BODY),
+        )
+    )
+    assert started() == ["32 0", "33 0"]
+    assert any("issue #31 | SKIPPED" in m for m in inbox())
+
+
+def test_dispatcher_ignores_issues_not_in_ready(stack):
+    run, started, inbox, data, *_ = stack
+    run(board_json=board((41, "In progress", READY_BODY), (42, "Review", READY_BODY)))
+    assert started() == []
+    assert inbox() == []

@@ -88,7 +88,7 @@ Preconditions:
   `test_action`/`review_action`: patch-id carry on a merge of main (and `agent` when the merge edits the patch),
   own-head carry of the parent's test and review (and `agent` without a trusted parent verdict), `fallback` for a bot head,
   `none` for a head verdict, a draft and a head without green CI, and `skip`.
-- **Merge needs CI.** `uv run pytest -q tests/test_functional_postman.py -k "skipped_ci or another_workflow or
+- **Merge needs CI.** `uv run pytest -q tests/test_functional_postman_*.py -k "skipped_ci or another_workflow or
   skipped_draft_run"` runs postman with SKIPPED-only CI, a green check from another workflow, and a skipped
   draft run beside a green ready run.
 - **Verdict rule.** `uv run pytest -q tests/test_verdict.py` drives `verdict.py` through stdin/stdout: every

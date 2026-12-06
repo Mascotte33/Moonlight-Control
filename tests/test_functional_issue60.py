@@ -1,8 +1,8 @@
 import json
 
+import postman_helpers
 import pytest
-import test_functional_postman
-from test_functional_postman import pr as postman_pr
+from postman_helpers import pr as postman_pr
 from test_pr_gate_functional import OWN, PARENT_TESTED, run_gate
 from workflow_steps import fires, steps
 
@@ -68,7 +68,7 @@ def test_tests_directory_match_edges(tmp_path, write, own):
 
 @pytest.fixture
 def postman(tmp_path):
-    return test_functional_postman.stack.__wrapped__(tmp_path)
+    return postman_helpers.build_stack(tmp_path)
 
 
 INFRA_BODY = (

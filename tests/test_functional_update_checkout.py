@@ -3,7 +3,7 @@ import os
 import subprocess
 
 import pytest
-from test_functional_postman import (
+from postman_helpers import (
     GIT,
     PWSH,
     _checkout_msgs,
@@ -11,9 +11,6 @@ from test_functional_postman import (
     _postman_checkout,
     usage,
 )
-from test_functional_postman import stack as postman_stack
-
-stack = postman_stack
 
 pytestmark = pytest.mark.skipif(PWSH is None or GIT is None, reason="pwsh or git not installed")
 
@@ -125,7 +122,7 @@ def test_staged_and_modified_files_count_as_dirty(stack, tmp_path):
 
 
 def test_update_never_drops_local_changes_or_calls_wsl():
-    from test_functional_postman import AGENTS
+    from postman_helpers import AGENTS
 
     text = (AGENTS / "update-checkout.ps1").read_text().lower()
     for banned in ("reset", "clean", "stash", "checkout -f", "--force", "wsl"):

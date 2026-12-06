@@ -4,10 +4,7 @@ import shutil
 import subprocess
 
 import pytest
-from test_functional_postman import AGENTS, PWSH, pr
-from test_functional_postman import stack as postman_stack
-
-stack = postman_stack
+from postman_helpers import AGENTS, PWSH, pr
 
 pytestmark = pytest.mark.skipif(PWSH is None, reason="pwsh not installed")
 
