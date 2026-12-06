@@ -116,3 +116,46 @@ def test_read_lessons_and_events(tmp_path):
 def test_malformed_rows_are_skipped():
     assert qm.read_rows('{"a": 1}\nnot json\n[1]\n') == [{"a": 1}]
     assert qm.merged_rows([{"merged_at": None}, {"pr": 1}]) == []
+
+
+def test_classification_avoids_substring_false_positives():
+    assert fc.classify("the author renamed things") == "other"
+    assert fc.classify("an important change") == "other"
+    assert fc.classify("release notes missing") == "other"
+    assert fc.classify("stop does not release inputs") == "safety"
+
+
+def test_inbox_reads_done_folder_and_bad_encoding(tmp_path):
+    (tmp_path / "done").mkdir()
+    (tmp_path / "done" / "20261124-101010-111-PR1.msg").write_bytes(
+        b"postman | PR #1 | INFRA | caf\xe9 | "
+    )
+    events = qm.read_events(tmp_path)
+    assert [e["result"] for e in events] == ["INFRA"]
+    assert qm.infra_failures(events, "day") == {"2026-11-24": 1}
+
+
+def test_known_zero_interventions_is_not_unknown():
+    table = qm.measures(
+        [row(1, "2026-11-24", human_comments=0, blocking_findings=0)], [], [], None, "day"
+    )
+    assert table[0]["human_interventions"] == "none"
+
+
+def test_row_missing_human_comments_counts_unknown_not_zero():
+    rows = [row(1, "2026-11-24", human_comments=2), row(2, "2026-11-24")]
+    assert qm.interventions(rows, None, "day") == {"2026-11-24": {"pr-comment": 2, "unknown": 1}}
+
+
+def test_regression_title_is_not_a_fix_and_other_lessons_do_not_repeat():
+    rows = [row(1, "2026-11-24"), {**row(2, "2026-11-25"), "title": "Add regression test for #1"}]
+    assert pm.needing_followup(rows) == set()
+    lessons = [{"date": "2026-11-20", "title": "x", "type": "other"}]
+    table = qm.measures(
+        [row(3, "2026-11-25", finding_types={"other": 4})], lessons, None, None, "day"
+    )
+    assert table[0]["lesson_repeats"] == "repeats 0"
+    assert (
+        qm.lesson_table([row(3, "2026-11-25", finding_types={"other": 4})], lessons)[0]["repeats"]
+        == "unknown"
+    )

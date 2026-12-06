@@ -3,6 +3,7 @@ import importlib.util
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -37,8 +38,16 @@ def read_rows(text):
     return rows
 
 
+def valid_day(value):
+    try:
+        date.fromisoformat(value[:10])
+    except (TypeError, ValueError):
+        return False
+    return isinstance(value, str) and len(value) >= 10
+
+
 def merged_rows(rows):
-    return [r for r in rows if isinstance(r.get("merged_at"), str) and len(r["merged_at"]) >= 10]
+    return [r for r in rows if valid_day(r.get("merged_at"))]
 
 
 def keys(day):
@@ -62,8 +71,9 @@ def read_events(directory):
     if directory is None:
         return None
     events = []
-    for path in sorted(Path(directory).glob("*.msg")):
-        parts = [p.strip() for p in path.read_text(encoding="utf-8").split("|")]
+    for path in sorted(Path(directory).rglob("*.msg")):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        parts = [p.strip() for p in text.split("|")]
         stamp = path.name[:8]
         if len(parts) < 3 or not stamp.isdigit():
             continue
@@ -76,17 +86,24 @@ def is_infra(event):
     return event["result"] == "INFRA" or event["ref"] in INFRA_REFS
 
 
+def count_of(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
 def interventions(rows, direct, by):
-    if direct is None and not any("human_comments" in r for r in rows):
-        return {}
+    if direct is None and all(count_of(r.get("human_comments")) is None for r in rows):
+        return None
     out = {}
     for row in rows:
-        if "human_comments" in row and row["human_comments"]:
-            bucket = out.setdefault(keys(row["merged_at"])[by], {})
-            bucket["pr-comment"] = bucket.get("pr-comment", 0) + row["human_comments"]
+        bucket = out.setdefault(keys(row["merged_at"])[by], {})
+        count = count_of(row.get("human_comments"))
+        if count is None:
+            bucket[UNKNOWN] = bucket.get(UNKNOWN, 0) + 1
+        elif count:
+            bucket["pr-comment"] = bucket.get("pr-comment", 0) + count
     for change in direct or []:
-        day = str(change.get("date") or "")
-        if len(day) < 10:
+        day = change.get("date")
+        if not valid_day(day):
             continue
         reason = change.get("reason") or change.get("kind") or change.get("by") or "unspecified"
         bucket = out.setdefault(keys(day)[by], {})
@@ -109,7 +126,9 @@ def types_of(row):
     counts = row.get("finding_types")
     if counts is None and row.get("blocking_findings") == 0:
         return {}
-    return counts
+    if isinstance(counts, dict) and all(count_of(n) is not None for n in counts.values()):
+        return counts
+    return None
 
 
 def finding_types(rows, by):
@@ -135,7 +154,7 @@ def lesson_repeats(rows, lessons, by):
             bucket[UNKNOWN] = bucket.get(UNKNOWN, 0) + 1
             continue
         day = row["merged_at"][:10]
-        known = {x["type"] for x in lessons if x["date"] < day}
+        known = {x["type"] for x in lessons if x["date"] < day and x["type"] != "other"}
         bucket["repeats"] += sum(n for kind, n in counts.items() if kind in known)
     return out
 
@@ -145,7 +164,7 @@ def lesson_table(rows, lessons):
     for lesson in lessons:
         later = [r for r in rows if r["merged_at"][:10] > lesson["date"]]
         known = [r for r in later if types_of(r) is not None]
-        if not later or not known:
+        if lesson["type"] == finding_class.OTHER or not known:
             table.append({**lesson, "repeats": UNKNOWN})
             continue
         count = sum(types_of(r).get(lesson["type"], 0) for r in known)
@@ -156,13 +175,11 @@ def lesson_table(rows, lessons):
 
 
 def post_merge_fixes(rows, by):
-    if not rows:
-        return {}
     hit = post_merge.needing_followup(rows)
     out = {}
     for row in rows:
         name = keys(row["merged_at"])[by]
-        out[name] = out.get(name, 0) + (row["pr"] in hit)
+        out[name] = out.get(name, 0) + (row.get("pr") in hit)
     return out
 
 
@@ -180,28 +197,22 @@ def cell(source, name, empty=0):
 
 def measures(rows, lessons, direct, events, by):
     rows = merged_rows(rows)
-    names = {keys(r["merged_at"])[by] for r in rows}
-    sources = [infra_failures(events, by), interventions(rows, direct, by)]
-    for source in sources:
-        names |= set(source or {})
-    for change in direct or []:
-        if len(str(change.get("date") or "")) >= 10:
-            names.add(keys(str(change["date"]))[by])
-    human = interventions(rows, direct, by) if (direct is not None or rows) else None
+    human = interventions(rows, direct, by)
     infra = infra_failures(events, by)
     types = finding_types(rows, by)
     repeats = lesson_repeats(rows, lessons, by)
     fixes = post_merge_fixes(rows, by)
+    names = set(types) | set(human or {}) | set(infra or {})
     out = []
-    for name in sorted(names, key=str):
+    for name in sorted(names):
         out.append(
             {
                 "group": name,
-                "human_interventions": cell(human or None, name),
-                "finding_types": cell(types or None, name),
+                "human_interventions": cell(human, name),
+                "finding_types": cell(types, name, UNKNOWN),
                 "infra_failures": cell(infra, name),
-                "lesson_repeats": cell(repeats or None, name),
-                "post_merge_fixes": cell(fixes or None, name, UNKNOWN),
+                "lesson_repeats": cell(repeats, name, UNKNOWN),
+                "post_merge_fixes": cell(fixes, name, UNKNOWN),
             }
         )
     return out
