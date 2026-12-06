@@ -9,6 +9,7 @@ Once a day the Windows PC appends one row per finished lead, builder, tester or 
 - `metrics-phase` every `metrics.jsonl` row has `phase`; old rows are backfilled on the next merge.
 - `metrics-agents` a merged PR's row has `agents` (per role: runs, token split, cost_usd, models, efforts), `agent_runs`, time (`issue_to_merge_s`, `queue_s`, `ci_wait_s`, `verdict_wait_s`), size (`files_changed`, `lines_changed`, `acceptance_criteria`) and `escalation` (`rung` 0 to 3, `outcome`).
 - `metrics-report` `python3 scripts/ci/phase-report.py metrics.jsonl [--tokens tokens.jsonl]` prints per phase and per day: PRs, first-run green, fix rounds, blocking, functional FAIL, cost per agent. No model.
+- `metrics-quality` `python3 scripts/ci/quality-measures.py metrics.jsonl [--direct direct-changes.jsonl] [--inbox DIR] [--lessons docs/lessons.md]` prints per phase and per day: human interventions (PR comments plus direct changes, by reason), blocking finding types (safety, tests, style, docs/feature map, other, from `finding_types` in the row), infra failures (inbox `.msg` events, including `done/`: INFRA, wsl, usage, gh, postman), lesson repeats (class-level proxy: a later finding of the same class as a lesson, `other` excluded), post-merge fixes (a later `fix`/`revert`/`hotfix` PR whose title names the earlier PR as `#n` within 7 days; fixes that name an issue instead are not matched). A measure with no source prints `unknown`, never `0`. No model.
 - `tokens-idempotent` a second run adds 0 rows.
 - `tokens-no-text` rows carry no prompt or transcript text.
 - `tokens-task` Task Scheduler runs `Moonlight Control Token Export` daily at 03:00.
@@ -26,7 +27,7 @@ Preconditions:
 
 - **Row building.** Run `uv run pytest -q tests/test_token_export.py`; all pass.
 - **Idempotent publish.** The tests publish twice into a local bare repository and assert the second run adds 0 rows.
-- **Metrics fields and report.** Run `uv run pytest -q tests/test_phase_metrics.py`; all pass. Then `git show origin/agent-data:metrics.jsonl > /tmp/m.jsonl && python3 scripts/ci/phase-report.py /tmp/m.jsonl`; the per-day rows for 24 to 30 Nov match the README phase 1 table.
+- **Metrics fields and report.** Run `uv run pytest -q tests/test_phase_metrics.py`; all pass. Then `git show origin/agent-data:metrics.jsonl > /tmp/m.jsonl && python3 scripts/ci/phase-report.py /tmp/m.jsonl`; the per-day rows for 24 to 30 Nov match the README phase 1 table. Run `python3 scripts/ci/quality-measures.py /tmp/m.jsonl`; `infra failures` prints `unknown` for phase 1 and `finding types` prints `unknown N` for rows without `finding_types`, never `0`. Run `uv run pytest -q tests/test_quality_measures.py`; all pass.
 - **Safety.** Run `mlc-verify http /state tokens-state`; `live_mode` is `false` and the export did not touch the bot.
 
 ## Gotchas

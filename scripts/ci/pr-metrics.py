@@ -24,6 +24,7 @@ timing = load_sibling("pr-timing")
 size = load_sibling("pr-size")
 escalation = load_sibling("pr-escalation")
 costs = load_sibling("agent-costs")
+classify = load_sibling("finding-class").classify
 
 AGENT_WORKFLOWS = ("Independent review", "Functional testing agent")
 BLOCKING_HEADER = re.compile(r"^\s*(?:#+\s*)?\**BLOCKING\b")
@@ -66,21 +67,34 @@ def is_human(comment: dict) -> bool:
     return comment["user"]["type"] == "User" and not any(f in body for f in AGENT_FOOTERS)
 
 
-def count_blocking(body: str) -> int:
+def blocking_items(body: str) -> list:
     if "CHANGES-REQUESTED" not in verdict_lines("review", body):
-        return 0
-    count = 0
+        return []
+    items = []
     inside = False
     for line in body.splitlines():
         if INLINE_ITEM.match(line):
-            count += 1
+            items.append(line)
         elif BLOCKING_HEADER.match(line):
             inside = True
         elif SECTION_END.match(line) or verdict_lines("review", line.lstrip()):
             inside = False
         elif inside and ITEM.match(line):
-            count += 1
-    return max(1, count)
+            items.append(line)
+    return items or [""]
+
+
+def count_blocking(body: str) -> int:
+    return len(blocking_items(body))
+
+
+def finding_types(bodies: list) -> dict:
+    counts: dict = {}
+    for body in bodies:
+        for item in blocking_items(body):
+            kind = classify(item)
+            counts[kind] = counts.get(kind, 0) + 1
+    return counts
 
 
 def summarize(
@@ -104,6 +118,7 @@ def summarize(
         "first_pass_ci": bool(ci) and ci[0]["conclusion"] == "success",
         "fix_rounds": max(0, len(ci) - 1),
         "blocking_findings": sum(count_blocking(b) for b in bodies),
+        "finding_types": finding_types(bodies),
         "functional_fail": sum("FAIL" in verdict_lines("test", b) for b in bodies),
         "human_comments": sum(is_human(c) for c in comments),
         "agent_runs": sum(r["name"] in AGENT_WORKFLOWS for r in runs),
