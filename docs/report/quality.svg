@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" font-family="sans-serif" font-size="11">
+<rect width="720" height="300" fill="#fff"/>
+<text x="50" y="20" font-size="14" font-weight="bold">Quality per day (green rate shown as % / 10)</text>
+<line x1="50" y1="240" x2="700" y2="240" stroke="#888"/>
+<text x="4" y="44">10</text><text x="4" y="240">0</text>
+<text x="50.0" y="254" text-anchor="end" transform="rotate(-45 50.0 254)">2026-11-23</text>
+<text x="131.2" y="254" text-anchor="end" transform="rotate(-45 131.2 254)">2026-11-24</text>
+<text x="212.5" y="254" text-anchor="end" transform="rotate(-45 212.5 254)">2026-11-25</text>
+<text x="293.8" y="254" text-anchor="end" transform="rotate(-45 293.8 254)">2026-11-26</text>
+<text x="375.0" y="254" text-anchor="end" transform="rotate(-45 375.0 254)">2026-11-28</text>
+<text x="456.2" y="254" text-anchor="end" transform="rotate(-45 456.2 254)">2026-11-29</text>
+<text x="537.5" y="254" text-anchor="end" transform="rotate(-45 537.5 254)">2026-11-30</text>
+<text x="618.8" y="254" text-anchor="end" transform="rotate(-45 618.8 254)">2026-12-01</text>
+<text x="700.0" y="254" text-anchor="end" transform="rotate(-45 700.0 254)">2026-12-02</text>
+<line class="phase" x1="50.0" y1="40" x2="50.0" y2="240" stroke="#444" stroke-dasharray="6 3"/>
+<text x="53.0" y="50">phase 1</text>
+<line class="change" x1="618.8" y1="40" x2="618.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#106 pr-metrics ignores skipped draft CI runs</title></line>
+<line class="change" x1="618.8" y1="40" x2="618.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#103 CI runs once per PR when it turns ready</title></line>
+<line class="change" x1="618.8" y1="40" x2="618.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#98 escalation policy split from postman I/O</title></line>
+<line class="change" x1="618.8" y1="40" x2="618.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#96 gate decides which AI step runs; `if:` predicates removed from YAML</title></line>
+<line class="change" x1="618.8" y1="40" x2="618.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#99 agent scripts use REST (`gh api`) and pin `wsl -d Ubuntu-24.04`</title></line>
+<line class="change" x1="618.8" y1="40" x2="618.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#97 pr-gate is the sole judge of verdict freshness</title></line>
+<line class="change" x1="618.8" y1="40" x2="618.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#77 CI VM as code</title></line>
+<polyline class="series" fill="none" stroke="#2a5bd7" stroke-width="2" points="50.0,160.0 131.2,178.0 212.5,170.0 293.8,206.0 375.0,120.0 456.2,60.0 537.5,198.0 618.8,198.0 700.0,234.0"/>
+<text x="50" y="294" fill="#2a5bd7">fix rounds per PR</text>
+<polyline class="series" fill="none" stroke="#0f8a7a" stroke-width="2" points="50.0,140.0 131.2,56.0 212.5,112.0 293.8,106.0 375.0,140.0 456.2,140.0 537.5,40.0 618.8,40.0 700.0,40.0"/>
+<text x="180" y="294" fill="#0f8a7a">first-run green %</text>
+</svg>

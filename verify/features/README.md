@@ -41,3 +41,4 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Agent token export](./token-export.md): daily usage rows on agent-data for the auditor.
 - [PR review and functional test triggers](./pr-ai-checks.md): AI checks run once per head SHA for any actor.
 - [Lead inbox watchdog](./lead-inbox.md): READY, STALLED and HEARTBEAT messages so stalled work reaches the Lead.
+- [Phase report generator](./phase-report.md): README phase section, charts, experiment data and review pages generated from `metrics.jsonl`.

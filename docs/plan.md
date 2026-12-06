@@ -36,15 +36,16 @@ Implementer (Claude) -> CI -> functional testing agent (Claude, tests only) -> i
 (Claude Sonnet 5.5 high, comments only) -> auto-merge for low-risk labels, human approval for `needs-human`.
 
 ## Process changes log
-What changed in the agent process, newest first. Add a row when a PR changes how agents work.
+What changed in the agent process, newest first. Add a row when a PR changes how agents work; the Metric column names the metric it should move, and the charts mark the date.
 
-| Date | Phase | Change | Why |
-| --- | --- | --- | --- |
-| 2026-12-01 | 1 | #106 pr-metrics ignores skipped draft CI runs | Draft runs counted as fix rounds and triggered needless retros |
-| 2026-12-01 | 1 | #103 CI runs once per PR when it turns ready | CI on every draft push wasted runner time |
-| 2026-12-01 | 1 | #98 escalation policy split from postman I/O | Policy was mixed with GitHub and process calls |
-| 2026-12-01 | 1 | #96 gate decides which AI step runs; `if:` predicates removed from YAML | One place decides, YAML only reads it |
-| 2026-12-01 | 1 | #99 agent scripts use REST (`gh api`) and pin `wsl -d Ubuntu-24.04` | GraphQL budget exhausted; builders must never start in the game distro |
-| 2026-12-01 | 1 | #97 pr-gate is the sole judge of verdict freshness | Several places judged freshness differently |
-| 2026-12-01 | 1 | #77 CI VM as code | Runner setup was manual |
-| earlier | 1 | Agents report to the Lead through an inbox; the postman (no model) runs fix rounds and merges | Lead no longer polls the board |
+| Date | Phase | Change | Why | Metric |
+| --- | --- | --- | --- | --- |
+| 2026-12-06 | 1 | #115 phase report generated from metrics | Report was hand-written | time to compare phases |
+| 2026-12-01 | 1 | #106 pr-metrics ignores skipped draft CI runs | Draft runs counted as fix rounds and triggered needless retros | first-run green rate |
+| 2026-12-01 | 1 | #103 CI runs once per PR when it turns ready | CI on every draft push wasted runner time | CI runner minutes |
+| 2026-12-01 | 1 | #98 escalation policy split from postman I/O | Policy was mixed with GitHub and process calls | fix rounds per PR |
+| 2026-12-01 | 1 | #96 gate decides which AI step runs; `if:` predicates removed from YAML | One place decides, YAML only reads it | fix rounds per PR |
+| 2026-12-01 | 1 | #99 agent scripts use REST (`gh api`) and pin `wsl -d Ubuntu-24.04` | GraphQL budget exhausted; builders must never start in the game distro | fix rounds per PR |
+| 2026-12-01 | 1 | #97 pr-gate is the sole judge of verdict freshness | Several places judged freshness differently | fix rounds per PR |
+| 2026-12-01 | 1 | #77 CI VM as code | Runner setup was manual | fix rounds per PR |
+| earlier | 1 | Agents report to the Lead through an inbox; the postman (no model) runs fix rounds and merges | Lead no longer polls the board | fix rounds per PR |
