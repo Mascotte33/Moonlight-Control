@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}</style>
+<title>Moonlight Control: przegląd fazy __PHASE__</title>
+<style>
+:root{--bg:#eef1f6;--card:#fff;--fg:#151b2b;--mute:#5b6479;--line:#d5dae6;--a:#2a5bd7;--b:#0f8a7a;--c:#b45a09;--d:#8a3fb0;--new:#0f8a7a;--chg:#b45a09;--mono:"JetBrains Mono",ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e121c;--card:#171d2b;--fg:#e8ecf5;--mute:#98a2b8;--line:#2b3346;--a:#6c94ff;--b:#38c2ae;--c:#f0a04b;--d:#c487e6;--new:#38c2ae;--chg:#f0a04b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e121c;--card:#171d2b;--fg:#e8ecf5;--mute:#98a2b8;--line:#2b3346;--a:#6c94ff;--b:#38c2ae;--c:#f0a04b;--d:#c487e6;--new:#38c2ae;--chg:#f0a04b;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 "Inter",system-ui,sans-serif}
+main{max-width:1500px;margin:auto;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{margin:0 0 4px;font-size:26px}h2{font-size:18px;margin:0 0 10px}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;margin-top:16px;min-width:0}
+.mute{color:var(--mute);font-size:13px}.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13px}td,th{text-align:right;padding:5px 8px;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}
+.row{display:grid;grid-template-columns:150px 1fr 90px;gap:8px;align-items:center;margin:5px 0;font-size:13px}
+.bar{display:flex;height:16px;background:var(--line)}.bar i{display:block;height:100%}
+.leg{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;margin:8px 0}.leg span::before{content:"";display:inline-block;width:10px;height:10px;margin-right:5px;background:var(--k)}
+button{font:inherit;font-size:13px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:4px 10px;cursor:pointer}
+#map{width:100%;height:70vh;min-height:360px;border:1px solid var(--line);touch-action:none;cursor:grab;display:block}
+#map text{font:12px var(--mono);fill:var(--fg)}#map path{fill:none;stroke:var(--line)}#map g.n{cursor:pointer}
+li{margin-bottom:8px}
+#split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}#side{display:flex;flex-direction:column;height:70vh;min-height:360px;min-width:0}
+@media(max-width:800px){#split{grid-template-columns:minmax(0,1fr)}}
+#code{flex:1;margin:0;overflow:auto;border:1px solid var(--line);padding:12px;font:12px/1.5 var(--mono)}#fname{font:13px var(--mono);margin:0 0 6px;overflow-wrap:anywhere}
+@media(max-width:520px){.row{grid-template-columns:100px 1fr 70px}}
+</style>
+<main>
+<h1>Przegląd po fazie __PHASE__</h1>
+<div class="mute" id="when"></div>
+
+<section><h2>Koszt per agent, wg cennika API</h2><div id="cost"></div>
+<p class="mute">To równowartość w cenniku API, nie rachunek z subskrypcji. Lead, builder, czaty i subagenci liczeni z transkryptów (tokeny wejścia, wyjścia, zapisu i odczytu cache razy cena Opus 5.5 lub Sonnet 5.5). Tester i reviewer z logów CI, bez podziału. <span id="unp"></span></p></section>
+
+<section><h2>Koszt dzień po dniu</h2><div id="days"></div><p class="mute">Bez testera i reviewera, bo nie mam ich kosztu w podziale na dni.</p></section>
+
+<section><h2>Zanim padnie pierwsze słowo</h2><div id="start"></div><p class="mute">Mediana kontekstu pierwszego zapytania sesji: system prompt, narzędzia, skille, MCP, CLAUDE.md, pamięć i pierwsze polecenie razem. Transkrypty nie pozwalają tego rozdzielić.</p></section>
+
+<section><h2>Co zapełnia kontekst</h2><div id="content"></div><p class="mute">Szacunek z liczby znaków, nie z licznika tokenów. Bez system promptu, myślenia modelu i obrazów.</p></section>
+
+<section><h2>10 najdroższych sesji</h2><div class="scroll"><table id="top"></table></div></section>
+
+<section><h2>Mapa repozytorium na koniec fazy 1</h2>
+<div class="leg"><span style="--k:var(--new)">nowy w fazie __PHASE__</span><span style="--k:var(--chg)">zmieniony</span><span style="--k:var(--mute)">bez zmian</span></div>
+<p class="mute" id="sum"></p>
+<p><button id="in">Przybliż</button> <button id="out">Oddal</button> <button id="fit">Cała mapa</button> <button id="open">Rozwiń wszystko</button> <button id="close">Zwiń</button></p>
+<p class="mute">Przeciągnij, aby przesunąć. Kółko myszy przybliża. Kliknij folder, aby go zwinąć lub rozwinąć. Pod nazwą: <b style="color:var(--a)">wiersze</b>, <b style="color:var(--c)">zmiany</b> (commity w fazie __PHASE__) i <b style="color:var(--b)">odczyty</b> (narzędzie Read w transkryptach, bez komend typu cat oraz testera i reviewera z CI). Dla folderu to suma. Kliknij plik, aby zobaczyć jego zawartość.</p>
+<div id="split"><svg id="map" role="img" aria-label="Drzewo plików repozytorium"><g id="v"></g></svg>
+<div id="side"><h2 id="fname">Kliknij plik w drzewie</h2><pre id="code" tabindex="0" hidden></pre></div></div></section>
+
+<section><h2>Gorące pliki</h2><div class="scroll"><table id="hot"></table></div><p class="mute">Posortowane po sumie wierszy razy (zmiany plus odczyty): duże i często ruszane pliki są najdroższe.</p></section>
+
+<section><h2>Co poprawić przed fazą __NEXT__</h2><ol id="fix"></ol></section>
+</main>
+<script>
+const D=__DATA__;
+const $=i=>document.getElementById(i),f=n=>n.toFixed(2).replace('.',',')+' $';
+const names=Object.keys(D.roles).sort((a,b)=>D.roles[b].usd-D.roles[a].usd);
+const parts=[['usd_input','wejście','--d'],['usd_output','wyjście','--a'],['usd_cache_write','zapis cache','--c'],['usd_cache_read','odczyt cache','--b']];
+const leg=a=>'<div class="leg">'+a.map(([,l,c])=>`<span style="--k:var(${c})">${l}</span>`).join('')+'</div>';
+const row=(l,segs,max,val)=>`<div class="row"><div>${l}</div><div class="bar">${segs.map(([v,c,t])=>`<i style="width:${100*v/max}%;background:var(${c})" title="${t}"></i>`).join('')}</div><div>${val}</div></div>`;
+const ci=Object.entries(D.ci).filter(([,v])=>v.runs).map(([n,v])=>[n+' (CI)',v.usd,v.runs]);
+$('when').textContent=D.subtitle||'';
+let max=Math.max(...names.map(n=>D.roles[n].usd));
+$('cost').innerHTML=leg(parts)+names.map(n=>row(n,parts.map(([k,l,c])=>[D.roles[n][k]||0,c,l+' '+f(D.roles[n][k]||0)]),max,f(D.roles[n].usd))).join('')+ci.map(([n,v])=>row(n,[[v,'--mute',n]],max,f(v))).join('')
++'<div class="scroll"><table><tr><th>Agent</th><th>Razem</th><th>Sesje</th><th>Na sesję</th></tr>'+[...names.map(n=>[n,D.roles[n].usd,D.roles[n].runs]),...ci].map(([n,v,r])=>`<tr><td>${n}</td><td>${f(v)}</td><td>${r}</td><td>${f(v/r)}</td></tr>`).join('')+'</table></div>';
+$('unp').textContent='Haiku: '+Object.values(D.unpriced).reduce((a,b)=>a+b,0).toLocaleString('pl-PL')+' tokenów bez wyceny.';
+const cols=['--a','--b','--c','--d'];
+const days=Object.keys(D.days).sort(),sumd=d=>Object.values(D.days[d]).reduce((a,b)=>a+b,0),md=Math.max(...days.map(sumd));
+$('days').innerHTML=leg(names.map((n,i)=>[0,n,cols[i]]))+days.map(d=>row(d.slice(5),names.map((n,i)=>[D.days[d][n]||0,cols[i],n+' '+f(D.days[d][n]||0)]),md,f(sumd(d)))).join('');
+const ms=Math.max(...Object.values(D.starts));
+$('start').innerHTML=names.map(n=>row(n,[[D.starts[n],'--a','']],ms,Math.round(D.starts[n]/1000)+' tys.')).join('');
+const kinds=[['komendy (Bash, PowerShell)','--a'],['wywołania narzędzi','--c'],['odczyty plików','--b'],['prompty','--d'],['odpowiedzi modelu','--fg'],['inne narzędzia','--mute']];
+$('content').innerHTML=leg(kinds.map(([k,c])=>[0,k,c]))+names.map(n=>{const t=Object.values(D.content[n]).reduce((a,b)=>a+b,0);return row(n,kinds.map(([k,c])=>[D.content[n][k]||0,c,k+' '+Math.round(100*(D.content[n][k]||0)/t)+'%']),t,Math.round(100*(D.content[n][kinds[0][0]]||0)/t)+'% komendy')}).join('');
+$('top').innerHTML='<tr><th>Sesja</th><th>Koszt</th><th>Zapytania</th><th>Szczyt kontekstu</th></tr>'+D.top.map(s=>`<tr><td>${s.role}${s.issue?' #'+s.issue:''} (${s.id})</td><td>${f(s.usd)}</td><td>${s.turns}</td><td>${Math.round(s.peak/1000)} tys.</td></tr>`).join('');
+
+$('fix').innerHTML=D.improvements.map(x=>'<li>'+x+'</li>').join('');
+
+const root={name:'moonlight-control',kids:{},n:0,s:{new:0,changed:0,same:0}};
+for(const x of D.files){let node=root;root.n+=x.n;root.c=(root.c||0)+x.c;root.r=(root.r||0)+x.r;const p=x.p.split('/');p.forEach((part,i)=>{node=node.kids[part]??={name:part,path:p.slice(0,i+1).join("/"),kids:{},n:0};node.n+=x.n;node.c=(node.c||0)+x.c;node.r=(node.r||0)+x.r;if(i===p.length-1)node.file=x.s})}
+$('sum').textContent=`${D.files.length} plików, ${root.n.toLocaleString('pl-PL')} wierszy. Nowe: ${D.files.filter(x=>x.s==='new').length}, zmienione: ${D.files.filter(x=>x.s==='changed').length}, usunięte: ${D.removed}.`;
+const walk=(n,fn,d=0)=>{fn(n,d);Object.values(n.kids).forEach(k=>walk(k,fn,d+1))};
+walk(root,(n,d)=>n.closed=d>=1&&!n.file);
+async function show(p){$('fname').textContent=p;$('code').hidden=false;$('code').textContent='Wczytuję…';
+ try{const res=await fetch('https://raw.githubusercontent.com/Mascotte33/Moonlight-Control/'+D.commit+'/'+p.split('/').map(encodeURIComponent).join('/'));if(!res.ok)throw 0;const text=await res.text();if($('fname').textContent===p)$('code').textContent=text||'(pusty plik)'}catch{$('code').textContent='Nie udało się wczytać zawartości plików.'}
+ $('code').scrollTop=0;$('fname').scrollIntoView({behavior:'smooth',block:'nearest'})}
+$('hot').innerHTML='<tr><th>Plik</th><th>Wiersze</th><th>Zmiany</th><th>Odczyty</th></tr>'+D.files.filter(x=>x.p!=='uv.lock').sort((a,b)=>b.n*(b.c+b.r)-a.n*(a.c+a.r)).slice(0,10).map(x=>`<tr><td>${x.p}</td><td>${x.n}</td><td>${x.c}</td><td>${x.r}</td></tr>`).join('');
+const NS='http://www.w3.org/2000/svg',svg=$('map'),v=$('v');
+let k=1,tx=20,ty=20,W=0,H=0;
+const apply=()=>v.setAttribute('transform',`translate(${tx} ${ty}) scale(${k})`);
+const el=(t,a,p=v)=>{const e=document.createElementNS(NS,t);for(const i in a)e.setAttribute(i,a[i]);p.appendChild(e);return e};
+function draw(){
+ v.textContent='';let y=0;W=0;
+ const place=(n,d)=>{n.x=d*260;const kids=n.closed?[]:Object.values(n.kids).sort((a,b)=>!!a.file-!!b.file||a.name.localeCompare(b.name));
+  kids.forEach(c=>place(c,d+1));n.y=kids.length?(kids[0].y+kids[kids.length-1].y)/2:(y+=62);n.shown=kids;W=Math.max(W,n.x+290)};
+ place(root,0);H=y+62;
+ const paint=n=>{n.shown.forEach(c=>{el('path',{d:`M${n.x} ${n.y}C${n.x+235} ${n.y} ${n.x+190} ${c.y} ${c.x} ${c.y}`});paint(c)});
+  const g=el('g',{class:'n',transform:`translate(${n.x} ${n.y})`});
+  const col=n.file?{new:'var(--new)',changed:'var(--chg)',same:'var(--mute)'}[n.file]:'var(--a)';
+  el('circle',{r:n.file?Math.min(9,2+Math.sqrt(n.n)/5):5,fill:n.closed?col:n.file?col:'var(--card)',stroke:col,'stroke-width':2},g);
+  const t=el('text',{x:10,y:-4},g);t.textContent=`${n.name}${n.file?'':'/'}`;
+  [['wiersze',n.n,'--a'],['zmiany',n.c,'--c'],['odczyty',n.r,'--b']].forEach(([l,val,col],i)=>{el('text',{x:22,y:9+i*13,style:`fill:var(${col});font-size:11px`},g).textContent=`${l}: ${val}`});
+  if(n.file)g.onclick=()=>{if(!moved)show(n.path)};
+  if(!n.file)g.onclick=()=>{if(moved)return;n.closed=!n.closed;const sx=tx+n.x*k,sy=ty+n.y*k;draw();tx=sx-n.x*k;ty=sy-n.y*k;apply()}};
+ paint(root);apply();
+}
+const zoom=(m,cx=svg.clientWidth/2,cy=svg.clientHeight/2)=>{const nk=Math.min(4,Math.max(.05,k*m));tx=cx-(cx-tx)*nk/k;ty=cy-(cy-ty)*nk/k;k=nk;apply()};
+const fit=()=>{k=Math.min(svg.clientWidth/W,svg.clientHeight/H,1.2);tx=(svg.clientWidth-W*k)/2+10;ty=(svg.clientHeight-H*k)/2;apply()};
+const pts=new Map();let moved=false,travel=0;
+svg.addEventListener('wheel',e=>{e.preventDefault();const r=svg.getBoundingClientRect();zoom(e.deltaY<0?1.15:1/1.15,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+svg.onpointerdown=e=>{pts.set(e.pointerId,e);moved=false;travel=0};
+svg.onpointermove=e=>{const p=pts.get(e.pointerId);if(!p)return;const other=[...pts].find(([i])=>i!==e.pointerId)?.[1];
+ travel+=Math.abs(e.clientX-p.clientX)+Math.abs(e.clientY-p.clientY);if(travel>4){moved=true;svg.setPointerCapture(e.pointerId)}
+ if(other){const r=svg.getBoundingClientRect(),dist=q=>Math.hypot(q.clientX-other.clientX,q.clientY-other.clientY);zoom(dist(e)/(dist(p)||1),other.clientX-r.left,other.clientY-r.top)}
+ else{tx+=e.clientX-p.clientX;ty+=e.clientY-p.clientY;apply()}pts.set(e.pointerId,e)};
+svg.onpointerup=svg.onpointercancel=svg.onpointerleave=e=>pts.delete(e.pointerId);
+$('in').onclick=()=>zoom(1.3);$('out').onclick=()=>zoom(1/1.3);$('fit').onclick=fit;
+$('open').onclick=()=>{walk(root,n=>n.closed=false);draw();fit()};
+$('close').onclick=()=>{walk(root,(n,d)=>n.closed=d>=1&&!n.file);draw();fit()};
+draw();fit();k=Math.max(k,.8);ty=svg.clientHeight/2-root.y*k;tx=20;apply();
+</script>

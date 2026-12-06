@@ -146,3 +146,31 @@ Not priced: about 2.0M Haiku tokens.
 
 ### Phase 2: Moonlight integration
 Not started. It starts when the owner says so. Fill the same sections, then compare with phase 1: first-run green rate, fix rounds per PR, and cost per agent (builder, lead, reviewer, tester).
+
+<!-- phase-report:start -->
+
+### Generated phase report
+
+|  | PRs | First-run green | Fix rounds | Per PR | Blocking | FAIL | Cost $ |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Phase 1 | 74 | 63 of 74 | 225 | 3.0 | 271 | 35 | 0 |
+| Since 2026-11-30 | 26 | 26 of 26 | 44 | 1.7 | 8 | 3 | 0 |
+
+![Quality per day](docs/report/quality.svg)
+
+![Cost per agent per phase](docs/report/cost.svg)
+
+**Process changes**
+
+| Date | Phase | Change | Metric it should move |
+| --- | --- | --- | --- |
+| 2026-12-06 | 1 | #115 phase report generated from metrics | time to compare phases |
+| 2026-12-01 | 1 | #106 pr-metrics ignores skipped draft CI runs | first-run green rate |
+| 2026-12-01 | 1 | #103 CI runs once per PR when it turns ready | CI runner minutes |
+| 2026-12-01 | 1 | #98 escalation policy split from postman I/O | fix rounds per PR |
+| 2026-12-01 | 1 | #96 gate decides which AI step runs; `if:` predicates removed from YAML | fix rounds per PR |
+| 2026-12-01 | 1 | #99 agent scripts use REST (`gh api`) and pin `wsl -d Ubuntu-24.04` | fix rounds per PR |
+| 2026-12-01 | 1 | #97 pr-gate is the sole judge of verdict freshness | fix rounds per PR |
+| 2026-12-01 | 1 | #77 CI VM as code | fix rounds per PR |
+
+<!-- phase-report:end -->

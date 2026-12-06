@@ -1,0 +1,241 @@
+{
+ "changes": [
+  {
+   "change": "#115 phase report generated from metrics",
+   "date": "2026-12-06",
+   "metric": "time to compare phases",
+   "phase": "1"
+  },
+  {
+   "change": "#106 pr-metrics ignores skipped draft CI runs",
+   "date": "2026-12-01",
+   "metric": "first-run green rate",
+   "phase": "1"
+  },
+  {
+   "change": "#103 CI runs once per PR when it turns ready",
+   "date": "2026-12-01",
+   "metric": "CI runner minutes",
+   "phase": "1"
+  },
+  {
+   "change": "#98 escalation policy split from postman I/O",
+   "date": "2026-12-01",
+   "metric": "fix rounds per PR",
+   "phase": "1"
+  },
+  {
+   "change": "#96 gate decides which AI step runs; `if:` predicates removed from YAML",
+   "date": "2026-12-01",
+   "metric": "fix rounds per PR",
+   "phase": "1"
+  },
+  {
+   "change": "#99 agent scripts use REST (`gh api`) and pin `wsl -d Ubuntu-24.04`",
+   "date": "2026-12-01",
+   "metric": "fix rounds per PR",
+   "phase": "1"
+  },
+  {
+   "change": "#97 pr-gate is the sole judge of verdict freshness",
+   "date": "2026-12-01",
+   "metric": "fix rounds per PR",
+   "phase": "1"
+  },
+  {
+   "change": "#77 CI VM as code",
+   "date": "2026-12-01",
+   "metric": "fix rounds per PR",
+   "phase": "1"
+  }
+ ],
+ "comparison": [],
+ "days": [
+  {
+   "blocking_findings": 5,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "day": "2026-11-23",
+   "first_run_green": 1,
+   "fix_rounds": 8,
+   "fix_rounds_per_pr": 4.0,
+   "functional_fail": 0,
+   "green_rate": 50,
+   "phase": 1,
+   "prs": 2
+  },
+  {
+   "blocking_findings": 217,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "day": "2026-11-24",
+   "first_run_green": 24,
+   "fix_rounds": 81,
+   "fix_rounds_per_pr": 3.1,
+   "functional_fail": 7,
+   "green_rate": 92,
+   "phase": 1,
+   "prs": 26
+  },
+  {
+   "blocking_findings": 13,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "day": "2026-11-25",
+   "first_run_green": 7,
+   "fix_rounds": 39,
+   "fix_rounds_per_pr": 3.5,
+   "functional_fail": 6,
+   "green_rate": 64,
+   "phase": 1,
+   "prs": 11
+  },
+  {
+   "blocking_findings": 1,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "day": "2026-11-26",
+   "first_run_green": 2,
+   "fix_rounds": 5,
+   "fix_rounds_per_pr": 1.7,
+   "functional_fail": 2,
+   "green_rate": 67,
+   "phase": 1,
+   "prs": 3
+  },
+  {
+   "blocking_findings": 3,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "day": "2026-11-28",
+   "first_run_green": 1,
+   "fix_rounds": 12,
+   "fix_rounds_per_pr": 6.0,
+   "functional_fail": 7,
+   "green_rate": 50,
+   "phase": 1,
+   "prs": 2
+  },
+  {
+   "blocking_findings": 24,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "day": "2026-11-29",
+   "first_run_green": 2,
+   "fix_rounds": 36,
+   "fix_rounds_per_pr": 9.0,
+   "functional_fail": 10,
+   "green_rate": 50,
+   "phase": 1,
+   "prs": 4
+  },
+  {
+   "blocking_findings": 2,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "day": "2026-11-30",
+   "first_run_green": 12,
+   "fix_rounds": 25,
+   "fix_rounds_per_pr": 2.1,
+   "functional_fail": 2,
+   "green_rate": 100,
+   "phase": 1,
+   "prs": 12
+  },
+  {
+   "blocking_findings": 6,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "day": "2026-12-01",
+   "first_run_green": 8,
+   "fix_rounds": 17,
+   "fix_rounds_per_pr": 2.1,
+   "functional_fail": 0,
+   "green_rate": 100,
+   "phase": 1,
+   "prs": 8
+  },
+  {
+   "blocking_findings": 0,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "day": "2026-12-02",
+   "first_run_green": 6,
+   "fix_rounds": 2,
+   "fix_rounds_per_pr": 0.3,
+   "functional_fail": 1,
+   "green_rate": 100,
+   "phase": 1,
+   "prs": 6
+  }
+ ],
+ "phases": {
+  "1": {
+   "blocking_findings": 271,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "first_run_green": 63,
+   "fix_rounds": 225,
+   "fix_rounds_per_pr": 3.0,
+   "functional_fail": 35,
+   "green_rate": 85,
+   "prs": 74
+  }
+ },
+ "since": {
+  "blocking_findings": 8,
+  "cost": {
+   "builder": 0,
+   "lead": 0,
+   "reviewer": 0,
+   "tester": 0
+  },
+  "first_run_green": 26,
+  "fix_rounds": 44,
+  "fix_rounds_per_pr": 1.7,
+  "functional_fail": 3,
+  "green_rate": 100,
+  "prs": 26,
+  "since": "2026-11-30"
+ }
+}

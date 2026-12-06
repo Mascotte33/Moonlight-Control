@@ -1,0 +1,32 @@
+# Phase report generator
+
+The phase report is generated from `metrics.jsonl`, not written by hand: README section, two SVG charts,
+`docs/experiment.json` and the review page of every phase that has a `docs/phase-<N>/data.json`.
+
+## Sub-features
+
+- `report-phases` one row per phase plus a "Since 2026-11-30" row, and a comparison table of the last two phases with the difference.
+- `report-charts` quality per day (fix rounds per PR, first-run green) with phase boundaries and process-change dates marked; cost per agent per phase.
+- `report-changes` the process changes log in `docs/plan.md` (date, phase, change, metric it should move).
+- `report-review` `docs/phase-<N>/index.html` rendered from `scripts/ci/review-page.html` and `data.json`.
+- `report-idempotent` a second run changes no file.
+
+## How to get to it (user POV)
+
+- Run `uv run python scripts/ci/report-generate.py <path to metrics.jsonl>` from the repo root, then open the generated block in `README.md`.
+
+## Driving it with mlc-verify
+
+Preconditions:
+
+- A fresh `mlc-verify launch hunt`; doctor passes. `metrics.jsonl` from branch `agent-data` saved locally.
+
+- **Generate.** Run the command above, then `git status --short`; `docs/report/quality.svg`, `docs/report/cost.svg` and `docs/experiment.json` exist.
+- **Idempotent.** Run it again; `git diff` is unchanged.
+- **Second phase.** Append a row with `"phase": 2` to a copy of `metrics.jsonl` and run on the copy; the README table gains a Phase 2 row and a comparison table.
+- Record each with `mlc-verify http /health health-ok` as the agent baseline; the generator never touches `live_mode`.
+
+## Gotchas
+
+- Cost per agent comes from the `agents` field of each row; rows before #114 show zero.
+- Never edit between the `phase-report:start` and `phase-report:end` markers in `README.md`.
