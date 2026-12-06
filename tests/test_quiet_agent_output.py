@@ -31,7 +31,8 @@ def _status(tmp_path, content):
                 "usage": {"input_tokens": 1, "output_tokens": 2},
                 "content": content,
             },
-        }
+        },
+        separators=(",", ":"),
     )
     (tmp_path / "mlc-builder-7.log").write_text(f"START 100\n{line}\n", encoding="utf-8")
     env = {**os.environ, "HOME": str(tmp_path)}
@@ -69,7 +70,8 @@ def test_builder_status_unparseable_last_line_still_reports(tmp_path):
     out = subprocess.run(  # noqa: S603, S607 - fixed script path
         ["/bin/bash", str(STATUS)], env=env, capture_output=True, text=True, check=True
     ).stdout
-    assert "TURNS 7 0" in out
+    assert "TURNS 7 1" in out
+    assert "LAST 7 {}" in out
 
 
 def _run_failing(tmp_path, script, args):
