@@ -1,5 +1,5 @@
 import test_pr_gate_functional as gate
-from test_functional_postman import pr, stack  # noqa: F401 - stack is a pytest fixture
+from postman_helpers import pr
 from test_pr_gate_functional import HEAD, run_gate
 
 NO_CI = (
@@ -37,7 +37,7 @@ def test_green_run_for_the_head_lets_tester_and_reviewer_run(tmp_path):
     assert (got["test_action"], got["review_action"]) == ("agent", "agent")
 
 
-def test_only_another_workflow_green_stalls_as_no_ci_and_never_merges(stack):  # noqa: F811
+def test_only_another_workflow_green_stalls_as_no_ci_and_never_merges(stack):
     run, _, inbox, data, *_ = stack
     p = pr(review="APPROVE", test="PASS")
     p["statusCheckRollup"] = [
@@ -48,7 +48,7 @@ def test_only_another_workflow_green_stalls_as_no_ci_and_never_merges(stack):  #
     assert inbox() == [NO_CI]
 
 
-def test_one_failed_ci_job_beside_a_green_one_never_merges(stack):  # noqa: F811
+def test_one_failed_ci_job_beside_a_green_one_never_merges(stack):
     run, _, _, data, *_ = stack
     p = pr(review="APPROVE", test="PASS")
     p["statusCheckRollup"].append(
@@ -58,7 +58,7 @@ def test_one_failed_ci_job_beside_a_green_one_never_merges(stack):  # noqa: F811
     assert not (data / "merged.txt").exists()
 
 
-def test_ci_still_running_is_not_merged_and_not_reported_as_no_ci(stack):  # noqa: F811
+def test_ci_still_running_is_not_merged_and_not_reported_as_no_ci(stack):
     run, _, inbox, data, *_ = stack
     p = pr(review="APPROVE", test="PASS")
     p["statusCheckRollup"].append({"name": "ansible", "workflowName": "CI", "conclusion": ""})
@@ -67,7 +67,7 @@ def test_ci_still_running_is_not_merged_and_not_reported_as_no_ci(stack):  # noq
     assert NO_CI not in inbox()
 
 
-def test_check_without_a_workflow_name_is_not_ci(stack):  # noqa: F811
+def test_check_without_a_workflow_name_is_not_ci(stack):
     run, _, _, data, *_ = stack
     p = pr(review="APPROVE", test="PASS")
     p["statusCheckRollup"] = [{"name": "python", "workflowName": "", "conclusion": "SUCCESS"}]
