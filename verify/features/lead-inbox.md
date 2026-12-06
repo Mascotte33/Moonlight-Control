@@ -69,6 +69,7 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   it, sends one `postman | wsl | FAILED | <reason>` per outage, keeps its state and exits 1; nothing is dispatched, merged or judged until WSL answers (the usage lookup
   counts as a WSL call). Exit files are moved to `.exit.taken` when read (scripts/agents/read-exits.sh, exit 0 also when there are none) and deleted only after their codes are handled and the state is saved, then builders are restarted; a failed delete counts as an outage and leaves the state unchanged.
   Only lines matching `^\d+$` (running) or `^\d+ -?\d+$` (exits) are used.
+- `quiet-output` `builder-status.sh` cuts each `LAST` line to 400 chars; `require-*-verdict.sh` print no comment URL on success, and gh errors still show in full.
 
 ## How to get to it (user POV)
 

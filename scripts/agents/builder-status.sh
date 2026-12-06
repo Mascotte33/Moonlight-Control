@@ -19,7 +19,7 @@ for log in ~/mlc-builder-[0-9]*.log; do
         /[^ \t\r]/ { text = $0 }
         END {
             print "TURNS " issue " " turns + 0
-            if (last != "") print "LAST " issue " " last
+            if (last != "") print "LAST " issue " " substr(last, 1, 400)
             else print "TEXT " issue " " substr(text, 1, 300)
         }' "$log"
 done

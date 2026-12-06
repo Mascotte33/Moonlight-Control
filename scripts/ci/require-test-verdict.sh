@@ -26,10 +26,10 @@ if [ "$outcome" = "check" ]; then
 fi
 if [ "$outcome" = "bot-head" ]; then
   gh pr comment "$pr" --body "FUNCTIONAL-TEST: FAIL (head $head was pushed by a bot and is not the tester's own tests-only commit, so the tester does not run on it; push a new commit from the builder or owner account to get a verdict)
-<!-- tester-fallback-sha: $head -->"
+<!-- tester-fallback-sha: $head -->" >/dev/null
   echo "posted bot-head FAIL for $head"
   exit 0
 fi
 gh pr comment "$pr" --body "FUNCTIONAL-TEST: INFRA (the tester finished without a verdict for this head, postman reruns it once; agent step outcome: $outcome)
-<!-- tester-fallback-sha: $head -->"
+<!-- tester-fallback-sha: $head -->" >/dev/null
 echo "posted fallback INFRA for $head"
