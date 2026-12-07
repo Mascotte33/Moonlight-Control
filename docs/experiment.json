@@ -1,6 +1,42 @@
 {
  "changes": [
   {
+   "change": "#147 postman tells the Lead when the owner answers a needs-human item",
+   "date": "2026-12-07",
+   "metric": "issue to merge time",
+   "phase": "2"
+  },
+  {
+   "change": "#141 contract conformance check that runs against any bot",
+   "date": "2026-12-07",
+   "metric": "contract defects found before merge",
+   "phase": "2"
+  },
+  {
+   "change": "#132 postman pauses builders at the usage limit",
+   "date": "2026-12-07",
+   "metric": "infra failures",
+   "phase": "1"
+  },
+  {
+   "change": "#131 CI reruns on an INFRA tester verdict",
+   "date": "2026-12-07",
+   "metric": "fix rounds per PR",
+   "phase": "1"
+  },
+  {
+   "change": "#129 shorter command output for agents",
+   "date": "2026-12-07",
+   "metric": "cost per agent run",
+   "phase": "1"
+  },
+  {
+   "change": "#127 record human interventions, finding types, infra failures",
+   "date": "2026-12-06",
+   "metric": "human interventions per PR",
+   "phase": "1"
+  },
+  {
    "change": "#115 phase report generated from metrics",
    "date": "2026-12-06",
    "metric": "time to compare phases",
@@ -49,7 +85,68 @@
    "phase": "1"
   }
  ],
- "comparison": [],
+ "comparison": [
+  {
+   "from": 1,
+   "rows": [
+    {
+     "after": 7,
+     "before": 84,
+     "diff": -77,
+     "metric": "PRs"
+    },
+    {
+     "after": 86,
+     "before": 86,
+     "diff": 0,
+     "metric": "First-run green %"
+    },
+    {
+     "after": 1.3,
+     "before": 2.8,
+     "diff": -1.5,
+     "metric": "Fix rounds per PR"
+    },
+    {
+     "after": 2,
+     "before": 278,
+     "diff": -276,
+     "metric": "Blocking findings"
+    },
+    {
+     "after": 1,
+     "before": 36,
+     "diff": -35,
+     "metric": "Functional FAIL"
+    },
+    {
+     "after": 0,
+     "before": 0,
+     "diff": 0,
+     "metric": "builder $"
+    },
+    {
+     "after": 0,
+     "before": 0,
+     "diff": 0,
+     "metric": "lead $"
+    },
+    {
+     "after": 0,
+     "before": 0,
+     "diff": 0,
+     "metric": "reviewer $"
+    },
+    {
+     "after": 0,
+     "before": 0,
+     "diff": 0,
+     "metric": "tester $"
+    }
+   ],
+   "to": 2
+  }
+ ],
  "days": [
   {
    "blocking_findings": 5,
@@ -203,39 +300,88 @@
    "green_rate": 100,
    "phase": 1,
    "prs": 6
-  }
- ],
- "phases": {
-  "1": {
-   "blocking_findings": 271,
+  },
+  {
+   "blocking_findings": 1,
    "cost": {
     "builder": 0,
     "lead": 0,
     "reviewer": 0,
     "tester": 0
    },
-   "first_run_green": 63,
-   "fix_rounds": 225,
-   "fix_rounds_per_pr": 3.0,
-   "functional_fail": 35,
-   "green_rate": 85,
-   "prs": 74
+   "day": "2026-12-06",
+   "first_run_green": 3,
+   "fix_rounds": 3,
+   "fix_rounds_per_pr": 1.0,
+   "functional_fail": 1,
+   "green_rate": 100,
+   "phase": 1,
+   "prs": 3
+  },
+  {
+   "blocking_findings": 8,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "day": "2026-12-07",
+   "first_run_green": 12,
+   "fix_rounds": 15,
+   "fix_rounds_per_pr": 1.1,
+   "functional_fail": 1,
+   "green_rate": 86,
+   "phase": 1,
+   "prs": 14
+  }
+ ],
+ "phases": {
+  "1": {
+   "blocking_findings": 278,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "first_run_green": 72,
+   "fix_rounds": 234,
+   "fix_rounds_per_pr": 2.8,
+   "functional_fail": 36,
+   "green_rate": 86,
+   "prs": 84
+  },
+  "2": {
+   "blocking_findings": 2,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "first_run_green": 6,
+   "fix_rounds": 9,
+   "fix_rounds_per_pr": 1.3,
+   "functional_fail": 1,
+   "green_rate": 86,
+   "prs": 7
   }
  },
  "since": {
-  "blocking_findings": 8,
+  "blocking_findings": 17,
   "cost": {
    "builder": 0,
    "lead": 0,
    "reviewer": 0,
    "tester": 0
   },
-  "first_run_green": 26,
-  "fix_rounds": 44,
-  "fix_rounds_per_pr": 1.7,
-  "functional_fail": 3,
-  "green_rate": 100,
-  "prs": 26,
+  "first_run_green": 41,
+  "fix_rounds": 62,
+  "fix_rounds_per_pr": 1.4,
+  "functional_fail": 5,
+  "green_rate": 95,
+  "prs": 43,
   "since": "2026-11-30"
  }
 }
