@@ -211,3 +211,9 @@ def test_verdict_strings_consistent() -> None:
     # metrics counts "FUNCTIONAL-TEST: FAIL"; the functional-test skill must emit exactly that.
     assert "FUNCTIONAL-TEST: FAIL" in METRICS.read_text()
     assert "FUNCTIONAL-TEST: FAIL" in _skill_text("functional-test")
+
+
+def test_functional_skill_runs_timestamp_tests_under_utc() -> None:
+    text = _skill_text("functional-test")
+    assert "5f." in text
+    assert "TZ=UTC" in text and "TZ=Europe/Warsaw" in text

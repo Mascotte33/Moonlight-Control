@@ -25,6 +25,8 @@ You are the functional testing agent. You did not write this code; test it as a 
 5e. For any changed output that another script or panel reads: one test feeds a realistic sample (the real stream-json or
    file layout, not a placeholder string) into each reader's parse. For any code that moves, reads or times a batch of items
    (inbox `done/`, pauses, reset times): one test covers a mixed batch and one a time already past, or it is a FAIL.
+5f. For any test that reads a timestamp or time zone: it must parse the value and compare instants, never a local-time text
+   prefix, and the test file must pass under `TZ=UTC` and `TZ=Europe/Warsaw`, or it is a FAIL. A fix for a red test goes in its own PR.
 6. Commit the new tests in their own commit: `test: functional coverage for #<issue>`.
 7. Post a PR comment: a table of criteria/risks -> PASS/FAIL with evidence, then a verdict line
    `FUNCTIONAL-TEST: PASS` or `FUNCTIONAL-TEST: FAIL`. Any FAIL blocks auto-merge.

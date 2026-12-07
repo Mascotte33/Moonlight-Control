@@ -11,6 +11,11 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-07 — Timestamp test passed on a local-time zone and failed on UTC runners; the fix landed in a retro branch (PR #139)
+- What happened: After #135 merged, CI went red on every branch because tests/test_panel_phase_lead_fallback.py compared `updated_at` with a local-time text string, and the UTC runners failed it. The Lead fixed the line inside the unrelated retro branch (#139) while #143 fixed the same line on main, so #139 needed a merge conflict fix and two fix rounds. The reviewer also noted the unrelated fix and a stale lesson sentence.
+- Root cause: The #135 test asserted a text prefix from a time zone, so it passed only where the author's clock was set, and no check ran timestamp tests under another zone. The fix was bundled into a docs PR, which hid it from the one-issue-per-PR rule.
+- Prevention: test added (tests/test_self_improvement_docs.py: test_functional_skill_runs_timestamp_tests_under_utc, which pins the new step) and skill step 5f added to functional-test: any test that reads a timestamp compares parsed instants and runs under TZ=UTC and TZ=Europe/Warsaw. Repeat of the one-issue-per-PR rule in CLAUDE.md, now enforced by the tester's step 5f.
+
 ## 2026-12-07 — Quality report read only the top of the inbox; malformed rows still aborted it (PR #127)
 - What happened: Review found the INFRA and usage count read only `inbox/*.msg`, while the wait script moves delivered messages to `inbox/done/`, so the report printed a false 0. The tester then found that one malformed metrics row (missing `pr`, bad `merged_at`, non-numeric `human_comments`, non-dict `finding_types`) aborted the whole report. Two fix rounds.
 - Root cause: The fixture held messages in the top folder only, so it never matched the layout another script produces. The builder did not write the malformed-row case that lesson 2026-12-02 (#123) already requires, so the tester found it again.
