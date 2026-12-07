@@ -1,0 +1,126 @@
+import re
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+import zmq
+from conformance_bot import short_dir
+
+BIN = Path(sys.executable).parent
+SRC = Path(__file__).resolve().parents[1] / "src" / "mlc" / "conformance"
+SCENARIOS = ["hunt", "low_hp", "stuck", "black_frame", "arduino_lost"]
+
+
+def endpoints(d: Path) -> list[str]:
+    return [
+        "--state-endpoint",
+        f"ipc://{d}/t",
+        "--command-endpoint",
+        f"ipc://{d}/c",
+        "--state-file",
+        str(d / "s.json"),
+    ]
+
+
+@pytest.fixture
+def bot():
+    procs = []
+
+    def start(*extra: str) -> tuple[list[str], subprocess.Popen]:
+        args = endpoints(short_dir())
+        proc = subprocess.Popen(  # noqa: S603
+            [BIN / "mlc-fake-bot", "--rate", "20", *args, *extra],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        procs.append(proc)
+        time.sleep(0.7)
+        return args, proc
+
+    yield start
+    for proc in procs:
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait(5)
+
+
+def bot_state(args: list[str]) -> str:
+    ctx = zmq.Context()
+    try:
+        req = ctx.socket(zmq.REQ)
+        req.setsockopt(zmq.RCVTIMEO, 3000)
+        req.connect(args[3])
+        req.send_json({"schema_version": 1, "id": "probe", "cmd": "get_snapshot"})
+        return req.recv_json()["snapshot"]["bot"]["state"]
+    finally:
+        ctx.destroy(linger=0)
+
+
+def check(args: list[str], *extra: str) -> subprocess.Popen:
+    return subprocess.Popen(  # noqa: S603
+        [BIN / "mlc-contract-check", *args, *extra],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+
+@pytest.mark.parametrize("scenario", SCENARIOS)
+def test_every_scenario_passes_and_is_left_paused(bot, scenario):
+    args, _ = bot("--scenario", scenario)
+    proc = check(args, "--timeout", "2")
+    out, err = proc.communicate(timeout=60)
+    assert proc.returncode == 0, out + err
+    assert bot_state(args) == "paused"
+
+
+def test_sigterm_mid_run_leaves_bot_paused(bot):
+    args, _ = bot("--scenario", "hunt")
+    proc = check(args, "--timeout", "2", "--pc-silent-after", "5")
+    deadline = time.time() + 10
+    while time.time() < deadline and bot_state(args) != "running":
+        time.sleep(0.1)
+    time.sleep(2.0)
+    proc.send_signal(signal.SIGTERM)
+    out, err = proc.communicate(timeout=20)
+    assert proc.returncode != 0, out
+    assert bot_state(args) == "paused", f"SIGTERM left the bot running\n{out}{err}"
+
+
+def test_malformed_endpoint_fails_with_message_not_traceback():
+    d = short_dir()
+    proc = check(
+        ["--state-endpoint", "bogus", "--command-endpoint", f"ipc://{d}/c"],
+        "--state-file",
+        str(d / "s.json"),
+        "--timeout",
+        "1",
+    )
+    out, err = proc.communicate(timeout=30)
+    assert proc.returncode != 0
+    assert "Traceback" not in out + err, out + err
+
+
+def test_bot_killed_mid_run_fails_fast_without_traceback(bot):
+    args, bot_proc = bot("--scenario", "hunt", "--pc-silent-after", "3")
+    started = time.monotonic()
+    proc = check(args, "--timeout", "1", "--pc-silent-after", "3")
+    time.sleep(1.5)
+    bot_proc.kill()
+    bot_proc.wait(5)
+    out, err = proc.communicate(timeout=30)
+    assert proc.returncode == 1, out + err
+    assert "Traceback" not in out + err
+    assert "FAIL  final pause" in out
+    assert time.monotonic() - started < 25
+
+
+def test_conformance_never_binds_and_never_sets_live_mode():
+    code = "\n".join(p.read_text() for p in SRC.glob("*.py"))
+    assert ".bind(" not in code
+    assert "0.0.0.0" not in code  # noqa: S104 - asserting absence
+    assert not re.search(r"live_mode\"?\s*[:=]\s*True", code)
+    assert not re.search(r"\"live\"|set_live|live_on", code)
