@@ -132,3 +132,41 @@ def test_owner_answer_on_needs_human_issue_tells_lead_once(stack):
     assert answered == ["owner | issue #29 | ANSWERED | ok / go | c2"]
     graphql = data / "graphql.txt"
     assert not graphql.exists(), graphql.read_text()
+
+
+def _c(i, assoc, body, url=None):
+    row = {"id": i, "author_association": assoc, "body": body}
+    if url:
+        row["html_url"] = url
+    return row
+
+
+def test_owner_answers_on_two_items_with_malformed_rows_still_arrive(stack):
+    run, _, inbox, data, *_ = stack
+    p = pr()
+    p["labels"] = [{"name": "needs-human"}]
+    held = json.dumps([{"number": 29, "title": "t", "url": "i29"}])
+    (data / "comments-15.json").write_text(json.dumps([[_c(1, "OWNER", "q")]]))
+    (data / "comments-29.json").write_text(json.dumps([[_c(1, "OWNER", "q")]]))
+    run([p], issues_json=held)
+    (data / "comments-15.json").write_text(
+        json.dumps([[_c(1, "OWNER", "q"), {"body": "no id"}, _c(5, "OWNER", "")]])
+    )
+    (data / "comments-29.json").write_text(
+        json.dumps([[_c(1, "OWNER", "q"), _c(7, "OWNER", "x" * 300, "c7")]])
+    )
+    run([p])
+    run([p])
+    answered = sorted(m for m in inbox() if "| ANSWERED |" in m)
+    assert len(answered) == 2
+    assert answered[0].startswith("owner | PR #15 | ANSWERED |")
+    assert answered[1] == f"owner | issue #29 | ANSWERED | {'x' * 200} | c7"
+
+
+def test_existing_owner_comment_is_baseline_not_an_answer(stack):
+    run, _, inbox, data, *_ = stack
+    held = json.dumps([{"number": 29, "title": "t", "url": "i29"}])
+    (data / "comments-29.json").write_text(json.dumps([[_c(3, "OWNER", "old")]]))
+    run([], issues_json=held)
+    run([], issues_json=held)
+    assert not [m for m in inbox() if "| ANSWERED |" in m]
