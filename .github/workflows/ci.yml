@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - run: uv sync --locked
-      - run: uv run python -c "import mlc.agent.app, mlc.sim.fake_bot, mlc.sim.fake_arduino, mlc.hil.smoke"
+      - run: uv run python -c "import mlc.agent.app, mlc.sim.fake_bot, mlc.sim.fake_arduino, mlc.hil.smoke, mlc.conformance.cli"
   python:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}

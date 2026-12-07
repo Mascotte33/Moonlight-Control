@@ -151,10 +151,11 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - process w
     p.add_argument("--state-endpoint", default=f"ipc://{run_dir}/telemetry")
     p.add_argument("--command-endpoint", default=f"ipc://{run_dir}/command")
     p.add_argument("--state-file", type=Path, default=run_dir / "state.json")
+    p.add_argument("--pc-silent-after", type=float, default=None, help="dead-man, seconds")
     args = p.parse_args(argv)
 
     args.state_file.parent.mkdir(parents=True, exist_ok=True)
-    bot = FakeBot(scenario=args.scenario, seed=args.seed)
+    bot = FakeBot(scenario=args.scenario, seed=args.seed, pc_silent_after_s=args.pc_silent_after)
     ctx = zmq.Context.instance()
     pub = ctx.socket(zmq.PUB)
     pub.setsockopt(zmq.SNDHWM, 10)  # never block the bot on a slow subscriber

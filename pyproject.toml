@@ -26,6 +26,7 @@ mlc-fake-bot = "mlc.sim.fake_bot:main"
 mlc-fake-arduino = "mlc.sim.fake_arduino:main"
 mlc-agent = "mlc.agent.app:main"
 mlc-hil-smoke = "mlc.hil.smoke:main"
+mlc-contract-check = "mlc.conformance.cli:run"
 
 [build-system]
 requires = ["hatchling"]
