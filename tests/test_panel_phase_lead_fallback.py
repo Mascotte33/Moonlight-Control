@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -83,7 +84,9 @@ def test_stalled_lead_needs_you_and_shows_last_inbox_read(tmp_path):
     agent = next(a for a in snapshot(tmp_path, [], [], lead)["agents"] if a["role"] == "lead")
     assert agent["state"] == "needs"
     assert agent["task"].startswith("Not reading its inbox: 41 unread")
-    assert agent["updated_at"].startswith("2026-12-02T16:39:12")
+    assert datetime.fromisoformat(agent["updated_at"]) == datetime.fromisoformat(
+        "2026-12-02T16:39:12+01:00"
+    )
 
 
 def test_writer_reports_stalled_lead_from_unread_inbox():
