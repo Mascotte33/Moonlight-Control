@@ -15,16 +15,17 @@ if ($phase) {
 
 $needs = @()
 foreach ($pr in $Prs) {
+    $ci = & (Join-Path $PSScriptRoot "ci-colour.ps1") -Checks $pr.statusCheckRollup
     $why = @()
     $tester = $pr.tester
     $reviewer = $pr.reviewer
     if ($pr.mergeable -eq "CONFLICTING") { $why += "Merge conflicts" }
     if ($tester -in "FAIL", "INVALID") { $why += "Tester $tester" }
     if ($reviewer -in "CHANGES-REQUESTED", "INVALID") { $why += "Reviewer asks for changes" }
-    if ((Get-Ci $pr.statusCheckRollup) -eq "red") { $why += "CI red" }
+    if ($ci -eq "red") { $why += "CI red" }
     if ($pr.labels.name -contains "needs-human") {
         $agent = if ($pr.headRefName -like "claude/issue-*") { "Builder" } else { "Lead" }
-        $needs += [pscustomobject]@{ agent = $agent; title = "PR #$($pr.number) $($pr.title)"; why = ($why -join ". ") + ". CI " + (Get-Ci $pr.statusCheckRollup) + ", tester $tester, reviewer $reviewer."; url = $pr.url }
+        $needs += [pscustomobject]@{ agent = $agent; title = "PR #$($pr.number) $($pr.title)"; why = ($why -join ". ") + ". CI $ci, tester $tester, reviewer $reviewer."; url = $pr.url }
     }
 }
 foreach ($i in @($Issues | Where-Object { $_.labels.name -contains "needs-human" })) {
@@ -62,7 +63,7 @@ $phases = @(Get-Content $PlanPath | Where-Object { $_ -match '^\|\s*(\d+)\s*\|\s
 $postmanInfo = Get-ScheduledTaskInfo -TaskName "Moonlight Control Postman" -ErrorAction SilentlyContinue
 $postmanDb = Join-Path $env:LOCALAPPDATA "moonlight-control\postman.json"
 $postmanState = if (Test-Path $postmanDb) { Get-Content $postmanDb -Raw | ConvertFrom-Json }
-$postmanTask = if (-not $postmanInfo) { "Task not installed" } elseif ($postmanState.pausedUntil) { "Paused until " + [DateTimeOffset]::FromUnixTimeSeconds($postmanState.pausedUntil).LocalDateTime } else { "Watching $(@($postmanState.openPrs).Count) open PRs. Last run result $($postmanInfo.LastTaskResult)" }
+$postmanTask = if (-not $postmanInfo) { "Task not installed" } elseif ($postmanState.pausedUntil -gt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) { "Paused until " + [DateTimeOffset]::FromUnixTimeSeconds($postmanState.pausedUntil).LocalDateTime } else { "Watching $(@($postmanState.openPrs).Count) open PRs. Last run result $($postmanInfo.LastTaskResult)" }
 $postmanRunning = $postmanInfo -and ((Get-Date) - $postmanInfo.LastRunTime).TotalMinutes -lt 3
 
 $machine = @($Issues | Where-Object { $_.labels.name -contains "machine" })
