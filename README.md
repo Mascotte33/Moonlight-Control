@@ -3,7 +3,7 @@
 Monitor, control and fully automate the [Moonlight](https://github.com/Mascotte33/Moonlight) bot
 running on a Linux machine, from a Windows PC, over Tailscale.
 
-Status: **phase 1 (machine hardening) complete, phase 2 not started**. See [docs/plan.md](docs/plan.md) and the [phase reports](#phase-reports).
+Status: **phase 1 (machine hardening) and phase 2 (Moonlight integration) complete, phase 3 not started**. See [docs/plan.md](docs/plan.md) and the [phase reports](#phase-reports).
 
 ## Quick start (no game, no hardware)
 
@@ -144,8 +144,47 @@ Not priced: about 2.0M Haiku tokens.
 - 24 Nov has 217 blocking findings from a few PRs, not an even spread. Fewer findings can also mean easier tasks.
 - Phase 0 predates the metrics and has no numbers.
 
-### Phase 2: Moonlight integration
-Not started. It starts when the owner says so. Fill the same sections, then compare with phase 1: first-run green rate, fix rounds per PR, and cost per agent (builder, lead, reviewer, tester).
+### Phase 2: Moonlight integration (7 Dec 2026, about 4 hours)
+**Scope.** Contract conformance check that runs against any bot (#136), systemd watchdog unit with release-all on every stop (#137),
+control socket, safety rules and dead-man switch in the bot ([Moonlight#222](https://github.com/Mascotte33/Moonlight/pull/222), #138),
+and `hp_critical` keeps healing, only attacking and moving stop ([Moonlight#223](https://github.com/Mascotte33/Moonlight/pull/223), #146).
+4 of 4 issues closed. Done condition met: `mlc-contract-check` passes 12 of 12 against the real bot code with `live_mode` false.
+
+**Process changes.** Moonlight PRs are gated by Moonlight CI, the contract check and a review by the other model.
+The postman tells the Lead when the owner answers a `needs-human` item (#147).
+
+**Results (7 merged PRs in this repo).**
+| Metric | Phase 1 | Phase 2 |
+| --- | --- | --- |
+| PRs with green CI on the first run | 86% | 86% (6 of 7) |
+| Fix rounds per PR | 2.8 | 1.3 |
+| Blocking findings per PR | 3.3 | 0.3 |
+| Functional FAIL per PR | 0.4 | 0.1 |
+
+**Cost per agent**, as API list-price equivalent, counted from the first phase 2 issue on. Total about $62.80.
+
+| Agent | Total | Output | Cache write | Cache read | Runs | Per run |
+| --- | --- | --- | --- | --- | --- | --- |
+| Subagents | $35.56 | $6.09 | $12.66 | $16.81 | 6 | $5.93 |
+| Chats (incl. Lead chats) | $11.79 | $1.41 | $4.38 | $6.00 | 3 | $3.93 |
+| Builder | $9.16 | $2.60 | $1.65 | $4.91 | 3 | $3.05 |
+| Functional tester | $3.55 | | | | 10 | $0.36 |
+| Reviewer | $2.74 | | | | 10 | $0.27 |
+
+Not priced: about 1.6M Haiku tokens.
+
+**Conclusions.**
+1. Fix rounds halved, but phase 2 had small, concrete issues. Keep issues that size.
+2. Chats fell from 65% to 19% of the cost: fresh Lead sessions work.
+3. Subagents are now 57% of the cost; the three biggest cost $30. Work in the other repo has no builder pipeline, so give it one before phase 3 if it needs more such work.
+4. Review pays off where tests do not reach: round 0 on Moonlight#223 found 7 blocking defects.
+5. Untested stop paths are the repeating defect: #141 took 4 fix rounds over SIGTERM; a guard test was added (#145).
+
+**Caveats.**
+- 7 PRs in 4 hours is a sample, not a trend. Moonlight repo PRs are not in the metrics.
+- Nothing ran on a real worker: `bot_service_exec_start` is still unset (#148). The GUI contract check used a fake game loop.
+- A remote pause during a GUI resume can be overwritten ([Moonlight#224](https://github.com/Mascotte33/Moonlight/issues/224)).
+- Cost is read from transcripts by hand, so the generated table below still shows $0.
 
 <!-- phase-report:start -->
 
@@ -153,8 +192,23 @@ Not started. It starts when the owner says so. Fill the same sections, then comp
 
 |  | PRs | First-run green | Fix rounds | Per PR | Blocking | FAIL | Cost $ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Phase 1 | 74 | 63 of 74 | 225 | 3.0 | 271 | 35 | 0 |
-| Since 2026-11-30 | 26 | 26 of 26 | 44 | 1.7 | 8 | 3 | 0 |
+| Phase 1 | 84 | 72 of 84 | 234 | 2.8 | 278 | 36 | 0 |
+| Phase 2 | 7 | 6 of 7 | 9 | 1.3 | 2 | 1 | 0 |
+| Since 2026-11-30 | 43 | 41 of 43 | 62 | 1.4 | 17 | 5 | 0 |
+
+**Phase 1 vs phase 2**
+
+| Metric | Phase 1 | Phase 2 | Difference |
+| --- | --- | --- | --- |
+| PRs | 84 | 7 | -77 |
+| First-run green % | 86 | 86 | +0 |
+| Fix rounds per PR | 2.8 | 1.3 | -1.5 |
+| Blocking findings | 278 | 2 | -276 |
+| Functional FAIL | 36 | 1 | -35 |
+| builder $ | 0 | 0 | +0 |
+| lead $ | 0 | 0 | +0 |
+| reviewer $ | 0 | 0 | +0 |
+| tester $ | 0 | 0 | +0 |
 
 ![Quality per day](docs/report/quality.svg)
 
@@ -164,6 +218,12 @@ Not started. It starts when the owner says so. Fill the same sections, then comp
 
 | Date | Phase | Change | Metric it should move |
 | --- | --- | --- | --- |
+| 2026-12-07 | 2 | #147 postman tells the Lead when the owner answers a needs-human item | issue to merge time |
+| 2026-12-07 | 2 | #141 contract conformance check that runs against any bot | contract defects found before merge |
+| 2026-12-07 | 1 | #132 postman pauses builders at the usage limit | infra failures |
+| 2026-12-07 | 1 | #131 CI reruns on an INFRA tester verdict | fix rounds per PR |
+| 2026-12-07 | 1 | #129 shorter command output for agents | cost per agent run |
+| 2026-12-06 | 1 | #127 record human interventions, finding types, infra failures | human interventions per PR |
 | 2026-12-06 | 1 | #115 phase report generated from metrics | time to compare phases |
 | 2026-12-01 | 1 | #106 pr-metrics ignores skipped draft CI runs | first-run green rate |
 | 2026-12-01 | 1 | #103 CI runs once per PR when it turns ready | CI runner minutes |

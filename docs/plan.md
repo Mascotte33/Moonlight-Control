@@ -40,6 +40,12 @@ What changed in the agent process, newest first. Add a row when a PR changes how
 
 | Date | Phase | Change | Why | Metric |
 | --- | --- | --- | --- | --- |
+| 2026-12-07 | 2 | #147 postman tells the Lead when the owner answers a needs-human item | Owner answers sat unread | issue to merge time |
+| 2026-12-07 | 2 | #141 contract conformance check that runs against any bot | Phase 2 gate for PRs in the Moonlight repo | contract defects found before merge |
+| 2026-12-07 | 1 | #132 postman pauses builders at the usage limit | Builders died mid-task at the limit | infra failures |
+| 2026-12-07 | 1 | #131 CI reruns on an INFRA tester verdict | A broken tool looked like a code failure | fix rounds per PR |
+| 2026-12-07 | 1 | #129 shorter command output for agents | Command output filled the context | cost per agent run |
+| 2026-12-06 | 1 | #127 record human interventions, finding types, infra failures | Metrics could not say why a PR was slow | human interventions per PR |
 | 2026-12-06 | 1 | #115 phase report generated from metrics | Report was hand-written | time to compare phases |
 | 2026-12-01 | 1 | #106 pr-metrics ignores skipped draft CI runs | Draft runs counted as fix rounds and triggered needless retros | first-run green rate |
 | 2026-12-01 | 1 | #103 CI runs once per PR when it turns ready | CI on every draft push wasted runner time | CI runner minutes |

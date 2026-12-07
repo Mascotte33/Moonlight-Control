@@ -49,7 +49,9 @@ def ci_run(created, updated, conclusion="success"):
 def test_phase_of_dates():
     assert phase.phase_of("2026-11-22T10:00:00Z") == 0
     assert phase.phase_of("2026-11-23T00:00:00Z") == 1
-    assert phase.phase_of("2026-12-30T00:00:00Z") == 1
+    assert phase.phase_of("2026-12-07T14:12:35Z") == 1
+    assert phase.phase_of("2026-12-07T14:12:36Z") == 2
+    assert phase.phase_of("2026-12-30T00:00:00Z") == 2
 
 
 def test_row_carries_phase():
