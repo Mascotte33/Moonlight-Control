@@ -217,3 +217,14 @@ def test_functional_skill_runs_timestamp_tests_under_utc() -> None:
     text = _skill_text("functional-test")
     assert "5f." in text
     assert "TZ=UTC" in text and "TZ=Europe/Warsaw" in text
+
+
+def test_every_signal_handler_has_a_sigterm_test() -> None:
+    sources = list((ROOT / "src").rglob("*.py"))
+    handlers = [p for p in sources if "signal.signal(" in p.read_text(encoding="utf-8")]
+    assert handlers, "expected at least one signal handler to guard"
+    tests = [t.read_text(encoding="utf-8") for t in (ROOT / "tests").glob("test_*.py")]
+    for path in handlers:
+        pattern = re.compile(rf"\b{re.escape(path.stem)}\b")
+        covered = any("SIGTERM" in text and pattern.search(text) for text in tests)
+        assert covered, f"{path.relative_to(ROOT)} installs a signal handler with no SIGTERM test"

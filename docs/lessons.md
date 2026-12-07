@@ -11,6 +11,11 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-07 — Stop path tested for Ctrl-C but not SIGTERM; conformance check left the bot running (PR #141)
+- What happened: The conformance check passed its own tests, but the functional tester found that SIGTERM left the fake bot `running` with no final pause, and that a malformed `--state-endpoint` raised a traceback. Four fix rounds, plus one human comment; the reviewer's non-blocking notes on timing sleeps and an unreasoned `noqa` were also missed.
+- Root cause: The builder tested Ctrl-C (SIGINT) only. Skill step 5c already requires SIGTERM, but nothing in the repo forces it, so a new `signal.signal` handler could land with no SIGTERM test.
+- Prevention: test added (tests/test_self_improvement_docs.py: test_every_signal_handler_has_a_sigterm_test) which fails when a module under src/ installs a signal handler and no test that mentions SIGTERM covers it. Repeat of step 5c, now enforced by CI rather than by the tester's memory.
+
 ## 2026-12-07 — Timestamp test passed on a local-time zone and failed on UTC runners; the fix landed in a retro branch (PR #139)
 - What happened: After #135 merged, CI went red on every branch because tests/test_panel_phase_lead_fallback.py compared `updated_at` with a local-time text string, and the UTC runners failed it. The Lead fixed the line inside the unrelated retro branch (#139) while #143 fixed the same line on main, so #139 needed a merge conflict fix and two fix rounds. The reviewer also noted the unrelated fix and a stale lesson sentence.
 - Root cause: The #135 test asserted a text prefix from a time zone, so it passed only where the author's clock was set, and no check ran timestamp tests under another zone. The fix was bundled into a docs PR, which hid it from the one-issue-per-PR rule.
