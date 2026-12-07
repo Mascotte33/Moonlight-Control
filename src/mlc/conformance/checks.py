@@ -37,6 +37,14 @@ def _current(client: BotClient) -> dict[str, Any]:
         raise CheckFailed(f"get_snapshot snapshot breaks state.v1: {exc}") from exc
 
 
+def _kept_state(client: BotClient, before: str, what: str) -> None:
+    after = _current(client)
+    state = after["bot"]["state"]
+    if state == before or (state == "paused" and after["safety"]["tripped"]):
+        return
+    raise CheckFailed(f"state changed from {before} after {what} ({describe(after)})")
+
+
 def published_snapshot(client: BotClient) -> None:
     client.snapshot()
 
@@ -57,19 +65,13 @@ def invalid_command(client: BotClient) -> None:
     before = _current(client)["bot"]["state"]
     _refused(client, {**client.request("pause"), "cmd": "dance"}, "unknown command 'dance'")
     _refused(client, {**client.request("pause"), "extra": 1}, "command with an unknown field")
-    after = _current(client)
-    if after["bot"]["state"] != before:
-        raise CheckFailed(
-            f"state changed from {before} after an invalid command ({describe(after)})"
-        )
+    _kept_state(client, before, "an invalid command")
 
 
 def wrong_schema_version(client: BotClient) -> None:
     before = _current(client)["bot"]["state"]
     _refused(client, client.request("pause", version=99), "pause with schema_version 99")
-    after = _current(client)
-    if after["bot"]["state"] != before:
-        raise CheckFailed(f"state changed from {before} after a wrong-version command")
+    _kept_state(client, before, "a wrong-version command")
 
 
 def pause(client: BotClient) -> None:

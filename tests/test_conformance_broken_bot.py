@@ -239,3 +239,73 @@ def test_final_pause_refused_fails_the_run(capsys):
     assert code == 1
     assert "FAIL  final pause: ok:false (no)" in out
     assert "FAIL  1 check(s) failed" in out
+
+
+def test_rule_tripping_during_invalid_command_checks_is_not_blamed_on_the_command(capsys):
+    def trip_on_wrong_version(raw, bot):
+        req = json.loads(raw)
+        if req.get("schema_version") != 1:
+            bot.scenario = "black_frame"
+        return json.dumps(bot.handle(req)).encode()
+
+    with StubBot(reply=trip_on_wrong_version) as stub:
+        code, out, _ = run(stub, capsys)
+    assert "PASS  wrong schema_version gets ok:false, bot keeps running" in out, out
+    assert code == 0, out
+
+
+def test_bot_pausing_on_wrong_version_without_a_rule_still_fails(capsys):
+    def pause_on_wrong_version(raw, bot):
+        req = json.loads(raw)
+        reply = bot.handle(req)
+        if req.get("schema_version") != 1:
+            bot.state = "paused"
+        return json.dumps(reply).encode()
+
+    with StubBot(reply=pause_on_wrong_version) as stub:
+        code, out, _ = run(stub, capsys)
+    assert code == 1
+    assert "FAIL  wrong schema_version gets ok:false, bot keeps running: state changed" in out
+
+
+def test_ctrl_c_with_failed_final_pause_returns_not_paused_code(capsys, monkeypatch):
+    def interrupt(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    def refuse_pause(raw, bot):
+        req = json.loads(raw)
+        if req.get("cmd") == "pause":
+            reply = {"schema_version": 1, "id": req["id"], "ok": False, "error": "no"}
+            return json.dumps(reply).encode()
+        return json.dumps(bot.handle(req)).encode()
+
+    monkeypatch.setattr(checks, "stop", interrupt)
+    with StubBot(reply=refuse_pause) as stub:
+        code, out, _ = run(stub, capsys)
+    assert code == 3
+    assert "INTERRUPTED" in out and "FAIL  final pause: ok:false (no)" in out
+
+
+def test_live_mode_seen_after_final_pause_was_sent_says_so(capsys):
+    def live_on_last_pause(raw, bot):
+        req = json.loads(raw)
+        was_stopped = bot.state == "stopped"
+        reply = bot.handle(req)
+        if req.get("cmd") == "pause" and was_stopped:
+            bot.live_mode = True
+        return json.dumps(reply).encode()
+
+    with StubBot(reply=live_on_last_pause) as stub:
+        code, out, _ = run(stub, capsys)
+    assert "SKIP  final pause: sent, then live_mode was on; not confirmed" in out, out
+
+
+@pytest.mark.parametrize("which", ["--state-endpoint", "--command-endpoint"])
+def test_malformed_endpoint_is_reported_with_exit_2(capsys, which):
+    stub = StubBot()
+    args = list(stub.args)
+    args[args.index(which) + 1] = "bogus"
+    code = main([*args, *FAST])
+    out = capsys.readouterr().out
+    assert code == 2
+    assert out.startswith("FAIL  endpoints:") and "no command sent" in out

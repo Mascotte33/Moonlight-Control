@@ -34,7 +34,15 @@ class BotClient:
         self.sub = self.ctx.socket(zmq.SUB)
         self.sub.setsockopt(zmq.LINGER, 0)
         self.sub.setsockopt(zmq.SUBSCRIBE, b"")
-        self.sub.connect(state_endpoint)
+        try:
+            self.sub.connect(state_endpoint)
+            probe = self.ctx.socket(zmq.REQ)
+            probe.setsockopt(zmq.LINGER, 0)
+            probe.connect(command_endpoint)
+            probe.close(linger=0)
+        except zmq.ZMQError:
+            self.close()
+            raise
 
     def close(self) -> None:
         self.ctx.destroy(linger=0)

@@ -5,11 +5,15 @@ import signal
 import sys
 from pathlib import Path
 
+import zmq
+
 from mlc.conformance.checks import suite
 from mlc.conformance.client import BotClient, CheckFailed, LiveModeOn
 from mlc.sim.fake_bot import default_runtime_dir
 
 INTERRUPTED = 130
+TERMINATED = 143
+NOT_PAUSED = 3
 HALTED = ("paused", "stopped")
 
 
@@ -29,28 +33,48 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     return args
 
 
+class Terminated(Exception):
+    pass
+
+
+def _terminate(signum: int, frame: object) -> None:
+    raise Terminated
+
+
 def leave_paused(client: BotClient) -> bool:
-    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    previous = {sig: signal.signal(sig, signal.SIG_IGN) for sig in (signal.SIGINT, signal.SIGTERM)}
+    sent_before = len(client.sent)
     try:
         reply = client.command("pause")
         if reply["ok"] is not True:
             raise CheckFailed(f"ok:false ({reply.get('error')})")
         client.wait_for(lambda s: s["bot"]["state"] in HALTED, "state=paused")
     except LiveModeOn:
-        print("SKIP  final pause: live_mode is on, no further command sent", flush=True)
+        if len(client.sent) > sent_before:
+            print("SKIP  final pause: sent, then live_mode was on; not confirmed", flush=True)
+        else:
+            print("SKIP  final pause: live_mode is on, pause not sent", flush=True)
         return True
     except CheckFailed as exc:
         print(f"FAIL  final pause: {exc}", flush=True)
         return False
     finally:
-        signal.signal(signal.SIGINT, previous)
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
     print("PASS  final pause: bot left paused", flush=True)
     return True
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse(argv)
-    client = BotClient(args.state_endpoint, args.command_endpoint, args.state_file, args.timeout)
+    try:
+        client = BotClient(
+            args.state_endpoint, args.command_endpoint, args.state_file, args.timeout
+        )
+    except zmq.ZMQError as exc:
+        print(f"FAIL  endpoints: {exc}; no command sent", flush=True)
+        return 2
+    previous_term = signal.signal(signal.SIGTERM, _terminate)
     failed = 0
     code = 0
     try:
@@ -71,11 +95,15 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("INTERRUPTED", flush=True)
         code = INTERRUPTED
+    except Terminated:
+        print("TERMINATED", flush=True)
+        code = TERMINATED
     finally:
         paused = leave_paused(client)
+        signal.signal(signal.SIGTERM, previous_term)
         client.close()
     if code:
-        return code
+        return code if paused else NOT_PAUSED
     if not paused:
         failed += 1
     print(f"{'FAIL' if failed else 'PASS'}  {failed} check(s) failed", flush=True)
