@@ -8,6 +8,8 @@ errors on malformed input. Emulated so it is testable without hardware.
 - `fw-ping` `P` replies `PONG`.
 - `fw-hold-release` `D <combo>` holds keys, `X` releases everything.
 - `fw-reject` unknown or malformed lines reply `ERR`.
+- `fw-release-on-stop` every bot stop, crash or watchdog kill sends `X` through `moonlight-release-inputs`
+  (see [Bot service role](./infra-bot-service.md)).
 
 ## How to get to it (user POV)
 

@@ -1,0 +1,12 @@
+---
+bot_service_user: "{{ base_autologin_user | default('mascotte') }}"
+bot_service_name: moonlight-bot
+bot_service_unit_dir: /etc/systemd/user
+bot_service_exec_start: ""
+bot_service_watchdog_sec: 30
+bot_service_restart_sec: 5
+bot_service_start_limit_interval_sec: 600
+bot_service_start_limit_burst: 5
+bot_service_timeout_stop_sec: 20
+bot_service_release_path: /usr/local/libexec/moonlight-release-inputs
+bot_service_release_port: /dev/moonlight-arduino

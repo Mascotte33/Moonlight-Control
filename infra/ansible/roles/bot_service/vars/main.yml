@@ -1,0 +1,2 @@
+---
+bot_service_runtime_dir: /run/user/{{ ansible_facts.getent_passwd[bot_service_user][1] }}

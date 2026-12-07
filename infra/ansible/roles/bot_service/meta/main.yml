@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: bot_service
+  namespace: moonlight
+  author: Moonlight Control
+  description: systemd user unit that restarts a crashed or hung bot and releases all inputs on every stop
+  license: proprietary
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []

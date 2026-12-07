@@ -1,0 +1,14 @@
+---
+- name: Reload the bot user's systemd manager
+  ansible.builtin.command:  # noqa: command-instead-of-module - the systemd module cannot reach another user's manager
+    argv:
+      - runuser
+      - --user={{ bot_service_user }}
+      - --
+      - env
+      - XDG_RUNTIME_DIR={{ bot_service_runtime_dir }}
+      - systemctl
+      - --user
+      - daemon-reload
+  changed_when: true
+  when: bot_service_manager.stat.exists
