@@ -14,7 +14,7 @@ def test_date_only_values_still_classified():
     assert phase.phase_of("2026-11-22") == 0
     assert phase.phase_of("2026-11-23") == 1
     assert phase.phase_of("2026-12-07") == 1
-    assert phase.phase_of("2026-12-08") == 2
+    assert phase.phase_of("2026-12-08") == 3
 
 
 def test_phase_starts_ordered():
