@@ -11,6 +11,7 @@ USER = "bot"
 FW = "/var/lib/mlc-fw"
 MODE = f"{FW}/mode"
 UNIT = "moonlight-bot.service"
+RELEASE_ID = "moonlight-release-inputs"
 FAKE_BOT = "/srv/ansible/tests/bot_service_fake_bot.py"
 EXTRA_VARS = {
     "target": "localhost",
@@ -113,15 +114,27 @@ def releases_after(name: str, before: int, expected: int) -> int:
     return len(serial(name)) - before
 
 
-def scenario_stop(name: str) -> dict:
+def journald(name: str, signal: str) -> None:
+    on_laptop(name, "pkill", f"-{signal}", "-x", "systemd-journal")
+
+
+def scenario_stop(name: str, journal_busy: bool = False) -> dict:
     set_mode(name, "run")
     before = len(serial(name))
     user_systemctl(name, "start", UNIT)
     active = wait_for(lambda: show(name).get("ActiveState") == "active")
     time.sleep(3)
     survived_watchdog = show(name)
-    user_systemctl(name, "stop", UNIT)
-    inactive = wait_for(lambda: show(name).get("ActiveState") == "inactive")
+    if journal_busy:
+        journald(name, "STOP")
+    try:
+        user_systemctl(name, "stop", UNIT)
+        inactive = wait_for(lambda: show(name).get("ActiveState") == "inactive")
+        if journal_busy:
+            time.sleep(1)
+    finally:
+        if journal_busy:
+            journald(name, "CONT")
     return {
         "active": active,
         "pinging_bot_outlives_watchdog": survived_watchdog,
@@ -182,6 +195,7 @@ def exercise(name: str) -> dict:
         "unit": on_laptop(name, "cat", f"/etc/systemd/user/{UNIT}").stdout,
         "serial_after_install": serial(name),
         "stop": scenario_stop(name),
+        "busy_journal_stop": scenario_stop(name, journal_busy=True),
         "crash": scenario_restart(name, "crash"),
         "watchdog": scenario_restart(name, "hang"),
         "crashloop": scenario_crashloop(name),
@@ -197,6 +211,15 @@ def exercise(name: str) -> dict:
         "+",
         f"USER_UNIT={UNIT}",
     ).stdout.splitlines()[-80:]
+    seen["release_journal"] = on_laptop(
+        name,
+        "journalctl",
+        "--no-pager",
+        "-o",
+        "cat",
+        f"SYSLOG_IDENTIFIER={RELEASE_ID}",
+        f"_UID={on_laptop(name, 'id', '-u', USER).stdout.strip()}",
+    ).stdout.splitlines()
     return seen
 
 
@@ -220,6 +243,10 @@ def judge(seen: dict) -> dict[str, bool]:
         and seen["stop"]["pinging_bot_outlives_watchdog"].get("ActiveState") == "active",
         "stop releases all inputs": seen["stop"]["inactive_after_stop"]
         and seen["stop"]["releases"] == 1,
+        "stop while journald is busy releases all inputs": seen["busy_journal_stop"][
+            "inactive_after_stop"
+        ]
+        and seen["busy_journal_stop"]["releases"] == 1,
         "crash releases, then restarts": crash["restarted"] and crash["releases_before_stop"] == 1,
         "watchdog timeout releases, then restarts": watchdog["restarted"]
         and watchdog["releases_before_stop"] == 1
@@ -231,7 +258,9 @@ def judge(seen: dict) -> dict[str, bool]:
         and seen["crashloop"]["releases"] == seen["crashloop"]["starts"]
         and "Start request repeated too quickly" in journal,
         "only X ever reaches the firmware": bool(seen["serial"]) and set(seen["serial"]) == {"X"},
-        "release script logs each release": journal.count("released all inputs")
+        "release script logs each release": sum(
+            "released all inputs" in line for line in seen["release_journal"]
+        )
         == len(seen["serial"]),
     }
 

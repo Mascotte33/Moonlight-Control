@@ -25,7 +25,7 @@ sd_notify.
 - From WSL on the PC: `cd infra/ansible && uv run ansible-playbook -i <inventory> bot_service.yml -e
   bot_service_exec_start=<bot command>`. The bot user defaults to `base_autologin_user`.
 - On the machine, as the bot user: `systemctl --user start|stop|status moonlight-bot`;
-  `journalctl --user -u moonlight-bot` shows `released all inputs` after each stop.
+  `journalctl -t moonlight-release-inputs _UID=$(id -u)` shows `released all inputs` after each stop.
 
 ## Driving it with mlc-verify
 
@@ -36,9 +36,10 @@ Preconditions:
 - **Install, stop, crash, watchdog, crash loop.** Run `verify/scripts/mlc-verify bot-service <name>`. It
   builds the `arduino-udev-image` (Ubuntu 24.04 with systemd), starts a lingering `bot` user manager and the
   firmware emulator on a pty, runs `bot_service.yml` twice and with a `live` ExecStart, then drives a fake
-  sd_notify bot through stop, crash, watchdog hang and crash loop. Evidence goes to
-  `.verify-evidence/ansible-<ts>/<name>/`: `report.json` (recaps, unit, unit states, serial lines,
-  journal) and `summary.txt` (one `PASS`/`FAIL` line per check). All twelve checks must `PASS`.
+  sd_notify bot through stop, stop with journald frozen (`SIGSTOP`), crash, watchdog hang and crash loop.
+  Evidence goes to `.verify-evidence/ansible-<ts>/<name>/`: `report.json` (recaps, unit, unit states,
+  serial lines, unit journal, `release_journal`) and `summary.txt` (one `PASS`/`FAIL` line per check). All
+  thirteen checks must `PASS`; `release script logs each release` needs one `release_journal` line per `X`.
 - **Release script alone.** `uv run pytest -q infra/ansible/tests/test_bot_service_release.py` runs the
   script against `mlc-fake-arduino` and pty emulators: held keys released, only `X\n` written, missing,
   busy and silent ports each exit non-zero within 5 s.
@@ -50,3 +51,7 @@ Preconditions:
 - The bot user needs write access to the Leonardo (`dialout`, from `arduino_udev`), or every release exits 2.
 - With `NotifyAccess=main`, only the bot's main process may send `READY=1` and `WATCHDOG=1`.
 - The script pins 115200 baud: a 1200 baud open/close resets the Leonardo into its bootloader.
+- When journald reads the release script's stdout only after the script has exited (busy journald, e.g. a
+  core dump after a watchdog kill), it cannot read the script's cgroup and logs the line with no
+  `_SYSTEMD_USER_UNIT`, so `journalctl --user -u moonlight-bot` misses it. `SYSLOG_IDENTIFIER` and `_UID`
+  are always set; count releases with `-t moonlight-release-inputs`.
