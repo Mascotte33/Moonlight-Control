@@ -1,0 +1,14 @@
+[Unit]
+Description=Moonlight bot
+StartLimitIntervalSec={{ bot_service_start_limit_interval_sec }}
+StartLimitBurst={{ bot_service_start_limit_burst }}
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart={{ bot_service_exec_start }}
+ExecStopPost={{ bot_service_release_path }} {{ bot_service_release_port }}
+WatchdogSec={{ bot_service_watchdog_sec }}
+Restart=on-failure
+RestartSec={{ bot_service_restart_sec }}
+TimeoutStopSec={{ bot_service_timeout_stop_sec }}

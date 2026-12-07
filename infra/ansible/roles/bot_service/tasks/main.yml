@@ -1,0 +1,43 @@
+---
+- name: Refuse a missing ExecStart or one that sets live mode
+  ansible.builtin.assert:
+    that:
+      - bot_service_exec_start | length > 0
+      - "'live' not in bot_service_exec_start | lower"
+    fail_msg: bot_service_exec_start must be set and must not mention live mode
+    quiet: true
+
+- name: Look up the bot user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ bot_service_user }}"
+
+- name: Read whether the bot user's systemd manager runs
+  ansible.builtin.stat:
+    path: "{{ bot_service_runtime_dir }}/systemd/private"
+  register: bot_service_manager
+
+- name: Create the release-all script directory
+  ansible.builtin.file:
+    path: "{{ bot_service_release_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the release-all script
+  ansible.builtin.copy:
+    src: moonlight-release-inputs.py
+    dest: "{{ bot_service_release_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the bot user unit
+  ansible.builtin.template:
+    src: moonlight-bot.service.j2
+    dest: "{{ bot_service_unit_dir }}/{{ bot_service_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload the bot user's systemd manager

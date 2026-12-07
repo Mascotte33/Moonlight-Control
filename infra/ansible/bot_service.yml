@@ -1,0 +1,6 @@
+---
+- name: Moonlight bot user unit with release-all on every stop
+  hosts: "{{ target | default('laptops') }}"
+  become: true
+  roles:
+    - role: bot_service
