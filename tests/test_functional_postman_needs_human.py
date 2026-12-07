@@ -170,3 +170,109 @@ def test_existing_owner_comment_is_baseline_not_an_answer(stack):
     run([], issues_json=held)
     run([], issues_json=held)
     assert not [m for m in inbox() if "| ANSWERED |" in m]
+
+
+def answer(i, body, at="2026-12-07T12:00:00Z", assoc="OWNER"):
+    return {
+        "id": i,
+        "author_association": assoc,
+        "body": body,
+        "html_url": f"c{i}",
+        "created_at": at,
+    }
+
+
+def labeled(data, n, at):
+    event = {"event": "labeled", "label": {"name": "needs-human"}, "created_at": at}
+    (data / f"events-{n}.json").write_text(json.dumps([[event]]))
+
+
+def answered(inbox):
+    return [m for m in inbox() if "| ANSWERED |" in m]
+
+
+HELD = json.dumps([{"number": 29, "title": "Two disagreements", "url": "i29"}])
+
+
+def test_agent_comment_from_owner_account_is_not_an_answer(stack):
+    run, _, inbox, data, *_ = stack
+    comments = data / "comments-29.json"
+    comments.write_text("[[]]")
+    run([], issues_json=HELD)
+    comments.write_text(
+        json.dumps([[answer(2, "[mlc:builder] I disagree"), answer(3, "\n [mlc:lead] noted")]])
+    )
+    run([])
+    assert answered(inbox) == []
+
+
+@pytest.mark.parametrize("zone", ["UTC", "Europe/Warsaw"])
+def test_answer_before_first_good_poll_is_delivered(stack, zone):
+    run, _, inbox, data, *_, env = stack
+    env["TZ"] = zone
+    run([], issues_json="[]")
+    (data / "comments-29.json").write_text(
+        json.dumps(
+            [
+                [
+                    answer(1, "before the label", "2026-12-07T09:00:00Z"),
+                    answer(2, "ok", "2026-12-07T11:00:00Z"),
+                ]
+            ]
+        )
+    )
+    labeled(data, 29, "2026-12-07T10:00:00Z")
+    (data / "comments-down").write_text("")
+    run([], issues_json=HELD)
+    assert answered(inbox) == []
+    (data / "comments-down").unlink()
+    run([])
+    run([])
+    assert answered(inbox) == ["owner | issue #29 | ANSWERED | ok | c2"]
+
+
+def test_failed_comment_read_keeps_the_last_seen_id(stack):
+    run, _, inbox, data, *_ = stack
+    comments = data / "comments-29.json"
+    comments.write_text(json.dumps([[answer(1, "old")]]))
+    run([], issues_json=HELD)
+    comments.write_text(json.dumps([[answer(1, "old"), answer(2, "go")]]))
+    (data / "comments-down").write_text("")
+    run([])
+    (data / "comments-down").unlink()
+    run([])
+    assert answered(inbox) == ["owner | issue #29 | ANSWERED | go | c2"]
+
+
+def test_owner_answer_on_needs_human_pr_tells_lead(stack):
+    run, _, inbox, data, *_ = stack
+    comments = data / "comments-31.json"
+    comments.write_text("[[]]")
+    held = pr(31, branch="claude/issue-30-x")
+    held["labels"] = [{"name": "needs-human"}]
+    held["isDraft"] = True
+    run([held])
+    comments.write_text(json.dumps([[answer(5, "merge it")]]))
+    run([held])
+    assert answered(inbox) == ["owner | PR #31 | ANSWERED | merge it | c5"]
+
+
+def test_relabelled_item_only_reports_comments_after_the_new_label(stack):
+    run, _, inbox, data, *_ = stack
+    comments = data / "comments-29.json"
+    comments.write_text("[[]]")
+    run([], issues_json=HELD)
+    run([], issues_json="[]")
+    comments.write_text(
+        json.dumps(
+            [
+                [
+                    answer(1, "while unlabelled", "2026-12-07T09:00:00Z"),
+                    answer(2, "new answer", "2026-12-07T11:00:00Z"),
+                ]
+            ]
+        )
+    )
+    labeled(data, 29, "2026-12-07T10:00:00Z")
+    run([], issues_json=HELD)
+    assert answered(inbox) == ["owner | issue #29 | ANSWERED | new answer | c2"]

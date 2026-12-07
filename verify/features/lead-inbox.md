@@ -8,6 +8,11 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
 - `inbox-ready` a builder exit with a ready PR sends `builder | issue #n | READY`.
 - `inbox-stalled-exit` a builder exit with no PR, or a draft PR, sends `STALLED`.
 - `inbox-outage` an exit seen while `gh` fails is kept in `postman.json` `finished` and sent once on the next good poll.
+- `inbox-answered` a new issue comment from the owner's account on an open `needs-human` issue or PR is sent once as
+  `owner | ref | ANSWERED | first line | comment url` (REST only). Comments starting `[mlc:` are agent comments and are
+  ignored. An item seen for the first time reports the comments made after its `needs-human` label; on the first run
+  with no `answered` state it only records the newest comment. A failed `gh` read keeps the last seen id. Answers must
+  be issue comments: PR review bodies and inline review comments are not read.
 - `inbox-infra` `FUNCTIONAL-TEST: INFRA` reruns the tester once per head, then `STALLED` after 30 min without a verdict.
 - `checkout-follows-main` the live checkout follows origin/main; a dirty checkout or failed fetch sends one
   `checkout FAILED` per outage.

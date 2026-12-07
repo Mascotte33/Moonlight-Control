@@ -209,6 +209,7 @@ if ($LASTEXITCODE -eq 0) {
         & (Join-Path $PSScriptRoot "notify-user.ps1") -Title "Moonlight Control needs you: $($a.ref)" -Text $a.why -Url $a.url
     }
     $db.needsHuman = @($asks | ForEach-Object { $_.key })
+    $fresh = $null -eq $db.answered
     $seen = [pscustomobject]@{}
     foreach ($a in $asks) {
         $raw = gh api --paginate --slurp "repos/{owner}/{repo}/issues/$($a.n)/comments?per_page=100"
@@ -216,14 +217,20 @@ if ($LASTEXITCODE -eq 0) {
         if ($LASTEXITCODE -ne 0) { if ($last) { $seen | Add-Member $a.key $last.Value }; continue }
         $comments = @(& (Join-Path $PSScriptRoot "flatten-pages.ps1") -Json ($raw -join "`n") | Where-Object { $_.id } | Sort-Object { [long]$_.id })
         $top = if ($comments) { [long]$comments[-1].id } else { 0 }
-        if ($last) {
-            foreach ($c in $comments | Where-Object { [long]$_.id -gt [long]$last.Value -and $_.author_association -eq "OWNER" }) {
-                $line = ("$($c.body)" -split "`n")[0].Trim() -replace '\|', '/'
-                if ($line.Length -gt 200) { $line = $line.Substring(0, 200) }
-                Send-Message "owner" $a.ref "ANSWERED" $line $(if ($c.html_url) { $c.html_url } else { $a.url })
-            }
+        if ($last) { $from = [long]$last.Value }
+        elseif ($fresh) { $from = $top }
+        else {
+            $events = gh api --paginate --slurp "repos/{owner}/{repo}/issues/$($a.n)/events?per_page=100"
+            if ($LASTEXITCODE -ne 0) { continue }
+            $labeled = @(& (Join-Path $PSScriptRoot "flatten-pages.ps1") -Json ($events -join "`n") | Where-Object { $_.event -eq "labeled" -and $_.label.name -eq "needs-human" })[-1]
+            $from = if ($labeled) { [long](@($comments | Where-Object { [DateTime]$_.created_at -le [DateTime]$labeled.created_at })[-1].id) } else { $top }
         }
-        $seen | Add-Member $a.key ([Math]::Max($top, $(if ($last) { [long]$last.Value } else { 0 })))
+        foreach ($c in $comments | Where-Object { [long]$_.id -gt $from -and $_.author_association -eq "OWNER" -and "$($_.body)" -notmatch '^\s*\[mlc:' }) {
+            $line = ("$($c.body)" -split "`n")[0].Trim() -replace '\|', '/'
+            if ($line.Length -gt 200) { $line = $line.Substring(0, 200) }
+            Send-Message "owner" $a.ref "ANSWERED" $line $(if ($c.html_url) { $c.html_url } else { $a.url })
+        }
+        $seen | Add-Member $a.key ([Math]::Max($top, $from))
     }
     $db.answered = $seen
 }
