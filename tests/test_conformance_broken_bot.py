@@ -189,7 +189,7 @@ def test_live_mode_on_first_snapshot_sends_no_command(capsys):
     assert code == 1
     assert stub.received == []
     assert "live_mode: true; refusing to send any command" in out
-    assert "SKIP  final pause" in out
+    assert "SKIP  final pause: live_mode is on" in out
 
 
 def test_live_mode_turning_on_mid_run_stops_all_commands(capsys):

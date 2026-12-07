@@ -37,7 +37,7 @@ def leave_paused(client: BotClient) -> bool:
             raise CheckFailed(f"ok:false ({reply.get('error')})")
         client.wait_for(lambda s: s["bot"]["state"] in HALTED, "state=paused")
     except LiveModeOn:
-        print("SKIP  final pause: live_mode is on, no command sent", flush=True)
+        print("SKIP  final pause: live_mode is on, no further command sent", flush=True)
         return True
     except CheckFailed as exc:
         print(f"FAIL  final pause: {exc}", flush=True)
