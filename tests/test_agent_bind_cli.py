@@ -35,7 +35,12 @@ def listening_addresses(port: int) -> set[str]:
 
 
 def agent_env(tmp_path, bind: str | None, port: int) -> dict:
-    env = {**os.environ, "MLC_STATE_FILE": str(tmp_path / "state.json"), "MLC_PORT": str(port)}
+    env = {
+        **os.environ,
+        "MLC_STATE_FILE": str(tmp_path / "state.json"),
+        "MLC_PORT": str(port),
+        "MLC_TOKEN": "b" * 40,
+    }
     env.pop("MLC_BIND", None)
     if bind is not None:
         env["MLC_BIND"] = bind
