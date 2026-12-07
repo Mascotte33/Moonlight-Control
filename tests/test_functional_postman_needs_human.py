@@ -103,3 +103,32 @@ def test_notify_user_unicode_quote_in_title_is_data_not_code(tmp_path):
     ).stdout
     assert "INJECTED" not in out.replace("; Write-Output INJECTED; ", "")
     assert "T=x\u2019; Write-Output INJECTED; \u2019" in out
+
+
+def test_owner_answer_on_needs_human_issue_tells_lead_once(stack):
+    run, _, inbox, data, *_ = stack
+    held = json.dumps([{"number": 29, "title": "Two disagreements", "url": "i29"}])
+    answers = data / "comments-29.json"
+
+    def comment(i, assoc, body):
+        return {"id": i, "author_association": assoc, "body": body, "html_url": f"c{i}"}
+
+    answers.write_text(json.dumps([[comment(1, "OWNER", "old question")]]))
+    run([], issues_json=held)
+    answers.write_text(
+        json.dumps(
+            [
+                [
+                    comment(1, "OWNER", "old question"),
+                    comment(2, "OWNER", "ok | go\nmore"),
+                    comment(3, "CONTRIBUTOR", "me too"),
+                ]
+            ]
+        )
+    )
+    run([])
+    run([])
+    answered = [m for m in inbox() if "| ANSWERED |" in m]
+    assert answered == ["owner | issue #29 | ANSWERED | ok / go | c2"]
+    graphql = data / "graphql.txt"
+    assert not graphql.exists(), graphql.read_text()
