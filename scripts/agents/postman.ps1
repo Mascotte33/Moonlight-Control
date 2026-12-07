@@ -5,7 +5,7 @@ $inbox = Join-Path $StateDir "inbox"
 New-Item -ItemType Directory -Force $inbox | Out-Null
 $dbFile = Join-Path $StateDir "postman.json"
 $db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-foreach ($key in "issues", "openPrs", "pausedUntil", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown", "boardSig") {
+foreach ($key in "issues", "openPrs", "pausedUntil", "limited", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown", "boardSig") {
     if (-not ($db.PSObject.Properties.Name -contains $key)) { $db | Add-Member $key $null }
 }
 if (-not $db.issues) { $db.issues = [pscustomobject]@{} }
@@ -81,18 +81,27 @@ if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
     exit 0
 }
 
+if ($db.pausedUntil -gt $now) { Save-Db; exit 0 }
+
 $runningCall = & $wsl "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]\+' | grep -o '[0-9]\+' | sort -u" $WslTimeoutSec
 if (-not $runningCall.ok) { Stop-WslDown $runningCall }
 $exitsCall = & $wsl ((Get-Content (Join-Path $PSScriptRoot "read-exits.sh") -Raw).Trim()) $WslTimeoutSec
 if (-not $exitsCall.ok) { Stop-WslDown $exitsCall }
-$exits = @($exitsCall.lines | Where-Object { $_ -match '^\d+ -?\d+$' })
+$exits = @($exitsCall.lines | Where-Object { $_ -match '^\d+ -?\d+( limit:\d*)?$' })
 $db.wslDown = $false
 $running = @($runningCall.lines | Where-Object { $_ -match '^\d+$' })
 $finished = @()
 $before = @{ issues = ($db.issues | ConvertTo-Json -Depth 6 | ConvertFrom-Json); finished = @($db.finished) }
 $restarts = @()
+$limited = @()
+$resetAt = 0
 foreach ($e in $exits | Where-Object { $_ }) {
-    $n, $code = $e -split " "
+    $n, $code, $limit = $e -split " "
+    if ($limit) {
+        $limited += $n
+        $resetAt = [Math]::Max($resetAt, [long]($limit -replace '\D', '0'))
+        continue
+    }
     $s = Get-IssueState $n
     $d = & $escalation -ExitCode $code -State $s -Issue $n
     Set-IssueState $s $d.set
@@ -100,12 +109,28 @@ foreach ($e in $exits | Where-Object { $_ }) {
     $restarts += [pscustomobject]@{ n = $n; actions = $d.actions }
     $running += "$n"
 }
+if ($limited.Count) {
+    $limited += @($restarts | ForEach-Object { $_.n })
+    $restarts = @()
+    $db.limited = @(@($db.limited) + $limited | Where-Object { $_ } | Select-Object -Unique)
+    $db.pausedUntil = if ($resetAt -gt $now) { $resetAt } else { $now + 3600 }
+    $until = [DateTimeOffset]::FromUnixTimeSeconds($db.pausedUntil).LocalDateTime
+    Send-Message "postman" "usage" "PAUSED" "builder hit the usage limit, nothing starts until $until" ""
+}
+elseif ($db.limited) {
+    foreach ($n in @($db.limited)) {
+        $restarts += [pscustomobject]@{ n = $n; actions = @([pscustomobject]@{ do = "start-builder"; round = [Math]::Min([int](Find-IssueState $n).rung, 2) }) }
+        $running += "$n"
+    }
+    $db.limited = $null
+}
 $db.finished = @(@($db.finished) + $finished | Where-Object { $_ } | Select-Object -Unique)
 Save-Db
 if ($exits.Count) {
     $removeCall = & $wsl ("rm -f " + (@($exits | ForEach-Object { '~/mlc-builder-' + ($_ -split " ")[0] + '.exit.taken' }) -join " ")) $WslTimeoutSec
     if (-not $removeCall.ok) { $db.issues = $before.issues; $db.finished = $before.finished; Stop-WslDown $removeCall }
 }
+if ($limited.Count) { Save-Db; exit 0 }
 foreach ($r in $restarts) { foreach ($a in $r.actions) { Invoke-Action $a $r.n $null @{} } }
 & (Join-Path $PSScriptRoot "dispatch.ps1") -Running $running -Send ${function:Send-Message}
 
