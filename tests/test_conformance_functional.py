@@ -1,3 +1,4 @@
+import json
 import re
 import signal
 import subprocess
@@ -7,7 +8,9 @@ from pathlib import Path
 
 import pytest
 import zmq
-from conformance_bot import short_dir
+from conformance_bot import StubBot, short_dir
+
+from mlc.conformance.cli import main
 
 BIN = Path(sys.executable).parent
 SRC = Path(__file__).resolve().parents[1] / "src" / "mlc" / "conformance"
@@ -124,3 +127,65 @@ def test_conformance_never_binds_and_never_sets_live_mode():
     assert "0.0.0.0" not in code  # noqa: S104 - asserting absence
     assert not re.search(r"live_mode\"?\s*[:=]\s*True", code)
     assert not re.search(r"\"live\"|set_live|live_on", code)
+
+
+@pytest.mark.parametrize("delay", [0.3, 1.2])
+def test_sigterm_at_any_point_exits_143_and_leaves_bot_paused(bot, delay):
+    args, _ = bot("--scenario", "hunt")
+    proc = check(args, "--timeout", "2", "--pc-silent-after", "5")
+    time.sleep(delay)
+    proc.send_signal(signal.SIGTERM)
+    out, err = proc.communicate(timeout=20)
+    assert proc.returncode == 143, out + err
+    assert "TERMINATED" in out and "PASS  final pause: bot left paused" in out, out
+    assert "Traceback" not in out + err
+    assert bot_state(args) == "paused"
+
+
+def test_second_sigterm_during_unconfirmed_final_pause_exits_3():
+    d = short_dir()
+    proc = check(endpoints(d), "--timeout", "1")
+    time.sleep(0.4)
+    proc.send_signal(signal.SIGTERM)
+    time.sleep(0.4)
+    proc.send_signal(signal.SIGTERM)
+    out, err = proc.communicate(timeout=20)
+    assert proc.returncode == 3, out + err
+    assert out.count("TERMINATED") == 1, out
+    assert "FAIL  final pause: no reply to 'pause' within 1 s" in out
+    assert "Traceback" not in out + err
+
+
+@pytest.mark.parametrize(
+    "flag,value",
+    [
+        ("--state-endpoint", "bogus"),
+        ("--command-endpoint", "bogus"),
+        ("--command-endpoint", ""),
+        ("--state-endpoint", "tcp://0.0.0.0:notaport"),
+    ],
+)
+def test_every_malformed_endpoint_exits_2_before_any_command(flag, value):
+    args = endpoints(short_dir())
+    args[args.index(flag) + 1] = value
+    proc = check(args, "--timeout", "1")
+    out, err = proc.communicate(timeout=30)
+    assert proc.returncode == 2, out + err
+    assert out.startswith("FAIL  endpoints: ") and "no command sent" in out, out
+    assert "Traceback" not in out + err
+
+
+def test_tripped_rule_does_not_excuse_a_bad_command_that_stops_the_bot(capsys):
+    def stop_on_wrong_version(raw, bot):
+        req = json.loads(raw)
+        reply = bot.handle(req)
+        if req.get("schema_version") != 1:
+            bot.scenario = "black_frame"
+            bot.state = "stopped"
+        return json.dumps(reply).encode()
+
+    with StubBot(reply=stop_on_wrong_version) as stub:
+        code = main([*stub.args, "--timeout", "0.4"])
+    out = capsys.readouterr().out
+    assert code == 1, out
+    assert "FAIL  wrong schema_version gets ok:false, bot keeps running: state changed" in out
