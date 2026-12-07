@@ -170,6 +170,7 @@ def build_stack(tmp_path):
         f'  "api "*) exec "{bin_dir}/gh-api" "$@";;\n'
         f'  "run list") case "$*" in *--status*) cat "{data}/failed-runs.json";; '
         f'*"--json status"*) cat "{data}/ai-runs.json";; '
+        "*functional-test.yml*) echo '[]';; "
         "*) echo '[{\"databaseId\": 7}]';; esac;;\n"
         f'  "run rerun") echo "$3" >> "{data}/rerun.txt";;\n'
         f'  "run view") cat "{data}/run-view.json";;\n'
