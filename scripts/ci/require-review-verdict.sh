@@ -17,5 +17,5 @@ if [ "$outcome" = "check" ]; then
   exit 0
 fi
 gh pr comment "$pr" --body "REVIEW: CHANGES-REQUESTED (the reviewer finished twice without a verdict for this head; last agent step outcome: $outcome)
-<!-- reviewer-fallback-sha: $head -->"
+<!-- reviewer-fallback-sha: $head -->" >/dev/null
 echo "posted fallback CHANGES-REQUESTED for $head"
