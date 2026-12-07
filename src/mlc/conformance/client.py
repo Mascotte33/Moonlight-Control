@@ -69,13 +69,8 @@ class BotClient:
         wait = self.timeout_s if timeout_s is None else timeout_s
         deadline = time.monotonic() + wait
         last: dict[str, Any] | None = None
-        while (left := deadline - time.monotonic()) > 0:
-            try:
-                last = self.snapshot(left)
-            except CheckFailed:
-                if last is None:
-                    raise
-                break
+        while (left := deadline - time.monotonic()) > 0 and self.sub.poll(left * 1000):
+            last = self._parse_state(self.sub.recv(), "state endpoint")
             if want(last):
                 return last
         seen = describe(last) if last else "nothing"

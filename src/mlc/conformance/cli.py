@@ -10,6 +10,7 @@ from mlc.conformance.client import BotClient, CheckFailed, LiveModeOn
 from mlc.sim.fake_bot import default_runtime_dir
 
 INTERRUPTED = 130
+HALTED = ("paused", "stopped")
 
 
 def parse(argv: list[str] | None) -> argparse.Namespace:
@@ -32,6 +33,9 @@ def leave_paused(client: BotClient) -> bool:
     previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
     try:
         reply = client.command("pause")
+        if reply["ok"] is not True:
+            raise CheckFailed(f"ok:false ({reply.get('error')})")
+        client.wait_for(lambda s: s["bot"]["state"] in HALTED, "state=paused")
     except LiveModeOn:
         print("SKIP  final pause: live_mode is on, no command sent", flush=True)
         return True
@@ -40,9 +44,6 @@ def leave_paused(client: BotClient) -> bool:
         return False
     finally:
         signal.signal(signal.SIGINT, previous)
-    if reply["ok"] is not True:
-        print(f"FAIL  final pause: ok:false ({reply.get('error')})", flush=True)
-        return False
     print("PASS  final pause: bot left paused", flush=True)
     return True
 

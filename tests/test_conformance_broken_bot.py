@@ -110,16 +110,55 @@ def test_bot_accepting_invalid_and_wrong_version_commands_fails(capsys):
     assert "FAIL  wrong schema_version gets ok:false" in out
 
 
-def test_bot_ignoring_pause_fails(capsys):
+@pytest.mark.parametrize(
+    ("ignored", "line"),
+    [
+        ("pause", "FAIL  pause -> paused: no snapshot showed state=paused"),
+        ("stop", "FAIL  stop -> stopped: no snapshot showed state=stopped"),
+        ("estop", "FAIL  estop -> stopped: no snapshot showed state=stopped"),
+    ],
+)
+def test_bot_ignoring_a_command_fails(capsys, ignored, line):
+    def ignore(raw, bot):
+        if json.loads(raw).get("cmd") == ignored:
+            return ok_reply(raw, bot)
+        return json.dumps(bot.handle(json.loads(raw))).encode()
+
+    with StubBot(reply=ignore) as stub:
+        code, out, _ = run(stub, capsys)
+    assert code == 1
+    assert line in out
+
+
+def test_bot_ignoring_final_pause_fails_the_run(capsys):
     def ignore_pause(raw, bot):
         if json.loads(raw).get("cmd") == "pause":
+            bot.state = "running"
             return ok_reply(raw, bot)
         return json.dumps(bot.handle(json.loads(raw))).encode()
 
     with StubBot(reply=ignore_pause) as stub:
         code, out, _ = run(stub, capsys)
     assert code == 1
-    assert "FAIL  pause -> paused: no snapshot showed state=paused" in out
+    assert "FAIL  final pause: no snapshot showed state=paused" in out
+
+
+def test_garbage_snapshot_mid_run_is_reported_not_hidden(capsys):
+    sent = []
+
+    def garbage_after_pause(snap):
+        if sent and sent[-1] == "pause":
+            return b"\x00garbage"
+        return json.dumps(snap).encode()
+
+    def track(raw, bot):
+        sent.append(json.loads(raw).get("cmd"))
+        return json.dumps(bot.handle(json.loads(raw))).encode()
+
+    with StubBot(publish=garbage_after_pause, reply=track) as stub:
+        code, out, _ = run(stub, capsys)
+    assert code == 1
+    assert "FAIL  pause -> paused: state endpoint sent non-JSON" in out
 
 
 def test_resume_refused_without_tripped_rule_fails(capsys):
