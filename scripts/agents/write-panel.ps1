@@ -241,6 +241,10 @@ $builders = @(foreach ($i in $builderIssues) {
 $leadState = "idle"; $leadNote = ""
 if (Test-Path (Join-Path $state "lead.lock")) { $leadState = "working"; $leadNote = "Running now" }
 elseif (Test-Path (Join-Path $state "lead-next-run.txt")) { $leadState = "waiting"; $leadNote = "Usage limit, resumes " + (Get-Content (Join-Path $state "lead-next-run.txt") -Raw).Trim() }
+$inbox = Join-Path $state "inbox"
+$unread = @(Get-ChildItem $inbox -Filter *.msg -ErrorAction SilentlyContinue | Sort-Object Name)
+$lastRead = Get-ChildItem (Join-Path $inbox "done") -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+if ($leadState -eq "idle" -and $unread -and ((Get-Date) - $unread[0].LastWriteTime).TotalMinutes -gt 30) { $leadState = "stalled"; $leadNote = "Not reading its inbox: $($unread.Count) unread since " + $unread[0].LastWriteTime.ToString("yyyy-MM-dd HH:mm") }
 
 $needs = @()
 $needs += @($issues | Where-Object { $_.labels.name -contains "needs-human" } | ForEach-Object { [pscustomobject]@{ kind = "Issue"; number = $_.number; title = $_.title; url = $_.url } })
@@ -255,7 +259,7 @@ $data = [pscustomobject]@{
     updated  = (Get-Date).ToString("o")
     phase    = $(if ($phase) { [pscustomobject]@{ title = $phase.title; done = $phase.closed_issues; total = $phase.closed_issues + $phase.open_issues } } else { $null })
     needs    = $needs
-    lead     = [pscustomobject]@{ state = $leadState; note = $leadNote; runs = @($leadRuns | Select-Object -Last 8) }
+    lead     = [pscustomobject]@{ state = $leadState; note = $leadNote; lastRead = $(if ($lastRead) { $lastRead.LastWriteTime.ToString("o") } else { "" }); runs = @($leadRuns | Select-Object -Last 8) }
     builders = $builders
     prs      = @($prs | Where-Object { $builderPrs -notcontains $_.number } | ForEach-Object { ConvertTo-PrCard $_ })
     done     = @($merged | ForEach-Object { [pscustomobject]@{ number = $_.number; title = $_.title; url = $_.url; mergedAt = $_.mergedAt } })
