@@ -71,15 +71,14 @@ def test_unit_cannot_be_enabled_so_nothing_starts_the_bot():
     assert "WantedBy" not in render_text()
 
 
-def test_nothing_sets_live_mode():
+def test_nothing_in_the_role_or_unit_turns_live_on():
     tasks = ROLE / "tasks" / "main.yml"
     for path in ROLE.rglob("*"):
         if path.is_file() and path != tasks and "__pycache__" not in path.parts:
             assert "live" not in path.read_text().lower(), path
-    for entry in load("tasks/main.yml"):
-        assert "live_mode" not in yaml.safe_dump(
-            {k: v for k, v in entry.items() if k != "name"}
-        ).replace("must not touch live_mode", "")
+    guard = task("Refuse a missing ExecStart or one that sets live mode")
+    others = [t for t in load("tasks/main.yml") if t != guard]
+    assert "live" not in yaml.safe_dump(others).lower()
     assert "live" not in render_text().lower()
 
 
@@ -92,7 +91,7 @@ def test_role_never_starts_or_enables_a_service():
         assert "enable" not in argv
 
 
-def test_exec_start_is_required_and_may_not_touch_live_mode():
+def test_exec_start_is_required_and_may_not_mention_live():
     guard = task("Refuse a missing ExecStart or one that sets live mode")["ansible.builtin.assert"]
     assert "bot_service_exec_start | length > 0" in guard["that"]
     assert "'live' not in bot_service_exec_start | lower" in guard["that"]

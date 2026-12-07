@@ -4,7 +4,7 @@
     that:
       - bot_service_exec_start | length > 0
       - "'live' not in bot_service_exec_start | lower"
-    fail_msg: bot_service_exec_start must be set and must not touch live_mode
+    fail_msg: bot_service_exec_start must be set and must not mention live mode
     quiet: true
 
 - name: Look up the bot user
