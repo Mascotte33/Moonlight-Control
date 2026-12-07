@@ -11,6 +11,21 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-07 — Quality report read only the top of the inbox; malformed rows still aborted it (PR #127)
+- What happened: Review found the INFRA and usage count read only `inbox/*.msg`, while the wait script moves delivered messages to `inbox/done/`, so the report printed a false 0. The tester then found that one malformed metrics row (missing `pr`, bad `merged_at`, non-numeric `human_comments`, non-dict `finding_types`) aborted the whole report. Two fix rounds.
+- Root cause: The fixture held messages in the top folder only, so it never matched the layout another script produces. The builder did not write the malformed-row case that lesson 2026-12-02 (#123) already requires, so the tester found it again.
+- Prevention: test added (tests/test_quality_measures.py: test_inbox_reads_done_folder_and_bad_encoding) and skill step 5e added to functional-test (fixtures must match the layout other scripts write). Repeat of lesson 2026-12-02 (PR #123): step 5d now applies to every parsed row, not only the first one.
+
+## 2026-12-07 — Shorter builder status line broke the panel's activity parse (PR #129)
+- What happened: Cutting the `LAST` line to 400 characters made the panel's `ConvertFrom-Json` fail on almost every builder line, so activity showed empty. The first version passed CI and the tester's first run, and the reviewer caught it only from the reader's code.
+- Root cause: The change shortened a shared output without checking which script parsed it. The brief's risk list said "none", and the test fixture was a plain text string, not a real stream-json line.
+- Prevention: test added (tests/test_quiet_agent_output.py: test_builder_status_keeps_activity_and_shortens_line, fed a realistic stream-json line over 400 characters) and skill step 5e added to functional-test: each reader of a changed output gets a test on a realistic sample.
+
+## 2026-12-07 — Usage-limit pause dropped escalation decisions and ignored a reset already past (PR #132)
+- What happened: Review found three blocking defects: a mixed batch threw away the escalation decision (a builder on rung 3 lost its FAILED message and was restarted); a reset time already in the past paused for an extra hour and sent a second PAUSED; a failed `rm` left the pause state saved. Two fix rounds.
+- Root cause: The tests covered one exit at a time and always assumed a future reset, so the batch and boundary paths were never run. The reviewer, not the tester, found them.
+- Prevention: tests added (tests/test_functional_postman_usage_limit.py: test_mixed_batch_keeps_the_ladder_decision_of_other_exits, test_reset_already_past_restarts_at_once_without_pausing, test_failed_removal_keeps_no_pause_and_tells_once_later) and skill step 5e added to functional-test: a time gate or a batch gets a mixed-batch test and an already-past boundary test.
+
 ## 2026-12-02 — Metrics script dropped the whole row on a `gh` error or a token row without `role` (PR #123)
 - What happened: Review of the per-agent metrics change found 6 non-blocking defects: a `gh` failure on the linked issue and a `KeyError` on an incomplete token row would each lose the PR's metrics row; `phase-report` had a dead `day` key and crashed on a missing `date`; one file held five functions. Two fix rounds. The tester's FAIL was only the bot-push fallback (head pushed by github-actions), not a defect; it passed on the next commit.
 - Root cause: Tests covered the happy path. No test made an external call raise or fed a malformed input row, so the row-level failure mode surfaced only in review.

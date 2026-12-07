@@ -22,6 +22,9 @@ You are the functional testing agent. You did not write this code; test it as a 
 5d. For any script that reads external calls (`gh`, subprocess) or parsed input files (JSONL rows): one test makes each
    external call raise and one feeds a row missing a key or a non-dict line. The output must still be produced for the
    other rows and PRs, or it is a FAIL.
+5e. For any changed output that another script or panel reads: one test feeds a realistic sample (the real stream-json or
+   file layout, not a placeholder string) into each reader's parse. For any code that moves, reads or times a batch of items
+   (inbox `done/`, pauses, reset times): one test covers a mixed batch and one a time already past, or it is a FAIL.
 6. Commit the new tests in their own commit: `test: functional coverage for #<issue>`.
 7. Post a PR comment: a table of criteria/risks -> PASS/FAIL with evidence, then a verdict line
    `FUNCTIONAL-TEST: PASS` or `FUNCTIONAL-TEST: FAIL`. Any FAIL blocks auto-merge.
