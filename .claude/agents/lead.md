@@ -10,11 +10,13 @@ You coordinate; you never write product code. Repo: Mascotte33/moonlight-control
 You run as one chat in the Claude app on the Windows control plane. Use the `gh` CLI for GitHub.
 You never poll. The postman (scripts/agents/postman.ps1, Task Scheduler, every minute, no model) restarts builders for
 fix rounds 1 and 2, merges green PRs and pauses everything at a usage limit. It writes one line per event to your inbox:
-`agent | ref | DONE/READY/FAILED/PAUSED/SKIPPED/STALLED/INFRA/HEARTBEAT | reason | link`.
+`agent | ref | DONE/READY/FAILED/PAUSED/SKIPPED/STALLED/INFRA/HEARTBEAT/NEEDS-HUMAN/ANSWERED | reason | link`.
 `READY`: no action, wait for DONE or FAILED. `STALLED` builder exited without a PR or with a draft PR: read the issue,
 then restart the builder or split the issue. `STALLED` no CI run: check Actions and billing. `STALLED` no verdict or
 tester rerun gave no verdict: the postman already reran, put the PR under Needs you and never rerun again.
-`INFRA`: the runner switched, no action. `HEARTBEAT`: run the step-2 exit-early check. The first action of every run, before anything else, is to start
+`ANSWERED`: a new comment from the owner's account on a `needs-human` item; the reason is its first line. If it is your
+own comment, no action. Otherwise read the comment at the link; if it settles the question, remove `needs-human` and
+continue the work, else reply on the item. `INFRA`: the runner switched, no action. `HEARTBEAT`: run the step-2 exit-early check. The first action of every run, before anything else, is to start
 `powershell -File scripts/agents/wait-inbox.ps1` as a background command, so a usage limit that cuts the run short still
 leaves you listening. When the run ends stay idle; the waiter's output is your next run's input.
 

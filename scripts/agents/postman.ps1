@@ -5,7 +5,7 @@ $inbox = Join-Path $StateDir "inbox"
 New-Item -ItemType Directory -Force $inbox | Out-Null
 $dbFile = Join-Path $StateDir "postman.json"
 $db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-foreach ($key in "issues", "openPrs", "pausedUntil", "limited", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown", "boardSig") {
+foreach ($key in "issues", "openPrs", "pausedUntil", "limited", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown", "boardSig", "answered") {
     if (-not ($db.PSObject.Properties.Name -contains $key)) { $db | Add-Member $key $null }
 }
 if (-not $db.issues) { $db.issues = [pscustomobject]@{} }
@@ -202,13 +202,37 @@ if ($LASTEXITCODE -eq 0) {
     $heldIssues = @(& (Join-Path $PSScriptRoot "flatten-pages.ps1") -Json ($heldRaw -join "`n") | Where-Object { -not $_.pull_request } | ForEach-Object { [pscustomobject]@{ number = $_.number; title = $_.title; url = $_.html_url } })
     $asks = @($prs | Where-Object { $_.labels.name -contains "needs-human" } | ForEach-Object {
             $c = @($_.comments | Where-Object { $_.body -match "needs-human" })[-1]; $why = if ($c) { ($c.body -split "`n")[0] } else { $_.title }; if ($why.Length -gt 200) { $why = $why.Substring(0, 200) }
-            [pscustomobject]@{ key = "pr$($_.number)"; ref = "PR #$($_.number)"; why = $why; url = $_.url }
-        }) + @($heldIssues | ForEach-Object { [pscustomobject]@{ key = "issue$($_.number)"; ref = "issue #$($_.number)"; why = $_.title; url = $_.url } })
+            [pscustomobject]@{ key = "pr$($_.number)"; n = $_.number; ref = "PR #$($_.number)"; why = $why; url = $_.url }
+        }) + @($heldIssues | ForEach-Object { [pscustomobject]@{ key = "issue$($_.number)"; n = $_.number; ref = "issue #$($_.number)"; why = $_.title; url = $_.url } })
     foreach ($a in $asks | Where-Object { @($db.needsHuman) -notcontains $_.key }) {
         Send-Message "postman" $a.ref "NEEDS-HUMAN" $a.why $a.url
         & (Join-Path $PSScriptRoot "notify-user.ps1") -Title "Moonlight Control needs you: $($a.ref)" -Text $a.why -Url $a.url
     }
     $db.needsHuman = @($asks | ForEach-Object { $_.key })
+    $fresh = $null -eq $db.answered
+    $seen = [pscustomobject]@{}
+    foreach ($a in $asks) {
+        $raw = gh api --paginate --slurp "repos/{owner}/{repo}/issues/$($a.n)/comments?per_page=100"
+        $last = if ($db.answered) { $db.answered.PSObject.Properties[$a.key] }
+        if ($LASTEXITCODE -ne 0) { if ($last) { $seen | Add-Member $a.key $last.Value }; continue }
+        $comments = @(& (Join-Path $PSScriptRoot "flatten-pages.ps1") -Json ($raw -join "`n") | Where-Object { $_.id } | Sort-Object { [long]$_.id })
+        $top = if ($comments) { [long]$comments[-1].id } else { 0 }
+        if ($last) { $from = [long]$last.Value }
+        elseif ($fresh) { $from = $top }
+        else {
+            $events = gh api --paginate --slurp "repos/{owner}/{repo}/issues/$($a.n)/events?per_page=100"
+            if ($LASTEXITCODE -ne 0) { continue }
+            $labeled = @(& (Join-Path $PSScriptRoot "flatten-pages.ps1") -Json ($events -join "`n") | Where-Object { $_.event -eq "labeled" -and $_.label.name -eq "needs-human" })[-1]
+            $from = if ($labeled) { [long](@($comments | Where-Object { [DateTime]$_.created_at -le [DateTime]$labeled.created_at })[-1].id) } else { $top }
+        }
+        foreach ($c in $comments | Where-Object { [long]$_.id -gt $from -and $_.author_association -eq "OWNER" -and "$($_.body)" -notmatch '^\s*\[mlc:' }) {
+            $line = ("$($c.body)" -split "`n")[0].Trim() -replace '\|', '/'
+            if ($line.Length -gt 200) { $line = $line.Substring(0, 200) }
+            Send-Message "owner" $a.ref "ANSWERED" $line $(if ($c.html_url) { $c.html_url } else { $a.url })
+        }
+        $seen | Add-Member $a.key ([Math]::Max($top, $from))
+    }
+    $db.answered = $seen
 }
 
 if ($usage -and $usage.unifiedWindows.seven_day) {
