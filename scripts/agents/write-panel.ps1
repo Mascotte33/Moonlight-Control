@@ -92,7 +92,7 @@ function Invoke-Gh($arguments) {
 }
 
 function Get-Rest($path) {
-    @((Invoke-Gh @("api", "--paginate", "--slurp", $path)) | ConvertFrom-Json | ForEach-Object { $_ })
+    @(& (Join-Path $PSScriptRoot "flatten-pages.ps1") -Json ((Invoke-Gh @("api", "--paginate", "--slurp", $path)) -join "`n"))
 }
 
 function Get-RestPages($path, $maxPages) {
