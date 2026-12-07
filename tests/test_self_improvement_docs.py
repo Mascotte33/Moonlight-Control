@@ -228,3 +228,9 @@ def test_every_signal_handler_has_a_sigterm_test() -> None:
         pattern = re.compile(rf"\b{re.escape(path.stem)}\b")
         covered = any("SIGTERM" in text and pattern.search(text) for text in tests)
         assert covered, f"{path.relative_to(ROOT)} installs a signal handler with no SIGTERM test"
+
+
+def test_functional_skill_covers_control_layer_stop_holes() -> None:
+    step = _skill_text("functional-test").split("\n5g.")[1].split("\n6.")[0]
+    for need in ("raise", "`X`", "mid-tick", "new process", "held", "FAIL"):
+        assert need in step

@@ -27,6 +27,9 @@ You are the functional testing agent. You did not write this code; test it as a 
    (inbox `done/`, pauses, reset times): one test covers a mixed batch and one a time already past, or it is a FAIL.
 5f. For any test that reads a timestamp or time zone: it must parse the value and compare instants, never a local-time text
    prefix, and the test file must pass under `TZ=UTC` and `TZ=Europe/Warsaw`, or it is a FAIL. A fix for a red test goes in its own PR.
+5g. For any control server, input loop or supervised service: make the control thread's step and handler raise (the loop
+   must stop and send `X`), send pause or stop mid-tick (no input after the reply), and start a new process after a stop
+   (it must start held until `resume`). A missing case is a FAIL.
 6. Commit the new tests in their own commit: `test: functional coverage for #<issue>`.
 7. Post a PR comment: a table of criteria/risks -> PASS/FAIL with evidence, then a verdict line
    `FUNCTIONAL-TEST: PASS` or `FUNCTIONAL-TEST: FAIL`. Any FAIL blocks auto-merge.
