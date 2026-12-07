@@ -555,7 +555,9 @@ function startSnapshot() {
 document.getElementById("tab-btn-agents").addEventListener("click", () => showTab("agents"));
 document.getElementById("tab-btn-progress").addEventListener("click", () => showTab("progress"));
 document.getElementById("tab-btn-board").addEventListener("click", () => showTab("board"));
-showTab(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "agents");
+const tabFromHash = () => showTab(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "agents");
+window.addEventListener("hashchange", tabFromHash);
+tabFromHash();
 render();
 startSnapshot();
 
