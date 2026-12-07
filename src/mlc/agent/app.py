@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 
+from mlc.agent.alert_sender import Sender, sender_from_env
+from mlc.agent.alert_watcher import AlertDispatcher, AlertWatcher
 from mlc.agent.bind import BindAddressError, allowed_bind_host
 from mlc.contract import ContractError, validate
 from mlc.sim.fake_bot import default_runtime_dir
@@ -14,9 +19,12 @@ from mlc.sim.fake_bot import default_runtime_dir
 STALE_AFTER_S = 5.0
 
 
-def create_app(state_file: Path | None = None) -> FastAPI:
+def create_app(
+    state_file: Path | None = None,
+    alert_sender: tuple[Sender, str] | None = None,
+    alert_interval_s: float = 1.0,
+) -> FastAPI:
     path = state_file or default_runtime_dir() / "state.json"
-    app = FastAPI(title="Moonlight Control agent", version="0.1.0")
 
     def read_state() -> tuple[dict | None, str]:
         try:
@@ -28,6 +36,23 @@ def create_app(state_file: Path | None = None) -> FastAPI:
         if time.time() - snap["ts"] > STALE_AFTER_S:
             return snap, "stale"
         return snap, "ok"
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        if alert_sender is None:
+            yield
+            return
+        sender, secret = alert_sender
+        watcher = AlertWatcher(
+            read_state, AlertDispatcher(sender, secret), interval_s=alert_interval_s
+        )
+        watcher.start()
+        try:
+            yield
+        finally:
+            watcher.stop()
+
+    app = FastAPI(title="Moonlight Control agent", version="0.1.0", lifespan=lifespan)
 
     @app.get("/health")
     def health() -> dict:
@@ -50,5 +75,10 @@ def main() -> None:  # pragma: no cover
     except BindAddressError as exc:
         raise SystemExit(f"mlc-agent: {exc}") from exc
     state_file = os.environ.get("MLC_STATE_FILE")
-    app = create_app(Path(state_file) if state_file else None)
+    try:
+        alert_sender = sender_from_env()
+    except ValueError as exc:
+        raise SystemExit(f"mlc-agent: {exc}") from exc
+    logging.basicConfig(level=logging.INFO)
+    app = create_app(Path(state_file) if state_file else None, alert_sender)
     uvicorn.run(app, host=host, port=int(os.environ.get("MLC_PORT", "8787")))
