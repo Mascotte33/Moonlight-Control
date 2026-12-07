@@ -74,3 +74,12 @@ def test_read_exits_flags_a_limit_result_with_its_reset(tmp_path):
 
 def test_read_exits_leaves_other_failures_alone(tmp_path):
     assert read_exits(tmp_path, 1, '{"type":"result","is_error":true,"result":"boom"}') == "13 1"
+
+
+def test_read_exits_ignores_a_limit_result_when_the_builder_exited_cleanly(tmp_path):
+    assert read_exits(tmp_path, 0, LIMIT_RESULT) == "13 0"
+
+
+def test_read_exits_flags_a_bare_429_status(tmp_path):
+    line = '{"type":"result","is_error":true,"api_error_status":429}'
+    assert read_exits(tmp_path, 1, line) == "13 1 limit:1234567"
