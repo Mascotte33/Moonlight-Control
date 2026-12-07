@@ -25,7 +25,7 @@ jobs:
         run: test "$MLC_LIVE_MODE" = "false"
       - name: Generate a throwaway agent token
         run: |
-          token=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
+          token=$(openssl rand -hex 32)
           echo "::add-mask::$token"
           echo "MLC_TOKEN=$token" >> "$GITHUB_ENV"
       - name: Start agent on 127.0.0.1
