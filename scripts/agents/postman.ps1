@@ -48,7 +48,7 @@ function Invoke-Action($a, $n, $pr, $facts) {
             if ($LASTEXITCODE -eq 0) { gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/$($pr.headRefName)" | Out-Null }
         }
         "update-branch" { gh api -X PUT "repos/{owner}/{repo}/pulls/$($pr.number)/update-branch" | Out-Null; $facts.updated = $LASTEXITCODE -eq 0 }
-        "rerun-tester" { Invoke-Rerun $pr "functional-test.yml" }
+        "rerun-tester" { Invoke-Rerun $pr "ci.yml" }
         "rerun-ci" { Invoke-Rerun $pr "ci.yml" }
     }
 }
