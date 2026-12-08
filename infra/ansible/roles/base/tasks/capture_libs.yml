@@ -1,0 +1,5 @@
+---
+- name: Install the X11 and XCB libraries mss loads through ctypes
+  ansible.builtin.apt:
+    name: "{{ base_x11_capture_libraries.values() | list }}"
+    state: present

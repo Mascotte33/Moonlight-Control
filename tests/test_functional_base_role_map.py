@@ -41,6 +41,7 @@ def test_infra_base_names_every_sub_feature_the_converge_proves():
         "base-x11-autologin",
         "base-no-blanking",
         "base-no-lid-sleep",
+        "base-x11-capture-libs",
         "base-idempotent",
         "base-preflight",
     ):

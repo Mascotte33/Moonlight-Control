@@ -1,4 +1,5 @@
 import configparser
+import importlib.util
 import re
 import subprocess
 import sys
@@ -174,3 +175,49 @@ def test_role_only_reloads_logind():
         if (t.get("ansible.builtin.systemd_service") or {}).get("state") == "reloaded"
     ]
     assert reloaded == ["systemd-logind"]
+
+
+def mss_linux_libraries() -> set[str]:
+    folder = Path(importlib.util.find_spec("mss").origin).parent / "linux"
+    names = set()
+    for path in folder.glob("*.py"):
+        names.update(re.findall(r'find_library\("([^"]+)"\)', path.read_text()))
+    return names
+
+
+def test_capture_libraries_cover_every_library_mss_looks_up():
+    assert set(defaults()["base_x11_capture_libraries"]) == mss_linux_libraries()
+
+
+def test_capture_libraries_name_the_packages_that_ship_them():
+    assert defaults()["base_x11_capture_libraries"] == {
+        "X11": "libx11-6",
+        "Xfixes": "libxfixes3",
+        "Xrandr": "libxrandr2",
+        "xcb": "libxcb1",
+        "xcb-randr": "libxcb-randr0",
+        "xcb-render": "libxcb-render0",
+        "xcb-shm": "libxcb-shm0",
+        "xcb-xfixes": "libxcb-xfixes0",
+    }
+
+
+def test_role_installs_the_capture_packages_idempotently():
+    (task,) = [t for t in role_tasks() if t["name"].startswith("Install the X11 and XCB")]
+    apt = task["ansible.builtin.apt"]
+    assert apt["name"] == "{{ base_x11_capture_libraries.values() | list }}"
+    assert apt["state"] == "present"
+
+
+def test_main_imports_the_capture_libraries_tasks():
+    imports = [
+        t["ansible.builtin.import_tasks"]
+        for t in yaml.safe_load((ROLE / "tasks" / "main.yml").read_text())
+    ]
+    assert "capture_libs.yml" in imports
+
+
+def test_verify_resolves_every_capture_library_with_find_library():
+    text = (ANSIBLE / "tests" / "base-verify.yml").read_text()
+    assert "ctypes.util.find_library" in text
+    assert "base_x11_capture_libraries.keys()" in text

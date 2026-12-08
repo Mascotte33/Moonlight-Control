@@ -12,6 +12,9 @@ sleeps, including with the lid closed. Running it twice changes nothing.
   dconf database and locked, and the X server blank and DPMS timers are 0.
 - `base-no-lid-sleep`: logind ignores the lid and idle, the Cinnamon lid actions are `nothing`, and every
   sleep target is masked.
+- `base-x11-capture-libs`: the X11 and XCB client libraries `mss` 10.2 opens with `find_library`
+  (`X11`, `Xfixes`, `Xrandr`, `xcb`, `xcb-randr`, `xcb-render`, `xcb-shm`, `xcb-xfixes`) are installed
+  from `base_x11_capture_libraries`, so the agent's `GET /screenshot` returns a PNG instead of 503.
 - `base-idempotent`: a second run reports `changed=0`.
 - `base-preflight`: the run fails before changing anything if the user is missing, is root, or the
   session is not an installed X11 session.
@@ -42,7 +45,8 @@ Preconditions:
   second, and `failed=0` in verify.
 - What verify proves: `gsettings get` as the bot user returns the awake values and `gsettings writable`
   is `false` for each; `lightdm --show-config` shows autologin into `cinnamon` and no `wayland`;
-  logind over D-Bus reports `ignore` for the lid and idle; every sleep target is `masked`.
+  logind over D-Bus reports `ignore` for the lid and idle; every sleep target is `masked`;
+  `ctypes.util.find_library` resolves every library in `base_x11_capture_libraries`.
 - **GitHub runner install.** The same run then applies the `github_runner` role's `user.yml` and
   `install.yml` through `tests/github-runner-install.yml`, twice, and `tests/github-runner-verify.yml`
   once. Registration and the service are skipped (they need a live token). Evidence:
@@ -60,4 +64,6 @@ Preconditions:
 - The container image seeds `/etc/lightdm/lightdm.conf` with a wrong user and a Wayland session, so a
   green verify also proves the override removal.
 - The container has no Cinnamon or X server; the Xorg snippet is checked as a file, not as a running X.
+- The test image already pulls some X libraries in with Cinnamon; the unit test pins the list to the
+  names in the installed `mss` source, so an `mss` upgrade that needs a new library fails CI.
 - `/etc/dconf/profile/user` is owned by the role and overwritten.
