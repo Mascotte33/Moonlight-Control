@@ -40,6 +40,8 @@ What changed in the agent process, newest first. Add a row when a PR changes how
 
 | Date | Phase | Change | Why | Metric |
 | --- | --- | --- | --- | --- |
+| 2026-12-08 | 3 | #184 Moonlight repo issues are dispatched to builders | Subagents were 57% of phase 2 cost | cost per agent run |
+| 2026-12-08 | 3 | #182 tester cites green CI instead of re-running the suite | Suite timeouts became FAIL | functional FAIL per PR |
 | 2026-12-07 | 2 | #147 postman tells the Lead when the owner answers a needs-human item | Owner answers sat unread | issue to merge time |
 | 2026-12-07 | 2 | #141 contract conformance check that runs against any bot | Phase 2 gate for PRs in the Moonlight repo | contract defects found before merge |
 | 2026-12-07 | 1 | #132 postman pauses builders at the usage limit | Builders died mid-task at the limit | infra failures |

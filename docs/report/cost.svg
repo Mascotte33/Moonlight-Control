@@ -4,13 +4,14 @@
 <line x1="50" y1="240" x2="700" y2="240" stroke="#888"/>
 <text x="4" y="44">1</text><text x="4" y="240">0</text>
 <text x="50.0" y="254" text-anchor="end" transform="rotate(-45 50.0 254)">phase 1</text>
-<text x="700.0" y="254" text-anchor="end" transform="rotate(-45 700.0 254)">phase 2</text>
-<polyline class="series" fill="none" stroke="#2a5bd7" stroke-width="2" points="50.0,240.0 700.0,240.0"/>
+<text x="375.0" y="254" text-anchor="end" transform="rotate(-45 375.0 254)">phase 2</text>
+<text x="700.0" y="254" text-anchor="end" transform="rotate(-45 700.0 254)">phase 3</text>
+<polyline class="series" fill="none" stroke="#2a5bd7" stroke-width="2" points="50.0,240.0 375.0,240.0 700.0,240.0"/>
 <text x="50" y="294" fill="#2a5bd7">builder</text>
-<polyline class="series" fill="none" stroke="#0f8a7a" stroke-width="2" points="50.0,240.0 700.0,240.0"/>
+<polyline class="series" fill="none" stroke="#0f8a7a" stroke-width="2" points="50.0,240.0 375.0,240.0 700.0,240.0"/>
 <text x="180" y="294" fill="#0f8a7a">lead</text>
-<polyline class="series" fill="none" stroke="#b45a09" stroke-width="2" points="50.0,240.0 700.0,240.0"/>
+<polyline class="series" fill="none" stroke="#b45a09" stroke-width="2" points="50.0,240.0 375.0,240.0 700.0,240.0"/>
 <text x="310" y="294" fill="#b45a09">reviewer</text>
-<polyline class="series" fill="none" stroke="#8a3fb0" stroke-width="2" points="50.0,240.0 700.0,240.0"/>
+<polyline class="series" fill="none" stroke="#8a3fb0" stroke-width="2" points="50.0,240.0 375.0,240.0 700.0,240.0"/>
 <text x="440" y="294" fill="#8a3fb0">tester</text>
 </svg>
