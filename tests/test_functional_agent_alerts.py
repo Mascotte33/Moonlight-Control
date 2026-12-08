@@ -16,6 +16,7 @@ from mlc.agent.app import create_app
 from mlc.sim.fake_bot import FakeBot, write_state_file
 
 TOKEN = "987654:FT-SECRET-token"  # noqa: S105 - fake token, never sent to Telegram
+AGENT_TOKEN = "agent-" + "a" * 40
 SRC = Path(__file__).resolve().parents[1] / "src" / "mlc" / "agent"
 ALERT_FILES = ("alerts.py", "alert_sender.py", "alert_watcher.py")
 
@@ -110,7 +111,9 @@ def test_agent_alerts_once_when_it_goes_blind(tmp_path, setup, expected):
     path = tmp_path / "state.json"
     setup(path)
     sender = Recorder()
-    with TestClient(create_app(path, (sender, TOKEN), alert_interval_s=0.02)) as client:
+    with TestClient(
+        create_app(path, (sender, TOKEN), alert_interval_s=0.02, token=AGENT_TOKEN)
+    ) as client:
         assert wait_for(lambda: sender.sent)
         for _ in range(5):
             client.get("/health")
@@ -122,13 +125,18 @@ def test_new_safety_entry_on_live_agent_alerts_once(tmp_path):
     path = tmp_path / "state.json"
     write_state_file(path, snapshot())
     sender = Recorder()
-    with TestClient(create_app(path, (sender, TOKEN), alert_interval_s=0.02)) as client:
+    with TestClient(
+        create_app(path, (sender, TOKEN), alert_interval_s=0.02, token=AGENT_TOKEN)
+    ) as client:
         time.sleep(0.1)
         write_state_file(path, snapshot(tripped=["hp_critical"]))
         assert wait_for(lambda: sender.sent)
         for _ in range(3):
             write_state_file(path, snapshot(tripped=["hp_critical"]))
-            assert "hp_critical" in client.get("/state").text
+            assert (
+                "hp_critical"
+                in client.get("/state", headers={"Authorization": f"Bearer {AGENT_TOKEN}"}).text
+            )
             time.sleep(0.05)
     assert sender.sent == ["Moonlight needs attention: safety tripped hp_critical"]
 
@@ -176,7 +184,9 @@ def test_shutdown_with_full_queue_and_hung_sender_returns(tmp_path):
     sender = Recorder(block=hang)
     start = time.monotonic()
     try:
-        with TestClient(create_app(path, (sender, TOKEN), alert_interval_s=0.01)) as client:
+        with TestClient(
+            create_app(path, (sender, TOKEN), alert_interval_s=0.01, token=AGENT_TOKEN)
+        ) as client:
             assert client.get("/health").json()["bot"] == "no_bot"
             time.sleep(0.1)
         assert time.monotonic() - start < 4.0

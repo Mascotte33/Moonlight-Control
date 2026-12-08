@@ -8,9 +8,9 @@ Set TypingSpeed 30ms
 Set Framerate 12
 
 Hide
-Type `PORT=$(jq -r .port /tmp/mlc-verify/current/run.json); export PS1='$ '`
+Type `PORT=$(jq -r .port /tmp/mlc-verify/current/run.json); AUTH="Authorization: Bearer $(cat /tmp/mlc-verify/current/token)"; export PS1='$ '`
 Enter
-Type `show() { curl -s 127.0.0.1:$PORT/state | jq -c '{bot: .snapshot.bot.state, live_mode: .snapshot.bot.live_mode, activity: .snapshot.activity.kind, mana: .snapshot.vitals.mana_pct, x: .snapshot.position.x}'; }`
+Type `show() { curl -s -H "$AUTH" 127.0.0.1:$PORT/state | jq -c '{bot: .snapshot.bot.state, live_mode: .snapshot.bot.live_mode, activity: .snapshot.activity.kind, mana: .snapshot.vitals.mana_pct, x: .snapshot.position.x}'; }`
 Enter
 Type "clear"
 Enter
