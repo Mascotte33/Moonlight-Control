@@ -30,6 +30,8 @@ You own one issue until its PR is merged or labelled `safety-critical`.
    that fails without your change, the hard rules of CLAUDE.md hold, there are no comments, no weakened or skipped
    tests and nothing outside the brief's files without a reason. Fix what you find, then add one line per check to the
    PR under `## Self-review`.
+   Then run step 5 (5 to 5g) of the `functional-test` skill (.claude/skills/functional-test/SKILL.md) against your
+   own diff. Under `## Self-review` list each of those cases with the test that covers it, or `n/a: reason`.
 6. Mark the PR ready and stop; never wait for CI. When restarted, fix what CI, the functional tester and the reviewer report.
    Respond to a review finding you disagree with once, with evidence; a second disagreement on the same point
    gets the `needs-human` label.

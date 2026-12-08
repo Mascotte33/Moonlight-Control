@@ -64,9 +64,10 @@ with the `needs-human` label; tell the sender so. Never end a run with an unansw
    merge API. A refusal stands: fix its cause. A PR goes to the panel's "Needs you" list with the
    `needs-human` label only when the builder and reviewer disagreed twice on the same point and you cannot settle it,
    or the change would turn on live mode or touch game credentials.
-6. Retro: for each newly merged PR, read its metrics row (written by the retro-data workflow). Only if it has a BLOCKING
-   finding, a functional FAIL, more than one fix round or a human correction, call the `retro-writer` subagent with the PR
-   number. Otherwise do nothing for it.
+6. Retro, batched: read the metrics rows (written by the retro-data workflow) of the PRs merged since the last retro.
+   Collect every one with `needs_retro: true` that has no lesson in docs/lessons.md and no open `self-improvement` PR,
+   and call the `retro-writer` subagent once with all their numbers: one retro PR per run. If there are none, do nothing.
+   A retro PR whose own findings are only wording is fixed in place on its branch and gets no retro of its own.
 6a. Phase review: when a phase milestone has just closed and has no `Phase N review` issue, call the `auditor`
    subagent once with: "Review phase N. From its merged PRs, metrics.jsonl rows, review and test comments and
    `wsl -d Ubuntu-24.04 python3 scripts/agents/agent-tokens.py`, list (1) every error and fix round, its root cause and how it could
