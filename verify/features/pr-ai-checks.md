@@ -97,6 +97,8 @@ Preconditions:
   prints `{"value": null}`.
 - **Verdict fallback.** `uv run pytest -q tests/test_require_test_verdict.py` covers present, missing
   and bot-head verdicts, and that it never carries a parent verdict itself.
+- **Parallel suite.** CI's `python` job runs `uv run pytest -q -n auto` (pytest-xdist); plain `uv run pytest -q` stays serial.
+  Both print the same passed and skipped counts; `uv run pytest -q tests/test_ci_parallel_pytest.py` pins the wiring.
 - **Lint.** `uv run actionlint` passes.
 - **Safety.** `mlc-verify http /state ai-checks-state`; `live_mode` is `false`.
 
