@@ -79,15 +79,24 @@ def pause(client: BotClient) -> None:
     client.wait_for(_state_is("paused"), "state=paused")
 
 
+def _running_or_tripped(snap: dict[str, Any]) -> bool:
+    state = snap["bot"]["state"]
+    return state == "running" or (state == "paused" and bool(snap["safety"]["tripped"]))
+
+
 def resume(client: BotClient) -> None:
     reply = client.command("resume")
     if reply["ok"]:
-        client.wait_for(_state_is("running"), "state=running")
-        return
+        seen = client.wait_for(_running_or_tripped, "state=running")
+        if seen["bot"]["state"] == "running":
+            return
+        reply = client.command("resume")
+        if reply["ok"]:
+            client.wait_for(_state_is("running"), "state=running")
+            return
     if not reply.get("error"):
         raise CheckFailed("resume refused without an error message")
-    snap = client.snapshot()
-    if not snap["safety"]["tripped"]:
+    if not _current(client)["safety"]["tripped"]:
         raise CheckFailed(f"resume refused ({reply['error']}) but no safety rule is tripped")
 
 

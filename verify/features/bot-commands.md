@@ -15,6 +15,9 @@ A user controls the bot only through commands on its socket; every stop path rel
 - `contract-check` `mlc-contract-check` runs every command and state check against a running bot,
   prints one `PASS`/`FAIL` line per check, exits 0 only if all pass and leaves the bot paused on every
   exit path (Ctrl-C included). It sends no command once any snapshot shows `live_mode: true`.
+- `contract-check-resume` an accepted `resume` passes when the bot reaches `running`. If a safety rule
+  trips before that, a second `resume` must be refused (or reach `running`). A refusal passes only if a
+  fresh `get_snapshot` shows a tripped rule.
 - `agent-command` `POST /command` with body `{"cmd": ...}` (bearer token) forwards one command.v1 command
   to the bot socket and returns the bot's reply, `ok: false` replies included. Only `pause`, `resume`,
   `stop`, `estop`, `reload_config`, `get_snapshot`; `heartbeat`, unknown commands, extra fields or a
@@ -74,4 +77,6 @@ Preconditions:
   `mlc-verify` launches only the healthy fake bot.
 - A bot killed mid-run is proven in `tests/test_conformance_functional.py`: the kill follows the
   check's first `PASS` line, not a fixed sleep.
+- A rule tripping on the tick right after `resume` cannot be timed by hand; it is proven in
+  `tests/test_conformance_resume_race.py`.
 - Without a dead-man value on `launch`, `mlc-verify contract` skips the dead-man check.
