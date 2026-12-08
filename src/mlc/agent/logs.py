@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import stat
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -13,7 +14,9 @@ MAX_TAIL_BYTES = 4 * 1024 * 1024
 
 
 def read_tail(path: Path, lines: int) -> tuple[list[str], bool]:
-    with path.open("rb") as handle:
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), "rb") as handle:
+        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+            raise IsADirectoryError(f"not a regular file: {path}")
         end = handle.seek(0, os.SEEK_END)
         start = end
         data = b""

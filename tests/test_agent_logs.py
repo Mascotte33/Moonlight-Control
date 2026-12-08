@@ -1,5 +1,5 @@
 import io
-from pathlib import Path
+import os
 
 import pytest
 from fastapi.testclient import TestClient
@@ -75,11 +75,17 @@ def test_directory_returns_503(tmp_path):
     assert get_logs(tmp_path, tmp_path).status_code == 503
 
 
+def test_fifo_returns_503_without_blocking(tmp_path):
+    fifo = tmp_path / "bot.log"
+    os.mkfifo(fifo)
+    assert get_logs(tmp_path, fifo).status_code == 503
+
+
 def test_permission_error_returns_503(tmp_path, monkeypatch):
     def deny(*_args, **_kwargs):
         raise PermissionError("denied")
 
-    monkeypatch.setattr(Path, "open", deny)
+    monkeypatch.setattr(os, "open", deny)
     assert get_logs(tmp_path, tmp_path / "bot.log").status_code == 503
 
 
@@ -116,9 +122,9 @@ class CountingReader(io.BufferedReader):
         return data
 
 
-def counting_open(path, mode="r", *_args, **_kwargs):
+def counting_fdopen(fd, mode="r", *_args, **_kwargs):
     assert mode == "rb"
-    return CountingReader(io.FileIO(path, "r"))
+    return CountingReader(io.FileIO(fd, "r"))
 
 
 def test_reads_only_the_tail_of_a_large_file(tmp_path, monkeypatch):
@@ -126,7 +132,7 @@ def test_reads_only_the_tail_of_a_large_file(tmp_path, monkeypatch):
     with path.open("wb") as handle:
         handle.write((b"x" * 99 + b"\n") * 200_000)
     CountingReader.read_bytes = 0
-    monkeypatch.setattr(Path, "open", counting_open)
+    monkeypatch.setattr(os, "fdopen", counting_fdopen)
     body = get_logs(tmp_path, path, "?lines=10").json()
     assert body["lines"] == ["x" * 99] * 10
     assert 0 < CountingReader.read_bytes <= logs.BLOCK_BYTES
@@ -136,7 +142,7 @@ def test_huge_line_without_newline_is_capped(tmp_path, monkeypatch):
     path = tmp_path / "bot.log"
     path.write_bytes(b"y" * (logs.MAX_TAIL_BYTES * 3))
     CountingReader.read_bytes = 0
-    monkeypatch.setattr(Path, "open", counting_open)
+    monkeypatch.setattr(os, "fdopen", counting_fdopen)
     body = get_logs(tmp_path, path).json()
     assert CountingReader.read_bytes == logs.MAX_TAIL_BYTES
     assert body["truncated"] is True
