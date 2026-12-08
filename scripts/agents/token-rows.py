@@ -12,10 +12,15 @@ QUIET_SECONDS = 3600
 ISSUE_PATTERN = re.compile(r"[Ii]ssue #(\d+)")
 
 
-def day_of(session):
-    if session["ended"]:
-        return session["ended"][:10]
-    return datetime.datetime.fromtimestamp(session["mtime"], datetime.UTC).date().isoformat()
+def utc_stamp(moment):
+    return moment.astimezone(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def ended_at(session):
+    try:
+        return utc_stamp(datetime.datetime.fromisoformat(session["ended"]))
+    except (TypeError, ValueError):
+        return utc_stamp(datetime.datetime.fromtimestamp(session["mtime"], datetime.UTC))
 
 
 def is_finished(session, now):
@@ -24,9 +29,11 @@ def is_finished(session, now):
 
 def transcript_row(role, session):
     issue = ISSUE_PATTERN.search(session["prompt"])
+    stamp = ended_at(session)
     return {
         "run_id": session["session_id"],
-        "date": day_of(session),
+        "date": stamp[:10],
+        "timestamp": stamp,
         "role": role,
         "issue": int(issue.group(1)) if issue else None,
         "pr": None,
@@ -43,9 +50,11 @@ def transcript_row(role, session):
 
 
 def ci_row(role, run, facts):
+    stamp = utc_stamp(datetime.datetime.fromisoformat(run["createdAt"]))
     return {
         "run_id": f"ci-{run['databaseId']}",
-        "date": run["createdAt"][:10],
+        "date": stamp[:10],
+        "timestamp": stamp,
         "role": role,
         "issue": None,
         "pr": facts["pr"],

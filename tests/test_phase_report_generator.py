@@ -19,6 +19,17 @@ generate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(generate)
 
 
+def load(name):
+    module_spec = importlib.util.spec_from_file_location(name.replace("-", "_"), CI / f"{name}.py")
+    module = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(module)
+    return module
+
+
+phase_report = load("phase-report")
+pr_metrics = load("pr-metrics")
+
+
 def row(pr, day, phase, rounds, green, cost=None):
     agents = {r: {"cost_usd": c} for r, c in (cost or {}).items()}
     return {
@@ -159,3 +170,44 @@ def test_generate_twice_gives_no_diff_and_phase2_row_adds_phase(tmp_path):
     assert "phase 2" in (root / "docs/report/cost.svg").read_text(encoding="utf-8")
     page = (root / "docs/phase-1/index.html").read_text(encoding="utf-8")
     assert "<title>Moonlight Control: przegląd fazy 1" in page
+
+
+def token(stamp, cost, **kw):
+    base = {"date": "2026-12-07", "role": "builder", "cost_usd": cost, "issue": 5, "pr": None}
+    return {**base, **({"timestamp": stamp} if stamp else {}), **kw}
+
+
+def test_token_rows_on_the_phase_start_day_split_by_time():
+    prs = [row(1, "2026-12-07", 1, 0, True), row(2, "2026-12-07", 2, 0, True)]
+    tokens = [token("2026-12-07T14:12:35Z", 1.0), token("2026-12-07T14:12:36Z", 2.0)]
+    phases = {g["group"]: g for g in phase_report.aggregate(prs, tokens, "phase")}
+    assert phases[1]["cost"]["builder"] == 1.0
+    assert phases[2]["cost"]["builder"] == 2.0
+    days = phase_report.aggregate(prs, tokens, "day")
+    assert days[0]["cost"]["builder"] == 3.0
+
+
+def test_date_only_and_malformed_token_rows_still_load():
+    prs = [row(1, "2026-12-07", 1, 0, True)]
+    tokens = [
+        token(None, 1.5),
+        token(5, 0.5),
+        token(None, "2"),
+        token(None, 9.0, date=7),
+        token(None, 9.0, role=["x"]),
+    ]
+    groups = phase_report.aggregate(prs, tokens, "phase")
+    assert groups[0]["cost"]["builder"] == 2.0
+
+
+def test_phase_report_cost_is_non_zero_from_token_rows():
+    info = {
+        "number": 5,
+        "title": "t",
+        "merged_at": "2026-12-08T10:00:00Z",
+        "labels": [],
+        "head": {"ref": "claude/issue-5"},
+    }
+    metrics_row = pr_metrics.summarize(info, [], [], token_rows=[token(None, 1.25)])
+    phases = report_data.by_phase([metrics_row])
+    assert phases[3]["cost"]["builder"] == 1.25

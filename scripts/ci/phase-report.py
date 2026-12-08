@@ -29,11 +29,17 @@ def group(rows, key):
     return dict(sorted(groups.items()))
 
 
+def moment(row):
+    stamp = row.get("timestamp")
+    return stamp if isinstance(stamp, str) else row["date"]
+
+
 def cost_per_agent(token_rows):
     totals = dict.fromkeys(ROLES, 0.0)
     for row in token_rows:
-        if row.get("role") in totals:
-            totals[row["role"]] += row.get("cost_usd") or 0
+        role, cost = row.get("role"), row.get("cost_usd")
+        if role in ROLES and isinstance(cost, int | float):
+            totals[role] += cost
     return {role: round(total, 2) for role, total in totals.items()}
 
 
@@ -42,9 +48,9 @@ def aggregate(pr_rows, token_rows, by):
         "phase": lambda r: r.get("phase") or phase_of(r["merged_at"]),
         "day": lambda r: r["merged_at"][:10],
     }
-    key_tok = {"phase": lambda r: phase_of(r["date"]), "day": lambda r: r["date"]}
+    key_tok = {"phase": lambda r: phase_of(moment(r)), "day": lambda r: moment(r)[:10]}
     pr_rows = [r for r in pr_rows if r.get("merged_at")]
-    token_rows = [r for r in token_rows if r.get("date")]
+    token_rows = [r for r in token_rows if isinstance(r.get("date"), str)]
     costs = group(token_rows, key_tok[by])
     out = []
     for name, rows in group(pr_rows, key_pr[by]).items():

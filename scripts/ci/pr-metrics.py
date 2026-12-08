@@ -111,6 +111,7 @@ def summarize(
     bodies = [c.get("body") or "" for c in comments]
     row = {
         "pr": info["number"],
+        "issue": link.issue_number(info),
         "title": info["title"],
         "merged_at": info["merged_at"],
         "phase": phase_of(info["merged_at"]),
@@ -123,7 +124,7 @@ def summarize(
         "human_comments": sum(is_human(c) for c in comments),
         "agent_runs": sum(r["name"] in AGENT_WORKFLOWS for r in runs),
     }
-    agents = costs.agent_costs(token_rows or [], info["number"], link.issue_number(info))
+    agents = costs.agent_costs(token_rows or [], info["number"], row["issue"])
     if agents:
         row["agent_runs"] = sum(a["runs"] for a in agents.values())
     row["agents"] = agents
