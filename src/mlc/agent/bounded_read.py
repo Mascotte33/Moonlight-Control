@@ -7,6 +7,8 @@ from collections.abc import Callable
 from concurrent.futures import Future
 
 MAX_HUNG_READS = 4
+RETRY_AFTER_TIMEOUTS = 20
+MAX_RETRY_S = 300.0
 
 log = logging.getLogger(__name__)
 
@@ -48,11 +50,15 @@ class BoundedRead[T]:
         now = time.monotonic()
         if self._latest is not None:
             latest, started = self._latest
-            if not latest.done() and (
-                now - started < self._timeout_s or len(self._hung) >= MAX_HUNG_READS
-            ):
+            if not latest.done() and now - started < self._wait_before_new_read():
                 return latest
         future = start_daemon(self._read, "mlc-bounded-read")
         self._hung.append(future)
         self._latest = (future, now)
         return future
+
+    def _wait_before_new_read(self) -> float:
+        over = len(self._hung) - MAX_HUNG_READS
+        if over < 0:
+            return self._timeout_s
+        return min(self._timeout_s * RETRY_AFTER_TIMEOUTS * 2**over, MAX_RETRY_S)

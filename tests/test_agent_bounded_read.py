@@ -5,7 +5,7 @@ import time
 from fastapi.testclient import TestClient
 
 from mlc.agent.app import create_app
-from mlc.agent.bounded_read import MAX_HUNG_READS, BoundedRead
+from mlc.agent.bounded_read import MAX_HUNG_READS, MAX_RETRY_S, RETRY_AFTER_TIMEOUTS, BoundedRead
 
 TOKEN = "t" * 32
 
@@ -53,6 +53,46 @@ def test_hung_readers_are_capped_and_a_recovered_source_is_read_again():
     finally:
         stuck.set()
     assert bounded() == "fresh"
+
+
+def test_source_is_read_again_while_hung_readers_stay_stuck_and_retries_back_off():
+    stuck = threading.Event()
+    healthy = threading.Event()
+    calls = []
+
+    def read():
+        calls.append(1)
+        if not healthy.is_set():
+            stuck.wait(30)
+        return "fresh"
+
+    timeout = 0.02
+    window = timeout * RETRY_AFTER_TIMEOUTS
+    bounded = BoundedRead(read, timeout, "fallback")
+    try:
+        deadline = time.monotonic() + 3 * window
+        while time.monotonic() < deadline:
+            assert bounded() == "fallback"
+        assert MAX_HUNG_READS < len(calls) <= MAX_HUNG_READS + 2
+        healthy.set()
+        deadline = time.monotonic() + 4 * window
+        result = bounded()
+        while result != "fresh" and time.monotonic() < deadline:
+            result = bounded()
+        assert result == "fresh"
+        assert not stuck.is_set()
+    finally:
+        stuck.set()
+
+
+def test_retry_wait_doubles_per_extra_hung_reader_and_is_capped():
+    bounded = BoundedRead(lambda: "x", 1.0, "fallback")
+    bounded._hung = [object()] * (MAX_HUNG_READS - 1)
+    assert bounded._wait_before_new_read() == 1.0
+    bounded._hung = [object()] * (MAX_HUNG_READS + 1)
+    assert bounded._wait_before_new_read() == 2 * RETRY_AFTER_TIMEOUTS
+    bounded._hung = [object()] * (MAX_HUNG_READS + 30)
+    assert bounded._wait_before_new_read() == MAX_RETRY_S
 
 
 def test_health_reports_unreadable_when_state_file_hangs(tmp_path):
