@@ -338,3 +338,18 @@ def test_main_reads_the_pr_commits(monkeypatch, capsys):
 def test_failed_commit_fetch_keeps_the_row_and_counts_ci_runs(monkeypatch, capsys):
     row = printed_row(monkeypatch, capsys, commits_fail=True)
     assert (row["fix_rounds"], row["functional_fail"]) == (5, 1)
+
+
+def test_commit_dates_with_an_offset_are_compared_as_instants():
+    comments = [verdict_at("2026-12-08T10:00:00Z", "REVIEW: CHANGES-REQUESTED", "a")]
+    before = commit("2026-12-08T11:30:00+02:00")
+    after = commit("2026-12-08T12:30:00+02:00")
+    assert counted([], comments, [before]) == (0, 0)
+    assert counted([], comments, [after]) == (1, 0)
+
+
+def test_a_failing_commit_fetch_and_junk_commits_keep_the_row():
+    comments = [verdict_at("2026-12-08T10:00:00Z", "REVIEW: CHANGES-REQUESTED", "a")]
+    junk = [None, "x", {}, {"parents": None}, commit("2026-12-08T10:10:00Z")]
+    assert counted([], comments, junk) == (1, 0)
+    assert pr_metrics.summarize(INFO, [run("CI", "success", "1")], comments)["fix_rounds"] == 0
