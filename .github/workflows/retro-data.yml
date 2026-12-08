@@ -19,14 +19,14 @@ jobs:
           git show origin/agent-data:tokens.jsonl > /tmp/tokens.jsonl 2>/dev/null || : > /tmp/tokens.jsonl
       - run: python3 scripts/ci/pr-metrics.py "${{ github.event.pull_request.number }}" /tmp/tokens.jsonl > /tmp/row.json
       - run: |
-          cp scripts/ci/metrics-backfill.py scripts/ci/phase.py /tmp/
+          cp scripts/ci/metrics-backfill.py scripts/ci/phase.py scripts/ci/agent-costs.py /tmp/
           git fetch origin agent-data || true
           if git show-ref --quiet refs/remotes/origin/agent-data; then
             git checkout -B agent-data origin/agent-data
           else
             git checkout --orphan agent-data && git rm -rfq .
           fi
-          python3 /tmp/metrics-backfill.py metrics.jsonl
+          python3 /tmp/metrics-backfill.py metrics.jsonl /tmp/tokens.jsonl
           cat /tmp/row.json >> metrics.jsonl
           git add metrics.jsonl
           git -c user.name="retro-data" -c user.email="actions@users.noreply.github.com" commit -qm "metrics: PR #${{ github.event.pull_request.number }}"

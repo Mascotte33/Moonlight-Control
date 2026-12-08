@@ -18,6 +18,6 @@ and writes one improvement issue for it, labelled `self-improvement`.
 `tokens.jsonl` on branch `agent-data` has one row per finished agent run, exported daily at 03:00 from the Windows PC
 (`scripts/agents/export-tokens.py`, no agent involved). Rows are keyed by `run_id`, so re-running never duplicates.
 
-Fields: `run_id`, `date`, `role` (lead, builder, tester, reviewer), `issue`, `pr`, `model`, `effort`, `turns`, `tokens`,
+Fields: `run_id`, `date`, `timestamp` (ISO UTC), `role` (lead, builder, tester, reviewer), `issue`, `pr`, `model`, `effort`, `turns`, `tokens`,
 `cache_read_tokens`. Tester and reviewer rows come from CI logs, which report turns but not tokens, so their token
 fields are `null`. The file holds no prompts or transcript text.

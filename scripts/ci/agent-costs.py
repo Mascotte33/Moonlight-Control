@@ -13,10 +13,14 @@ def read_token_rows(text):
     return [r for r in rows if isinstance(r, dict)]
 
 
+def number(value):
+    return value if isinstance(value, int | float) else 0
+
+
 def agent_costs(token_rows, pr, issue):
     agents = {}
     for row in token_rows:
-        if not row.get("role"):
+        if not isinstance(row.get("role"), str) or not row["role"]:
             continue
         if row.get("pr") != pr and not (issue is not None and row.get("issue") == issue):
             continue
@@ -31,9 +35,9 @@ def agent_costs(token_rows, pr, issue):
             },
         )
         agent["runs"] += 1
-        agent["cost_usd"] = round(agent["cost_usd"] + (row.get("cost_usd") or 0), 4)
+        agent["cost_usd"] = round(agent["cost_usd"] + number(row.get("cost_usd")), 4)
         for field in TOKEN_FIELDS:
-            agent[field] += row.get(field) or 0
+            agent[field] += number(row.get(field))
         for key, value in (("models", row.get("model")), ("efforts", row.get("effort"))):
             if value and value not in agent[key]:
                 agent[key].append(value)

@@ -1,6 +1,13 @@
 import importlib.util
+import json
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
+import yaml
+
+ROOT = Path(__file__).parents[1]
 SPEC = importlib.util.spec_from_file_location(
     "pr_metrics", Path(__file__).parents[1] / "scripts" / "ci" / "pr-metrics.py"
 )
@@ -117,3 +124,74 @@ def test_skipped_draft_runs_are_not_fix_rounds():
     assert row["first_pass_ci"] is True
     assert row["fix_rounds"] == 0
     assert row["needs_retro"] is False
+
+
+ISSUE_INFO = {**INFO, "head": {"ref": "claude/issue-5"}}
+
+
+def token(role, **kw):
+    return {"run_id": role, "role": role, "issue": None, "pr": None, "cost_usd": 0.5, **kw}
+
+
+TOKENS = [token("builder", issue=5), token("reviewer", pr=7, cost_usd=0.25)]
+
+
+def test_row_gets_agents_and_issue_from_token_rows():
+    row = pr_metrics.summarize(ISSUE_INFO, [], [], token_rows=TOKENS)
+    assert row["issue"] == 5
+    assert row["agents"]["builder"]["cost_usd"] == 0.5
+    assert row["agents"]["reviewer"]["cost_usd"] == 0.25
+    assert row["agent_runs"] == 2
+
+
+def test_malformed_token_values_keep_the_rest():
+    bad = [
+        token(["list"], pr=7),
+        token("builder", issue=5, cost_usd="1.5", input_tokens="x"),
+        {"pr": 7},
+    ]
+    row = pr_metrics.summarize(ISSUE_INFO, [], [], token_rows=bad + TOKENS)
+    assert row["agents"]["builder"]["runs"] == 2
+    assert row["agents"]["builder"]["cost_usd"] == 0.5
+    assert row["agents"]["reviewer"]["cost_usd"] == 0.25
+
+
+def workflow_backfill(tmp_path, metrics_rows, token_text):
+    workflow = yaml.safe_load((ROOT / ".github/workflows/retro-data.yml").read_text("utf-8"))
+    script = workflow["jobs"]["collect"]["steps"][-1]["run"]
+    lines = [line.strip() for line in script.splitlines()]
+    copy = next(line for line in lines if line.startswith("cp "))
+    command = next(line for line in lines if line.startswith("python3 "))
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for source in copy.split()[1:-1]:
+        shutil.copy(ROOT / source, tools)
+    (tmp_path / "tokens.jsonl").write_text(token_text)
+    metrics = tmp_path / "metrics.jsonl"
+    metrics.write_text("".join(f"{line}\n" for line in metrics_rows))
+    runner_tmp = "/tmp/"  # noqa: S108 the literal path written in the workflow, replaced here
+    argv = command.replace(f"{runner_tmp}tokens.jsonl", str(tmp_path / "tokens.jsonl")).split()[1:]
+    argv[0] = argv[0].replace(runner_tmp, f"{tools}/")
+    subprocess.run([sys.executable, *argv], cwd=tmp_path, check=True)  # noqa: S603 repo script
+    return metrics.read_text().splitlines()
+
+
+def test_next_merge_fills_agents_of_rows_merged_before_the_export(tmp_path):
+    late = {"pr": 7, "issue": 5, "phase": 1, "agents": {}, "agent_runs": 0}
+    old = {"pr": 8, "phase": 1, "agents": {}, "agent_runs": 0}
+    untouched = json.dumps({"pr": 9, "phase": 1, "agents": {}, "agent_runs": 3})
+    no_pr = json.dumps({"phase": 1})
+    tokens = [*TOKENS, token("tester", pr=8), token("lead")]
+    text = "garbage\n" + "".join(f"{json.dumps(t)}\n" for t in tokens)
+    out = workflow_backfill(
+        tmp_path, [json.dumps(late), json.dumps(old), "junk", untouched, no_pr], text
+    )
+    first, second = json.loads(out[0]), json.loads(out[1])
+    assert sorted(first["agents"]) == ["builder", "reviewer"] and first["agent_runs"] == 2
+    assert list(second["agents"]) == ["tester"] and second["agent_runs"] == 1
+    assert out[2:] == ["junk", untouched, no_pr]
+
+
+def test_backfill_never_drops_runs_already_recorded(tmp_path):
+    full = json.dumps({"pr": 7, "phase": 1, "agents": {"builder": {"runs": 3}}, "agent_runs": 3})
+    assert workflow_backfill(tmp_path, [full], json.dumps(TOKENS[1]) + "\n") == [full]

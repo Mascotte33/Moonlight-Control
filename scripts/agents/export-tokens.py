@@ -126,6 +126,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     rows_module, tokens_module = load("token-rows"), load("agent-tokens")
+    links_module = load("pr-links")
     now = time.time()
 
     skipped_path = Path(args.clone) / SKIPPED_FILE
@@ -134,7 +135,8 @@ def main():
     def build_lines(existing):
         known = rows_module.known_run_ids(existing)
         collected = collect(rows_module, tokens_module, known, skipped, now)
-        return rows_module.new_lines(existing, collected)
+        prs = links_module.fetch_prs(tokens_module.REPO)
+        return rows_module.new_lines(existing, links_module.link(collected, prs))
 
     if args.dry_run:
         sys.stdout.write("\n".join(build_lines("")) + "\n")

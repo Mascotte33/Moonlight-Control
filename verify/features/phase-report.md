@@ -28,5 +28,5 @@ Preconditions:
 
 ## Gotchas
 
-- Cost per agent comes from the `agents` field of each row; rows before #114 show zero.
+- Cost per agent comes from the `agents` field of each row; a row shows zero until its token rows are exported and a later merge backfills it (see `token-export.md`).
 - Never edit between the `phase-report:start` and `phase-report:end` markers in `README.md`.

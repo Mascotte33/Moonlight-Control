@@ -19,6 +19,7 @@ rows = load("token-rows")
 tokens = load("agent-tokens")
 export = load("export-tokens")
 price = load("model_price")
+links = load("pr-links")
 
 BUILDER_PROMPT = "You are the builder agent. Implement issue #17 with private text hunter2"
 
@@ -81,6 +82,7 @@ def test_builder_row_has_the_documented_fields_and_no_prompt_text(tmp_path):
     assert row == {
         "run_id": "abc-123",
         "date": "2026-11-20",
+        "timestamp": "2026-11-20T10:06:00Z",
         "role": "builder",
         "issue": 17,
         "pr": None,
@@ -359,3 +361,91 @@ def test_sonnet_price_applies_to_the_split():
         "cache_read": 1_000_000,
     }
     assert price.cost_usd("claude-sonnet-5-5", split) == 16.1
+
+
+def session(ended, mtime=0.0):
+    split = dict.fromkeys(("input", "output", "cache_write", "cache_read"), 1)
+    return {
+        "session_id": "s",
+        "prompt": "Implement issue #17",
+        "tokens": 4,
+        "cache_read_tokens": 1,
+        "split": split,
+        "turns": 1,
+        "model": "claude-opus-5-5",
+        "ended": ended,
+        "mtime": mtime,
+    }
+
+
+@pytest.mark.parametrize(
+    ("ended", "stamp"),
+    [
+        ("2026-12-07T14:12:36.512Z", "2026-12-07T14:12:36Z"),
+        ("2026-12-08T00:30:00+01:00", "2026-12-07T23:30:00Z"),
+        (None, "1970-01-01T00:01:00Z"),
+        ("yesterday", "1970-01-01T00:01:00Z"),
+    ],
+)
+def test_transcript_row_timestamp_is_utc_to_the_second(ended, stamp):
+    row = rows.transcript_row("builder", session(ended, mtime=60.0))
+    assert row["timestamp"] == stamp
+    assert row["date"] == stamp[:10]
+
+
+def test_ci_row_has_a_utc_timestamp():
+    facts = {"pr": 4, "model": "m", "effort": "high", "turns": 3}
+    row = rows.ci_row("tester", {"databaseId": 9, "createdAt": "2026-11-24T10:34:52Z"}, facts)
+    assert row["timestamp"] == "2026-11-24T10:34:52Z"
+
+
+def unlinked(issue=None, pr=None):
+    return {"issue": issue, "pr": pr}
+
+
+def listed(number, ref, state="MERGED", body=""):
+    return {"number": number, "headRefName": ref, "state": state, "body": body}
+
+
+def test_link_fills_issue_and_pr_when_known():
+    prs = [
+        listed(20, "claude/issue-17"),
+        listed(19, "claude/issue-17", "CLOSED"),
+        listed(30, "retro", "OPEN", "Closes #8"),
+    ]
+    got = links.link([unlinked(issue=17), unlinked(pr=30), unlinked(pr=19)], prs)
+    assert got == [unlinked(17, 20), unlinked(8, 30), unlinked(17, 19)]
+
+
+def test_link_leaves_unknown_and_ambiguous_numbers_empty():
+    prs = [listed(20, "claude/issue-17"), listed(21, "claude/issue-17"), listed(22, "chore")]
+    got = links.link([unlinked(issue=17), unlinked(pr=22), unlinked(issue=99), unlinked()], prs)
+    assert got == [unlinked(17), unlinked(pr=22), unlinked(99), unlinked()]
+
+
+def test_link_skips_malformed_pr_entries():
+    prs = [{}, "x", {"number": 1, "headRefName": 5}, listed(20, "claude/issue-17")]
+    assert links.link([unlinked(issue=17)], prs) == [unlinked(17, 20)]
+
+
+@pytest.mark.parametrize("script", ["echo boom >&2; exit 1", "echo not-json", "echo '{}'"])
+def test_failed_pr_list_gives_no_links(tmp_path, monkeypatch, script):
+    gh = tmp_path / "gh"
+    gh.write_text(f"#!/bin/sh\n{script}\n")
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    assert links.fetch_prs("o/r") == []
+
+
+def test_export_writes_linked_rows(tmp_path, monkeypatch, capsys):
+    gh = tmp_path / "gh"
+    listing = json.dumps([listed(20, "claude/issue-17")])
+    gh.write_text(f"#!/bin/sh\necho '{listing}'\n")
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    collected = rows.transcript_row("builder", session("2026-11-24T10:00:00Z"))
+    monkeypatch.setattr(export, "collect", lambda *args: [dict(collected)])
+    monkeypatch.setattr("sys.argv", ["export-tokens.py", "--dry-run"])
+    export.main()
+    row = json.loads(capsys.readouterr().out)
+    assert (row["issue"], row["pr"]) == (17, 20)

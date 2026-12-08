@@ -5,10 +5,11 @@ Once a day the Windows PC appends one row per finished lead, builder, tester or 
 
 ## Sub-features
 
-- `tokens-rows` each row has run_id, date, role, issue, pr, model, effort, turns, tokens, cache_read_tokens, input_tokens, output_tokens, cache_write_tokens, cost_usd (lead and builder: token split times model price; tester and reviewer: CI `total_cost_usd`).
+- `tokens-rows` each row has run_id, date, timestamp (ISO UTC to the second; session end, or CI run start), role, issue, pr (both filled from the repository's PR list when known), model, effort, turns, tokens, cache_read_tokens, input_tokens, output_tokens, cache_write_tokens, cost_usd (lead and builder: token split times model price; tester and reviewer: CI `total_cost_usd`).
 - `metrics-phase` every `metrics.jsonl` row has `phase`; old rows are backfilled on the next merge.
-- `metrics-agents` a merged PR's row has `agents` (per role: runs, token split, cost_usd, models, efforts), `agent_runs`, time (`issue_to_merge_s`, `queue_s`, `ci_wait_s`, `verdict_wait_s`), size (`files_changed`, `lines_changed`, `acceptance_criteria`) and `escalation` (`rung` 0 to 3, `outcome`).
-- `metrics-report` `python3 scripts/ci/phase-report.py metrics.jsonl [--tokens tokens.jsonl]` prints per phase and per day: PRs, first-run green, fix rounds, blocking, functional FAIL, cost per agent. No model.
+- `metrics-agents` a merged PR's row has `issue`, `agents` (per role: runs, token split, cost_usd, models, efforts), `agent_runs`, time (`issue_to_merge_s`, `queue_s`, `ci_wait_s`, `verdict_wait_s`), size (`files_changed`, `lines_changed`, `acceptance_criteria`) and `escalation` (`rung` 0 to 3, `outcome`).
+- `metrics-agents-late` each merge also fills `agents` and `agent_runs` of earlier rows whose token rows were exported after they merged.
+- `metrics-report` `python3 scripts/ci/phase-report.py metrics.jsonl [--tokens tokens.jsonl]` prints per phase and per day: PRs, first-run green, fix rounds, blocking, functional FAIL, cost per agent. Token rows are split between phases by `timestamp`; rows with only `date` count from that date. No model.
 - `metrics-quality` `python3 scripts/ci/quality-measures.py metrics.jsonl [--direct direct-changes.jsonl] [--inbox DIR] [--lessons docs/lessons.md]` prints per phase and per day: human interventions (PR comments plus direct changes, by reason), blocking finding types (safety, tests, style, docs/feature map, other, from `finding_types` in the row), infra failures (inbox `.msg` events, including `done/`: INFRA, wsl, usage, gh, postman), lesson repeats (class-level proxy: a later finding of the same class as a lesson, `other` excluded), post-merge fixes (a later `fix`/`revert`/`hotfix` PR whose title names the earlier PR as `#n` within 7 days; fixes that name an issue instead are not matched). A measure with no source prints `unknown`, never `0`. No model.
 - `tokens-idempotent` a second run adds 0 rows.
 - `tokens-no-text` rows carry no prompt or transcript text.
@@ -27,12 +28,13 @@ Preconditions:
 
 - **Row building.** Run `uv run pytest -q tests/test_token_export.py`; all pass.
 - **Idempotent publish.** The tests publish twice into a local bare repository and assert the second run adds 0 rows.
-- **Metrics fields and report.** Run `uv run pytest -q tests/test_phase_metrics.py`; all pass. Then `git show origin/agent-data:metrics.jsonl > /tmp/m.jsonl && python3 scripts/ci/phase-report.py /tmp/m.jsonl`; the per-day rows for 24 to 30 Nov match the README phase 1 table. Run `python3 scripts/ci/quality-measures.py /tmp/m.jsonl`; `infra failures` prints `unknown` for phase 1 and `finding types` prints `unknown N` for rows without `finding_types`, never `0`. Run `uv run pytest -q tests/test_quality_measures.py`; all pass.
+- **Metrics fields and report.** Run `uv run pytest -q tests/test_phase_metrics.py`; all pass. Run `uv run pytest -q tests/test_pr_metrics.py`; it runs the backfill command of `retro-data.yml` on sample rows. For real data, run `python3 scripts/agents/export-tokens.py --dry-run > /tmp/t.jsonl`, then `python3 scripts/ci/metrics-backfill.py <copy of metrics.jsonl> /tmp/t.jsonl`; rows of agent-built PRs gain non-empty `agents`. Then `git show origin/agent-data:metrics.jsonl > /tmp/m.jsonl && python3 scripts/ci/phase-report.py /tmp/m.jsonl`; the per-day rows for 24 to 30 Nov match the README phase 1 table. Run `python3 scripts/ci/quality-measures.py /tmp/m.jsonl`; `infra failures` prints `unknown` for phase 1 and `finding types` prints `unknown N` for rows without `finding_types`, never `0`. Run `uv run pytest -q tests/test_quality_measures.py`; all pass.
 - **Safety.** Run `mlc-verify http /state tokens-state`; `live_mode` is `false` and the export did not touch the bot.
 
 ## Gotchas
 
-- Unpriced models (Haiku) get `cost_usd` null. Prices are in `scripts/agents/model_price.py`; they are estimates, not checked against the published price list, so check them before comparing phases by cost. Builder rows join a PR by issue number, so a PR merged before the daily export has no builder cost yet.
+- Unpriced models (Haiku) get `cost_usd` null. Prices are in `scripts/agents/model_price.py`; they are estimates, not checked against the published price list, so check them before comparing phases by cost. Builder rows join a PR by issue number, so a PR merged before the daily export has no builder cost until the next merge after the export. If an issue has two merged PRs, its builder cost counts in both.
+- No `tokens.jsonl` on `agent-data` means the export never ran: check the scheduled task exists (`Get-ScheduledTask 'Moonlight Control Token Export'`) and register it with `scripts/agents/install-tokens-task.ps1`.
 - Escalation rung is derived: fix rounds capped at 2, 3 with the `needs-human` label.
 - A new phase starts when its date is added to `PHASE_STARTS` in `scripts/ci/phase.py`.
 - Sessions quiet for under an hour are treated as unfinished and skipped until the next run.
