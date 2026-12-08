@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
-ALERT_STATUSES = ("stale", "no_bot", "invalid")
+ALERT_STATUSES = ("stale", "no_bot", "invalid", "unreadable")
 ALERT_BOT_STATES = ("error", "stopped")
 COOLDOWN_S = 60.0
 
