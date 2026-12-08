@@ -62,13 +62,20 @@ def bot_state(args: list[str]) -> str:
         ctx.destroy(linger=0)
 
 
-def check(args: list[str], *extra: str) -> subprocess.Popen:
+def check(args: list[str], *extra: str, stdout=subprocess.PIPE) -> subprocess.Popen:
     return subprocess.Popen(  # noqa: S603
         [BIN / "mlc-contract-check", *args, *extra],
-        stdout=subprocess.PIPE,
+        stdout=stdout,
         stderr=subprocess.PIPE,
         text=True,
     )
+
+
+def wait_for_first_pass(log: Path, proc: subprocess.Popen) -> None:
+    deadline = time.monotonic() + 10
+    while "PASS  " not in log.read_text():
+        assert proc.poll() is None and time.monotonic() < deadline, log.read_text()
+        time.sleep(0.02)
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS)
@@ -107,14 +114,18 @@ def test_malformed_endpoint_fails_with_message_not_traceback():
     assert "Traceback" not in out + err, out + err
 
 
-def test_bot_killed_mid_run_fails_fast_without_traceback(bot):
+def test_bot_killed_mid_run_fails_fast_without_traceback(bot, tmp_path):
     args, bot_proc = bot("--scenario", "hunt", "--pc-silent-after", "3")
+    assert bot_state(args) == "running"
+    log = tmp_path / "check.out"
     started = time.monotonic()
-    proc = check(args, "--timeout", "1", "--pc-silent-after", "3")
-    time.sleep(1.5)
+    with log.open("w") as sink:
+        proc = check(args, "--timeout", "1", "--pc-silent-after", "3", stdout=sink)
+    wait_for_first_pass(log, proc)
     bot_proc.kill()
     bot_proc.wait(5)
-    out, err = proc.communicate(timeout=30)
+    _, err = proc.communicate(timeout=30)
+    out = log.read_text()
     assert proc.returncode == 1, out + err
     assert "Traceback" not in out + err
     assert "FAIL  final pause" in out
