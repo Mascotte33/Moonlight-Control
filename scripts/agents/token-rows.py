@@ -29,7 +29,7 @@ def is_finished(session, now):
 
 
 def transcript_row(role, session):
-    issue = ISSUE_PATTERN.search(session["prompt"])
+    issue = None if role == "lead" else ISSUE_PATTERN.search(session["prompt"])
     stamp = ended_at(session)
     row = {
         "run_id": session["session_id"],

@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -449,3 +450,132 @@ def test_export_writes_linked_rows(tmp_path, monkeypatch, capsys):
     export.main()
     row = json.loads(capsys.readouterr().out)
     assert (row["issue"], row["pr"]) == (17, 20)
+
+
+def lead_transcript(path, messages, title=None, prompt="<system-reminder>\nLinked sessions"):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [{"type": "user", "message": {"content": prompt}}]
+    if title:
+        lines.append({"type": "custom-title", "customTitle": title})
+    for message_id, stamp, count in messages:
+        usage = {"input_tokens": count}
+        lines.append(
+            {"type": "assistant", "timestamp": stamp, "message": {"id": message_id, "usage": usage}}
+        )
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines))
+
+
+def projects_pattern(tmp_path):
+    return str(tmp_path / Path(tokens.LEAD_GLOB).relative_to("/mnt/c"))
+
+
+def lead_dir(tmp_path, suffix=""):
+    name = f"C--Users-kamil-moonlight-control{suffix}"
+    return tmp_path / "Users" / "kamil" / ".claude" / "projects" / name
+
+
+PHASE_2 = "2026-12-07T15:00:00.000Z"
+PHASE_3 = "2026-12-08T09:00:00.000Z"
+
+
+@pytest.mark.parametrize(
+    ("title", "prompt"),
+    [
+        ("[mlc:lead] Lead chat", "<system-reminder>"),
+        ("lead:phase2_successor1", "Background (from the session that started this one):"),
+        (None, "You are the lead agent. Follow .claude/agents/lead.md"),
+        (None, "[mlc:lead] take over"),
+        (None, "lead:phase3_successor1"),
+    ],
+)
+def test_lead_session_in_a_worktree_folder_is_found(tmp_path, title, prompt):
+    folder = lead_dir(tmp_path, "--claude-worktrees-gracious-dewdney-7cc3c0")
+    lead_transcript(folder / "desk.jsonl", [("a", PHASE_3, 7)], title, prompt)
+    report = tokens.transcript_role(projects_pattern(tmp_path), tokens.LEAD_MARKER)
+    assert (report["runs"], report["tokens_total"]) == (1, 7)
+
+
+def test_other_chats_and_the_bot_repo_are_not_lead_sessions(tmp_path):
+    lead_transcript(lead_dir(tmp_path) / "plan.jsonl", [("a", PHASE_3, 7)], "Moonlight: plan")
+    lead_transcript(
+        lead_dir(tmp_path) / "talk.jsonl",
+        [("b", PHASE_3, 7)],
+        prompt="why is the [mlc:lead] chat slow?",
+    )
+    bot = lead_dir(tmp_path).parent / "C--Users-kamil-moonlight" / "bot.jsonl"
+    lead_transcript(bot, [("c", PHASE_3, 7)], "[mlc:lead] Lead chat")
+    assert tokens.transcript_role(projects_pattern(tmp_path), tokens.LEAD_MARKER)["runs"] == 0
+
+
+def test_a_lead_title_does_not_make_a_builder_session(tmp_path):
+    lead_transcript(lead_dir(tmp_path) / "s.jsonl", [("a", PHASE_3, 7)], "[mlc:lead] Lead chat")
+    marker = "You are the builder agent"
+    assert tokens.transcript_role(projects_pattern(tmp_path), marker)["runs"] == 0
+
+
+def test_lead_tokens_are_split_per_phase_and_copied_history_counts_once(tmp_path):
+    first = lead_dir(tmp_path) / "first.jsonl"
+    resumed = lead_dir(tmp_path, "--claude-worktrees-w") / "resumed.jsonl"
+    lead_transcript(first, [("a", PHASE_2, 5)], "lead:phase2_successor1")
+    history = [("a", PHASE_2, 5), ("b", PHASE_2, 11), ("c", PHASE_3, 100)]
+    lead_transcript(resumed, history, "lead:phase2_successor1")
+    os.utime(first, (1000, 1000))
+    os.utime(resumed, (2000, 2000))
+    report = tokens.transcript_role(projects_pattern(tmp_path), tokens.LEAD_MARKER)
+    assert report["tokens_total"] == 116
+    assert report["tokens_last"] == 111
+    assert report["by_phase"] == {
+        "2": {"tokens": 16, "sessions": 2},
+        "3": {"tokens": 100, "sessions": 1},
+    }
+
+
+def test_a_skipped_chat_does_not_hide_messages_from_a_lead_session(tmp_path):
+    other = lead_dir(tmp_path) / "other.jsonl"
+    lead = lead_dir(tmp_path) / "lead.jsonl"
+    lead_transcript(other, [("a", PHASE_3, 5)], "Moonlight: plan")
+    lead_transcript(lead, [("a", PHASE_3, 5)], "[mlc:lead] Lead chat")
+    os.utime(other, (1000, 1000))
+    report = tokens.transcript_role(projects_pattern(tmp_path), tokens.LEAD_MARKER)
+    assert report["tokens_total"] == 5
+
+
+def test_malformed_lines_and_unreadable_files_do_not_stop_the_report(tmp_path):
+    good = lead_dir(tmp_path) / "good.jsonl"
+    lead_transcript(good, [("a", PHASE_3, 7), ("b", None, 2), ("c", 12, 1)], "[mlc:lead] x")
+    bad = [
+        [1],
+        {"type": "user", "message": "text"},
+        {"type": "custom-title", "customTitle": None},
+        {"type": "assistant", "message": {"id": "d", "usage": "lots"}},
+        {"type": "assistant", "message": {"id": "e", "usage": {"input_tokens": "9"}}},
+    ]
+    with good.open("a") as f:
+        f.write("".join(json.dumps(line) + "\n" for line in bad))
+    (lead_dir(tmp_path) / "folder.jsonl").mkdir()
+    (lead_dir(tmp_path) / "gone.jsonl").symlink_to(tmp_path / "missing")
+    report = tokens.transcript_role(projects_pattern(tmp_path), tokens.LEAD_MARKER)
+    assert report["tokens_total"] == 10
+    assert report["by_phase"] == {
+        "3": {"tokens": 7, "sessions": 1},
+        "unknown": {"tokens": 3, "sessions": 1},
+    }
+
+
+def test_lead_row_is_not_linked_to_an_issue_named_in_its_prompt(tmp_path):
+    path = tmp_path / "lead.jsonl"
+    transcript(path, "Background: issue #17 is stuck, take over")
+    assert rows.transcript_row("lead", tokens.session_usage(str(path)))["issue"] is None
+
+
+def test_export_collects_a_desktop_lead_session(tmp_path):
+    lead_transcript(lead_dir(tmp_path) / "desk.jsonl", [("a", PHASE_3, 7)], "[mlc:lead] x")
+
+    class Desktop:
+        LEAD_GLOB = projects_pattern(tmp_path)
+        BUILDER_GLOB = str(tmp_path / "none" / "*.jsonl")
+        CI_ROLES = {}
+        transcript_sessions = staticmethod(tokens.transcript_sessions)
+
+    got = export.collect(rows, Desktop, set(), set(), 10**12)
+    assert [(row["run_id"], row["role"], row["tokens"]) for row in got] == [("desk", "lead", 7)]
