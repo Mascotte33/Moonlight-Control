@@ -131,7 +131,7 @@ How to read it:
 
 | Finding | Fix |
 | --- | --- |
-| Most FAILs came from the pipeline, not the code | No-verdict runs are INFRA with one rerun (#193); the tester's own commit no longer causes a FAIL (#194) |
+| Most FAILs came from the pipeline, not the code | A reviewer run without a verdict is INFRA with one rerun (#193); the tester's own commit no longer causes a FAIL (#194) |
 | A hanging route could block estop | Fixed in #180, standing test added (#197) |
 | Long resumed builder sessions burned the most tokens | Each fix round starts a fresh short session (#198) |
 | Fix rounds read too high | Only real fix work is counted (#195) |
@@ -156,6 +156,7 @@ safety rules and dead-man switch in the bot ([Moonlight#222](https://github.com/
 5. Untested stop paths are the repeating defect (#141, guard test in #145).
 
 ### Phase 1: machine hardening (23 Nov to 1 Dec 2026)
+The table above counts every PR merged until phase 2 started on 7 Dec (84), including follow-up work.
 **Delivered.** Ansible base role (X11, autologin, no blanking), udev and ModemManager, Tailscale, self-hosted runner,
 nightly hardware test, and the agent team itself (inbox, postman, PR gates, metrics). 11 of 11 issues closed.
 
