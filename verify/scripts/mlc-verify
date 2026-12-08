@@ -52,7 +52,7 @@ def launch(scenario: str = "hunt", pc_silent_after: str = "") -> None:
     token_file.touch(mode=0o600)
     token_file.write_text(secrets.token_urlsafe(32))
     env = {**os.environ, "MLC_STATE_FILE": str(rd / "state.json"), "MLC_PORT": str(port), "MLC_BIND": "127.0.0.1",
-           "MLC_COMMAND_ENDPOINT": f"ipc://{rd}/command"}
+           "MLC_COMMAND_ENDPOINT": f"ipc://{rd}/command", "MLC_LOG_FILE": str(rd / "bot.log")}
     env["MLC_TOKEN"] = token_file.read_text()
     uv = ["uv", "run", "--quiet"]
     bot = spawn(

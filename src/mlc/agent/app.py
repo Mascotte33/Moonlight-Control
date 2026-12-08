@@ -16,6 +16,7 @@ from mlc.agent.auth import BearerTokenMiddleware, TokenError, load_token
 from mlc.agent.bind import BindAddressError, allowed_bind_host
 from mlc.agent.bot_socket import BotSocket
 from mlc.agent.command import command_router
+from mlc.agent.logs import log_file_from_env, logs_router
 from mlc.agent.state_ws import state_ws_router
 from mlc.contract import ContractError, validate
 from mlc.sim.fake_bot import default_runtime_dir
@@ -33,6 +34,7 @@ def create_app(
     command_timeout_s: float = 2.0,
     stream_interval_s: float = 0.1,
     stream_send_timeout_s: float = 5.0,
+    log_file: Path | None = None,
 ) -> FastAPI:
     path = state_file or default_runtime_dir() / "state.json"
     endpoint = command_endpoint or f"ipc://{default_runtime_dir()}/command"
@@ -70,6 +72,7 @@ def create_app(
     app = FastAPI(title="Moonlight Control agent", version="0.1.0", lifespan=lifespan)
     app.add_middleware(BearerTokenMiddleware, token=token)
     app.include_router(command_router(BotSocket(endpoint, command_timeout_s)))
+    app.include_router(logs_router(log_file))
     app.include_router(state_ws_router(state_payload, stream_interval_s, stream_send_timeout_s))
 
     @app.get("/health")
@@ -106,5 +109,6 @@ def main() -> None:  # pragma: no cover
         alert_sender,
         token=token,
         command_endpoint=os.environ.get("MLC_COMMAND_ENDPOINT"),
+        log_file=log_file_from_env(os.environ),
     )
     uvicorn.run(app, host=host, port=int(os.environ.get("MLC_PORT", "8787")))
