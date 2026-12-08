@@ -57,8 +57,18 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   before waiting messages.
 - `board-dispatch` each postman run starts builders for the top `Ready` issues on project board 1 while fewer
   than 2 builders run, moves them to `In progress` and sends `dispatcher | issue #n | READY`. An issue without
-  `## Acceptance criteria`, a test or `## Files` goes back to `Backlog` with `SKIPPED`. An issue whose builder already runs, or of another repo, is
-  skipped; a failed board move starts nothing. "Top" is the order `gh project item-list` returns (first 200).
+  `## Acceptance criteria`, a test or `## Files` goes back to `Backlog` with `SKIPPED`. An issue whose builder already runs, or of a repo other than
+  this one and `Mascotte33/Moonlight`, is skipped; a failed board move starts nothing. "Top" is the order `gh project item-list` returns (first 200).
+
+- `moonlight-builder` a `Ready` issue of `Mascotte33/Moonlight` on board 1 starts a builder in the same two slots,
+  only while that repo has a `safety-critical` label (else `SKIPPED` and back to `Backlog`; unreadable labels wait
+  for the next run).
+  `start-builder.ps1 -Issue n -Repo Mascotte33/Moonlight` clones to `~/moonlight` in Ubuntu-24.04 when missing, works
+  in `~/mlc-builder-mln` (branch `claude/issue-n`), with the same settings file (deny rules), model rule, effort and
+  `--max-turns`; the agent definition comes from this repo through `--agents`. Everywhere else the builder is `mln`
+  (logs, exit files, running list, `postman.json`) or `issue Moonlight#n` (prompt, messages). Crashes restart it in
+  Moonlight. On exit `other-repo-exits.ps1` sends `READY` or `STALLED` from that repo's PRs. The postman does not run
+  fix rounds for verdicts, merge, or sync the board for Moonlight; the panel does not list these builders.
 
 - `board-sync` each postman run, after listing open PRs, `board-sync.ps1` moves every issue to its true status from
   one rule table (first match wins; a second run changes nothing; a failing `gh`, or a list that reaches 1000 items, stops at the first failure (the next run completes it) and sends one
@@ -112,10 +122,15 @@ Preconditions:
 - **By hand.** `powershell -File scripts/ci/merge-pr.ps1 -Pr <n>` from the repo checkout (Lead or owner only).
 - **Escalation policy.** `uv run pytest -q tests/test_escalation_policy.py` drives `escalation.ps1` and
   `ci-colour.ps1` with plain data and an empty `PATH`.
+- **Moonlight builders.** `uv run pytest -q tests/test_moonlight_builder_launch.py tests/test_moonlight_builder_postman.py`.
 - **Safety.** `mlc-verify http /state lead-inbox-state`; `live_mode` is `false`.
 
 ## Gotchas
 
+- `board-sync` reads only this repo, so a Moonlight card stays `In progress` after its PR merges or its issue
+  closes: move it to `Done` by hand.
+- Moonlight is cloned with plain `git` over HTTPS. If that repo becomes private, Ubuntu-24.04 needs the
+  `gh auth git-credential` helper, else the builder exits non-zero before starting.
 - Nothing posts `FUNCTIONAL-TEST: INFRA` until the tester infrastructure verdict lands (PR #61).
 - A `postman.json` from an older postman with `infraHead` but no `infraAt` restarts the 30 min clock.
 - Each postman run first calls `update-checkout.ps1`: `git fetch -q origin`, then `git switch -q --detach origin/main`

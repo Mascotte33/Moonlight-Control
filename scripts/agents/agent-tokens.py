@@ -87,10 +87,10 @@ def transcript_role(pattern, prompt_marker):
 def builder_by_issue():
     by_issue = {}
     for path in glob.glob(BUILDER_GLOB):
-        issue = re.search(r"mlc-builder-(\d+)", path)
+        issue = re.search(r"mlc-builder-(ml)?(\d+)", path)
         if issue:
-            tokens = session_usage(path)["tokens"]
-            by_issue[issue[1]] = by_issue.get(issue[1], 0) + tokens
+            key = f"Moonlight#{issue[2]}" if issue[1] else issue[2]
+            by_issue[key] = by_issue.get(key, 0) + session_usage(path)["tokens"]
     return by_issue
 
 

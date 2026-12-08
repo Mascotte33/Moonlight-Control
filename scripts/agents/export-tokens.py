@@ -135,8 +135,10 @@ def main():
     def build_lines(existing):
         known = rows_module.known_run_ids(existing)
         collected = collect(rows_module, tokens_module, known, skipped, now)
-        prs = links_module.fetch_prs(tokens_module.REPO)
-        return rows_module.new_lines(existing, links_module.link(collected, prs))
+        for repo in {row.get("repo", tokens_module.REPO) for row in collected}:
+            own = [row for row in collected if row.get("repo", tokens_module.REPO) == repo]
+            links_module.link(own, links_module.fetch_prs(repo))
+        return rows_module.new_lines(existing, collected)
 
     if args.dry_run:
         sys.stdout.write("\n".join(build_lines("")) + "\n")

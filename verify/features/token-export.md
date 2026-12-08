@@ -6,6 +6,7 @@ Once a day the Windows PC appends one row per finished lead, builder, tester or 
 ## Sub-features
 
 - `tokens-rows` each row has run_id, date, timestamp (ISO UTC to the second; session end, or CI run start), role, issue, pr (both filled from the repository's PR list when known), model, effort, turns, tokens, cache_read_tokens, input_tokens, output_tokens, cache_write_tokens, cost_usd (lead and builder: token split times model price; tester and reviewer: CI `total_cost_usd`).
+- `tokens-repo` rows of a `Mascotte33/Moonlight` builder carry `repo`, link to that repo's PRs and are left out of this repo's PR metrics; `agent-tokens.py` lists them in `builder_by_issue` as `Moonlight#n`. Rows without `repo` belong to this repo.
 - `metrics-phase` every `metrics.jsonl` row has `phase`; old rows are backfilled on the next merge.
 - `metrics-agents` a merged PR's row has `issue`, `agents` (per role: runs, token split, cost_usd, models, efforts), `agent_runs`, time (`issue_to_merge_s`, `queue_s`, `ci_wait_s`, `verdict_wait_s`), size (`files_changed`, `lines_changed`, `acceptance_criteria`) and `escalation` (`rung` 0 to 3, `outcome`).
 - `metrics-agents-late` each merge also fills `agents` and `agent_runs` of earlier rows whose token rows were exported after they merged.
@@ -29,6 +30,7 @@ Preconditions:
 - **Row building.** Run `uv run pytest -q tests/test_token_export.py`; all pass.
 - **Idempotent publish.** The tests publish twice into a local bare repository and assert the second run adds 0 rows.
 - **Metrics fields and report.** Run `uv run pytest -q tests/test_phase_metrics.py`; all pass. Run `uv run pytest -q tests/test_pr_metrics.py`; it runs the backfill command of `retro-data.yml` on sample rows. For real data, run `python3 scripts/agents/export-tokens.py --dry-run > /tmp/t.jsonl`, then `python3 scripts/ci/metrics-backfill.py <copy of metrics.jsonl> /tmp/t.jsonl`; rows of agent-built PRs gain non-empty `agents`. Then `git show origin/agent-data:metrics.jsonl > /tmp/m.jsonl && python3 scripts/ci/phase-report.py /tmp/m.jsonl`; the per-day rows for 24 to 30 Nov match the README phase 1 table. Run `python3 scripts/ci/quality-measures.py /tmp/m.jsonl`; `infra failures` prints `unknown` for phase 1 and `finding types` prints `unknown N` for rows without `finding_types`, never `0`. Run `uv run pytest -q tests/test_quality_measures.py`; all pass.
+- **Repo tag.** Run `uv run pytest -q tests/test_moonlight_builder_tokens.py`; all pass.
 - **Safety.** Run `mlc-verify http /state tokens-state`; `live_mode` is `false` and the export did not touch the bot.
 
 ## Gotchas

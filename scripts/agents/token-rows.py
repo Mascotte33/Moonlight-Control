@@ -9,7 +9,8 @@ from model_price import cost_usd  # noqa: E402 - sibling script, not a package
 
 ROLE_EFFORT = {"lead": "medium", "builder": "high"}
 QUIET_SECONDS = 3600
-ISSUE_PATTERN = re.compile(r"[Ii]ssue #(\d+)")
+ISSUE_PATTERN = re.compile(r"[Ii]ssue (Moonlight)?#(\d+)")
+OTHER_REPO = "Mascotte33/Moonlight"
 
 
 def utc_stamp(moment):
@@ -30,12 +31,12 @@ def is_finished(session, now):
 def transcript_row(role, session):
     issue = ISSUE_PATTERN.search(session["prompt"])
     stamp = ended_at(session)
-    return {
+    row = {
         "run_id": session["session_id"],
         "date": stamp[:10],
         "timestamp": stamp,
         "role": role,
-        "issue": int(issue.group(1)) if issue else None,
+        "issue": int(issue.group(2)) if issue else None,
         "pr": None,
         "model": session["model"],
         "effort": ROLE_EFFORT[role],
@@ -47,6 +48,9 @@ def transcript_row(role, session):
         "cache_write_tokens": session["split"]["cache_write"],
         "cost_usd": cost_usd(session["model"], session["split"]),
     }
+    if issue and issue.group(1):
+        row["repo"] = OTHER_REPO
+    return row
 
 
 def ci_row(role, run, facts):

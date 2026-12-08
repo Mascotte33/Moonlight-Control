@@ -26,7 +26,8 @@ function Step-Rung($why) {
     $set.rung = $rung
     if ($rung -le 2) { Add-Action "start-builder" @{ round = $rung }; return }
     $ask = if ($rung -eq 3) { "rung 3: split the issue into smaller ones and close the PR" } else { "rung 4: label blocked, write a lesson, continue the plan" }
-    Add-Message "issue #$Issue" "FAILED" "$why; $ask"
+    $ref = if ($Issue -match '^ml(\d+)$') { "issue Moonlight#$($Matches[1])" } else { "issue #$Issue" }
+    Add-Message $ref "FAILED" "$why; $ask"
 }
 
 if ($PSCmdlet.ParameterSetName -eq "exit") {

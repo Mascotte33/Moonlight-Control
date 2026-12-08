@@ -1,5 +1,6 @@
 import json
 
+REPO = "Mascotte33/Moonlight-Control"
 TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
 
 
@@ -21,6 +22,8 @@ def agent_costs(token_rows, pr, issue):
     agents = {}
     for row in token_rows:
         if not isinstance(row.get("role"), str) or not row["role"]:
+            continue
+        if row.get("repo", REPO) != REPO:
             continue
         if row.get("pr") != pr and not (issue is not None and row.get("issue") == issue):
             continue

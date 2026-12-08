@@ -42,7 +42,11 @@ function Invoke-Action($a, $n, $pr, $facts) {
     $link = if ($pr) { $pr.url } else { "" }
     switch ($a.do) {
         "message" { Send-Message "postman" $a.ref $a.result $a.reason $link }
-        "start-builder" { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $n -Round $a.round }
+        "start-builder" {
+            $target = @{ Issue = $n -replace '^ml'; Round = $a.round }
+            if ("$n" -match '^ml') { $target.Repo = "Mascotte33/Moonlight" }
+            & (Join-Path $PSScriptRoot "start-builder.ps1") @target
+        }
         "merge" { & (Join-Path (Split-Path $PSScriptRoot) "ci/merge-pr.ps1") -Pr $pr.number -Head $pr.headRefOid | Out-Null }
         "update-branch" { gh api -X PUT "repos/{owner}/{repo}/pulls/$($pr.number)/update-branch" | Out-Null; $facts.updated = $LASTEXITCODE -eq 0 }
         "rerun-tester" { Invoke-Rerun $pr "ci.yml" }
@@ -80,13 +84,13 @@ if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
 
 if ($db.pausedUntil -gt $now) { Save-Db; exit 0 }
 
-$runningCall = & $wsl "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue #[0-9]\+' | grep -o '[0-9]\+' | sort -u" $WslTimeoutSec
+$runningCall = & $wsl "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue \(Moonlight\)\?#[0-9]\+' | sed 's/issue Moonlight#/ml/; s/issue #//' | sort -u" $WslTimeoutSec
 if (-not $runningCall.ok) { Stop-WslDown $runningCall }
 $exitsCall = & $wsl ((Get-Content (Join-Path $PSScriptRoot "read-exits.sh") -Raw).Trim()) $WslTimeoutSec
 if (-not $exitsCall.ok) { Stop-WslDown $exitsCall }
-$exits = @($exitsCall.lines | Where-Object { $_ -match '^\d+ -?\d+( limit:\d*)?$' })
+$exits = @($exitsCall.lines | Where-Object { $_ -match '^(ml)?\d+ -?\d+( limit:\d*)?$' })
 $db.wslDown = $false
-$running = @($runningCall.lines | Where-Object { $_ -match '^\d+$' })
+$running = @($runningCall.lines | Where-Object { $_ -match '^(ml)?\d+$' })
 $finished = @()
 $before = @{ issues = ($db.issues | ConvertTo-Json -Depth 6 | ConvertFrom-Json); finished = @($db.finished); limited = $db.limited; pausedUntil = $db.pausedUntil }
 $restarts = @()
@@ -142,9 +146,11 @@ $prsJson = & (Join-Path $PSScriptRoot "get-open-prs.ps1")
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
 $prs = @(($prsJson -join "`n") | ConvertFrom-Json | ForEach-Object { $_ })
 & (Join-Path $PSScriptRoot "board-sync.ps1") -Db $db -Prs $prs -Running $running -Send ${function:Send-Message}
-$finishedNow = @($db.finished | Where-Object { $_ })
+$otherExits = & (Join-Path $PSScriptRoot "other-repo-exits.ps1") -Finished @($db.finished | Where-Object { $_ -match '^ml' }) -Send ${function:Send-Message}
+foreach ($n in $otherExits.done) { $db.issues.PSObject.Properties.Remove($n) }
+$finishedNow = @($db.finished | Where-Object { $_ -and $_ -notmatch '^ml' })
 $issueCheck = & (Join-Path $PSScriptRoot "done-issues.ps1") -Finished $finishedNow
-$later = @()
+$later = @($otherExits.later)
 foreach ($n in $finishedNow) {
     $own = @($prs | Where-Object { $_.headRefName -match "^claude/issue-$n(\D|$)" })[0]
     $stalled = -not $own -or $own.isDraft
