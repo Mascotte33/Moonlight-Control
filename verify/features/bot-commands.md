@@ -65,4 +65,6 @@ Preconditions:
 - `/health` stays `bot: ok` for up to 5 s after the bot dies; a 504 from `/command` is the faster signal.
 - Broken bots (silent, dead, garbage, live mode on) are proven in `tests/test_conformance_broken_bot.py`;
   `mlc-verify` launches only the healthy fake bot.
+- A bot killed mid-run is proven in `tests/test_conformance_functional.py`: the kill follows the
+  check's first `PASS` line, not a fixed sleep.
 - Without a dead-man value on `launch`, `mlc-verify contract` skips the dead-man check.
