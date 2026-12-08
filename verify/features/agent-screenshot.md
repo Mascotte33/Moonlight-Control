@@ -12,6 +12,10 @@ a shell or VNC on the machine. Capture is read-only through `mss`; no input libr
   `XDG_SESSION_TYPE=wayland` or `WAYLAND_DISPLAY` is set.
 - `screenshot-capture-error` is `503 {"detail": "capture failed: <ExceptionType>"}` for any capture
   failure (display gone, XError); the agent keeps serving `/health` and every other route.
+- `screenshot-timeout` is `503 {"detail": "capture timed out"}` when a capture takes over 10 s (frozen X
+  server); the capture runs on its own daemon thread, never on the request thread pool.
+- `screenshot-busy` is `503 {"detail": "capture busy"}` at once while an earlier capture is still running;
+  at most one capture runs at a time, so hung captures cannot block `/command` (estop) or agent exit.
 - `screenshot-auth` needs the bearer token like every route except `/health`.
 
 ## How to get to it (user POV)
@@ -33,6 +37,9 @@ Preconditions:
 - **Auth.** The same `curl` without the header prints `401`.
 - **Capture error.** Kill that Xvfb (by PID, not `pkill -f`); `/screenshot` returns 503
   `capture failed: XError`; `mlc-verify http /health ...` still answers and doctor passes.
+- **Frozen X server.** `kill -STOP <xvfb pid>`; `/screenshot` returns 503 `capture timed out` after 10 s,
+  the next one 503 `capture busy` at once, and `mlc-verify post /command '{"cmd":"estop"}' ...` still
+  returns 200 with `/state` `stopped`. `kill -CONT` and `/screenshot` is 200 again.
 - **No display / Wayland.** Relaunch with `env -u DISPLAY` or with `XDG_SESSION_TYPE=wayland`; `/screenshot`
   returns the matching 503 reason.
 
