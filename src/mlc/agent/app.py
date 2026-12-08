@@ -16,6 +16,7 @@ from mlc.agent.auth import BearerTokenMiddleware, TokenError, load_token
 from mlc.agent.bind import BindAddressError, allowed_bind_host
 from mlc.agent.bot_socket import BotSocket
 from mlc.agent.command import command_router
+from mlc.agent.state_ws import state_ws_router
 from mlc.contract import ContractError, validate
 from mlc.sim.fake_bot import default_runtime_dir
 
@@ -30,6 +31,8 @@ def create_app(
     token: str,
     command_endpoint: str | None = None,
     command_timeout_s: float = 2.0,
+    stream_interval_s: float = 0.1,
+    stream_send_timeout_s: float = 5.0,
 ) -> FastAPI:
     path = state_file or default_runtime_dir() / "state.json"
     endpoint = command_endpoint or f"ipc://{default_runtime_dir()}/command"
@@ -44,6 +47,10 @@ def create_app(
         if time.time() - snap["ts"] > STALE_AFTER_S:
             return snap, "stale"
         return snap, "ok"
+
+    def state_payload() -> dict:
+        snap, status = read_state()
+        return {"status": status, "snapshot": snap}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -63,6 +70,7 @@ def create_app(
     app = FastAPI(title="Moonlight Control agent", version="0.1.0", lifespan=lifespan)
     app.add_middleware(BearerTokenMiddleware, token=token)
     app.include_router(command_router(BotSocket(endpoint, command_timeout_s)))
+    app.include_router(state_ws_router(state_payload, stream_interval_s, stream_send_timeout_s))
 
     @app.get("/health")
     def health() -> dict:
@@ -71,8 +79,7 @@ def create_app(
 
     @app.get("/state")
     def state() -> dict:
-        snap, status = read_state()
-        return {"status": status, "snapshot": snap}
+        return state_payload()
 
     return app
 
