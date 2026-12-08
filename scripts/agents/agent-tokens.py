@@ -4,9 +4,15 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
+from phase import phase_of  # noqa: E402 - sibling script, not a package
 
 REPO = "Mascotte33/Moonlight-Control"
-LEAD_GLOB = "/mnt/c/Users/*/.claude/projects/C--Users-*-moonlight-control/*.jsonl"
+LEAD_GLOB = "/mnt/c/Users/*/.claude/projects/C--Users-*-moonlight-control*/*.jsonl"
+LEAD_MARKER = "You are the lead agent"
+LEAD_TITLES = ("[mlc:lead]", "lead:phase")
 BUILDER_GLOB = os.path.expanduser("~/.claude/projects/-root-mlc-builder-*/*.jsonl")
 CACHE = os.path.expanduser("~/.mlc-ci-costs.json")
 CI_ROLES = {"tester": "functional-test.yml", "reviewer": "review.yml"}
@@ -25,17 +31,28 @@ USAGE_KEYS = (
 )
 
 
-def session_usage(path):
-    seen, total, first_prompt = set(), 0, ""
+def count(usage, field):
+    value = usage.get(field)
+    return value if isinstance(value, int) else 0
+
+
+def session_usage(path, counted=frozenset()):
+    seen, total, first_prompt, title = set(), 0, "", ""
     split = dict.fromkeys(SPLIT_FIELDS, 0)
-    model, ended = None, None
+    model, ended, messages = None, None, []
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             try:
                 row = json.loads(line)
             except ValueError:
                 continue
-            msg = row.get("message") or {}
+            if not isinstance(row, dict):
+                continue
+            if row.get("type") == "custom-title":
+                title = str(row.get("customTitle") or "") or title
+            msg = row.get("message")
+            if not isinstance(msg, dict):
+                continue
             if (
                 not first_prompt
                 and row.get("type") == "user"
@@ -43,18 +60,23 @@ def session_usage(path):
             ):
                 first_prompt = msg["content"]
             usage = msg.get("usage")
-            if not usage or msg.get("id") in seen:
+            if not isinstance(usage, dict) or msg.get("id") in seen or msg.get("id") in counted:
                 continue
             seen.add(msg.get("id"))
             if msg.get("model") != SYNTHETIC_MODEL:
                 model = msg.get("model") or model
             ended = row.get("timestamp") or ended
             for key, field in SPLIT_FIELDS.items():
-                split[key] += usage.get(field) or 0
-            total += sum(usage.get(k) or 0 for k in USAGE_KEYS)
+                split[key] += count(usage, field)
+            tokens = sum(count(usage, k) for k in USAGE_KEYS)
+            total += tokens
+            messages.append((row.get("timestamp"), tokens))
     return {
         "session_id": os.path.splitext(os.path.basename(path))[0],
         "prompt": first_prompt,
+        "title": title,
+        "ids": seen - {None},
+        "messages": messages,
         "tokens": total,
         "cache_read_tokens": split["cache_read"],
         "split": split,
@@ -65,14 +87,46 @@ def session_usage(path):
     }
 
 
+def has_role(info, prompt_marker):
+    if prompt_marker in info["prompt"]:
+        return True
+    return prompt_marker == LEAD_MARKER and any(
+        text.startswith(LEAD_TITLES) for text in (info["title"], info["prompt"])
+    )
+
+
+def modified(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return 0.0
+
+
 def transcript_sessions(pattern, prompt_marker):
-    sessions = []
-    for path in glob.glob(pattern):
-        info = session_usage(path)
-        if info["tokens"] and prompt_marker in info["prompt"]:
+    sessions, counted = [], set()
+    for path in sorted(glob.glob(pattern), key=modified):
+        try:
+            info = session_usage(path, counted)
+        except OSError:
+            continue
+        if info["tokens"] and has_role(info, prompt_marker):
+            counted |= info["ids"]
             sessions.append(info)
-    sessions.sort(key=lambda s: s["mtime"])
     return sessions
+
+
+def phase_totals(sessions):
+    totals = {}
+    for session in sessions:
+        own = {}
+        for stamp, tokens in session["messages"]:
+            phase = str(phase_of(stamp)) if isinstance(stamp, str) else "unknown"
+            own[phase] = own.get(phase, 0) + tokens
+        for phase, tokens in own.items():
+            total = totals.setdefault(phase, {"tokens": 0, "sessions": 0})
+            total["tokens"] += tokens
+            total["sessions"] += 1
+    return totals
 
 
 def transcript_role(pattern, prompt_marker):
@@ -81,6 +135,7 @@ def transcript_role(pattern, prompt_marker):
         "tokens_last": sessions[-1]["tokens"] if sessions else None,
         "tokens_total": sum(s["tokens"] for s in sessions),
         "runs": len(sessions),
+        "by_phase": phase_totals(sessions),
     }
 
 
@@ -167,7 +222,7 @@ def main():
     except (OSError, ValueError):
         cache = {}
     report = {
-        "lead": transcript_role(LEAD_GLOB, "You are the lead agent"),
+        "lead": transcript_role(LEAD_GLOB, LEAD_MARKER),
         "builder": transcript_role(BUILDER_GLOB, "You are the builder agent"),
     }
     report["builder_by_issue"] = builder_by_issue()
