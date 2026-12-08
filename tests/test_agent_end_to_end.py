@@ -73,7 +73,7 @@ def fake_telegram():
 @contextmanager
 def process(argv, env, output):
     with output.open("w") as sink:
-        proc = subprocess.Popen(argv, env=env, stdout=sink, stderr=subprocess.STDOUT)  # noqa: S603
+        proc = subprocess.Popen(argv, env=env, stdout=sink, stderr=subprocess.STDOUT)  # noqa: S603 - fixed argv from this test, no shell
         try:
             yield proc
         finally:
@@ -83,12 +83,6 @@ def process(argv, env, output):
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait(5)
-
-
-@contextmanager
-def wait_for_state_file(tmp_path):
-    wait_for("the bot state file", (tmp_path / "state.json").exists)
-    yield
 
 
 def agent_env(tmp_path, port, token, telegram_url):
@@ -186,59 +180,63 @@ def test_agent_and_fake_bot_end_to_end(tmp_path):
 
     with fake_telegram() as (telegram_url, alerts):
         env = agent_env(tmp_path, port, token, telegram_url)
-        with (
-            process(bot_argv(tmp_path), env, tmp_path / "bot.out") as bot,
-            wait_for_state_file(tmp_path),
-            process([script("mlc-agent")], env, tmp_path / "agent.out") as agent,
-            httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False) as client,
-        ):
-            procs = {"bot": bot, "agent": agent}
-            wait_for("a healthy agent", lambda: healthy(client, procs, tmp_path))
+        procs = {}
+        with process(bot_argv(tmp_path), env, tmp_path / "bot.out") as bot:
+            wait_for("the bot state file", (tmp_path / "state.json").exists)
+            with (
+                process([script("mlc-agent")], env, tmp_path / "agent.out") as agent,
+                httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False) as client,
+            ):
+                procs |= {"bot": bot, "agent": agent}
+                wait_for("a healthy agent", lambda: healthy(client, procs, tmp_path))
 
-            assert_refused_without_token(client, ws_url)
+                assert_refused_without_token(client, ws_url)
 
-            served = set(client.get("/openapi.json", headers=auth).json()["paths"])
-            assert served == {"/health", "/state", "/command", "/logs", "/screenshot"}
+                served = set(client.get("/openapi.json", headers=auth).json()["paths"])
+                assert served == {"/health", "/state", "/command", "/logs", "/screenshot"}
 
-            seen = [http_state(client, auth)]
-            assert seen[0]["snapshot"]["bot"]["state"] == "running"
-            assert alerts == []
-
-            with connect(ws_url, additional_headers=auth, proxy=None) as stream:
-                next_state(stream, "running", seen)
-
-                command(client, auth, "pause")
-                next_state(stream, "paused", seen)
-                seen.append(http_state(client, auth))
-                assert seen[-1]["snapshot"]["bot"]["state"] == "paused"
-
-                command(client, auth, "resume")
-                next_state(stream, "running", seen)
-
+                seen = [http_state(client, auth)]
+                assert seen[0]["snapshot"]["bot"]["state"] == "running"
                 assert alerts == []
-                command(client, auth, "estop")
-                next_state(stream, "stopped", seen)
 
-            seen.append(http_state(client, auth))
-            assert seen[-1]["snapshot"]["bot"]["state"] == "stopped"
-            seen.append(command(client, auth, "get_snapshot"))
+                with connect(ws_url, additional_headers=auth, proxy=None) as stream:
+                    next_state(stream, "running", seen)
 
-            logs = client.get("/logs", headers=auth, params={"lines": 2})
-            assert logs.json() == {"lines": log_lines[-2:], "truncated": False}
+                    command(client, auth, "pause")
+                    next_state(stream, "paused", seen)
+                    seen.append(http_state(client, auth))
+                    assert seen[-1]["snapshot"]["bot"]["state"] == "paused"
 
-            shot = client.get("/screenshot", headers=auth)
-            assert shot.status_code == 503
-            assert shot.json() == {"detail": "no display (DISPLAY is not set)"}
+                    command(client, auth, "resume")
+                    next_state(stream, "running", seen)
 
-            wait_for("the Telegram alert", lambda: alerts)
-            assert alerts == [
-                (
-                    f"/bot{TELEGRAM_TOKEN}/sendMessage",
-                    {"chat_id": CHAT_ID, "text": "Moonlight needs attention: bot state stopped"},
-                )
-            ]
+                    assert alerts == []
+                    command(client, auth, "estop")
+                    next_state(stream, "stopped", seen)
 
-            assert [p["snapshot"]["bot"]["live_mode"] for p in seen] == [False] * len(seen)
+                seen.append(http_state(client, auth))
+                assert seen[-1]["snapshot"]["bot"]["state"] == "stopped"
+                seen.append(command(client, auth, "get_snapshot"))
+
+                logs = client.get("/logs", headers=auth, params={"lines": 2})
+                assert logs.json() == {"lines": log_lines[-2:], "truncated": False}
+
+                shot = client.get("/screenshot", headers=auth)
+                assert shot.status_code == 503
+                assert shot.json() == {"detail": "no display (DISPLAY is not set)"}
+
+                wait_for("the Telegram alert", lambda: alerts)
+                assert alerts == [
+                    (
+                        f"/bot{TELEGRAM_TOKEN}/sendMessage",
+                        {
+                            "chat_id": CHAT_ID,
+                            "text": "Moonlight needs attention: bot state stopped",
+                        },
+                    )
+                ]
+
+                assert [p["snapshot"]["bot"]["live_mode"] for p in seen] == [False] * len(seen)
 
         assert [p.poll() is not None for p in procs.values()] == [True, True]
         with pytest.raises(httpx.ConnectError):

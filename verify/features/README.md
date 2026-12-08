@@ -20,6 +20,13 @@ feature file as the recipe.
 - Record the feature ID and the entry point with each artifact.
 - An unreachable path is reported with the command tried and the unmet precondition.
 
+## Phase 3 gate
+
+`uv run pytest -q tests/test_agent_end_to_end.py` runs the real `mlc-fake-bot` and `mlc-agent` processes
+together: refusal without a token, then state, WS state, pause, resume, estop, logs, screenshot (503
+without a display) and one alert to a local fake Telegram endpoint, with `live_mode` false throughout.
+Run it after any change to the agent, the fake bot or the contract.
+
 ## Feature entry contract
 
 Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to it (user POV)`,
