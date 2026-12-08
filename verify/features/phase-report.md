@@ -11,6 +11,11 @@ The phase report is generated from `metrics.jsonl`, not written by hand: README 
 - `report-review` `docs/phase-<N>/index.html` rendered from `scripts/ci/review-page.html` and `data.json`.
 - `report-idempotent` a second run changes no file.
 
+- `report-fix-rounds` `fix_rounds` in a `metrics.jsonl` row counts non-merge, non-bot commits written after a
+  PASS, FAIL, APPROVE or CHANGES-REQUESTED verdict (commits after the same verdict are one round);
+  `functional_fail` counts each tested head with a FAIL once, never a carried-over copy. If GitHub does not
+  return the PR's commits, `fix_rounds` falls back to the CI run count (#195).
+
 ## How to get to it (user POV)
 
 - Run `uv run python scripts/ci/report-generate.py <path to metrics.jsonl>` from the repo root, then open the generated block in `README.md`.
@@ -24,6 +29,8 @@ Preconditions:
 - **Generate.** Run the command above, then `git status --short`; `docs/report/quality.svg`, `docs/report/cost.svg` and `docs/experiment.json` exist.
 - **Idempotent.** Run it again; `git diff` is unchanged.
 - **Second phase.** Append a row with `"phase": 2` to a copy of `metrics.jsonl` and run on the copy; the README table gains a Phase 2 row and a comparison table.
+- **Row counts.** `GITHUB_REPOSITORY=<owner>/<repo> uv run python scripts/ci/pr-metrics.py 150` prints
+  `fix_rounds: 1`, `functional_fail: 1`; PR 172 prints `0` and `0`. Read-only calls to GitHub.
 - Record each with `mlc-verify http /health health-ok` as the agent baseline; the generator never touches `live_mode`.
 
 ## Gotchas

@@ -195,3 +195,146 @@ def test_next_merge_fills_agents_of_rows_merged_before_the_export(tmp_path):
 def test_backfill_never_drops_runs_already_recorded(tmp_path):
     full = json.dumps({"pr": 7, "phase": 1, "agents": {"builder": {"runs": 3}}, "agent_runs": 3})
     assert workflow_backfill(tmp_path, [full], json.dumps(TOKENS[1]) + "\n") == [full]
+
+
+def commit(at, login="Mascotte33", parents=1, name="Kamil Kolmasiak"):
+    return {
+        "parents": [{}] * parents,
+        "author": {"login": login},
+        "commit": {"author": {"name": name, "date": at}},
+    }
+
+
+def verdict_at(at, line, sha, carried=None):
+    note = f" (carried over from {carried}: unchanged)" if carried else ""
+    marker = "reviewed-sha" if line.startswith("REVIEW") else "tested-sha"
+    return {**comment(f"{line}{note}\n<!-- {marker}: {sha} -->"), "created_at": at}
+
+
+def pr150():
+    commits = [
+        commit("2026-12-07T22:32:55Z"),
+        commit("2026-12-07T23:29:37Z", parents=2),
+        commit("2026-12-07T23:51:37Z", parents=2),
+        commit("2026-12-08T08:38:16Z", parents=2),
+        commit("2026-12-08T09:25:27Z", parents=2),
+        commit("2026-12-08T09:41:29Z"),
+    ]
+    comments = [
+        verdict_at("2026-12-07T22:43:58Z", "REVIEW: APPROVE", "a"),
+        verdict_at("2026-12-07T22:48:32Z", "FUNCTIONAL-TEST: FAIL", "a"),
+        verdict_at("2026-12-07T23:46:28Z", "FUNCTIONAL-TEST: FAIL", "b", "a"),
+        verdict_at("2026-12-08T00:02:14Z", "FUNCTIONAL-TEST: FAIL", "c", "b"),
+        verdict_at("2026-12-08T08:42:27Z", "FUNCTIONAL-TEST: FAIL", "d", "c"),
+        verdict_at("2026-12-08T09:31:50Z", "FUNCTIONAL-TEST: FAIL", "e", "d"),
+        verdict_at("2026-12-08T09:46:26Z", "REVIEW: APPROVE", "f"),
+        verdict_at("2026-12-08T09:57:09Z", "FUNCTIONAL-TEST: PASS", "f"),
+    ]
+    runs = [run("CI", "success", str(i)) for i in range(6)]
+    return runs, comments, commits
+
+
+def pr172():
+    commits = [
+        commit("2026-12-08T09:42:59Z"),
+        commit("2026-12-08T09:46:57Z"),
+        commit("2026-12-08T10:00:22Z", "github-actions[bot]", name="claude[bot]"),
+    ]
+    comments = [
+        verdict_at("2026-12-08T09:52:06Z", "REVIEW: APPROVE", "a"),
+        verdict_at("2026-12-08T10:00:38Z", "FUNCTIONAL-TEST: PASS", "a"),
+        verdict_at("2026-12-08T10:04:34Z", "REVIEW: APPROVE", "b", "a"),
+        verdict_at("2026-12-08T10:04:39Z", "FUNCTIONAL-TEST: PASS", "b", "a"),
+    ]
+    runs = [run("CI", "success", "1"), run("CI", "success", "2")]
+    return runs, comments, commits
+
+
+def counted(runs, comments, commits):
+    row = pr_metrics.summarize(INFO, runs, comments, commits=commits)
+    return row["fix_rounds"], row["functional_fail"]
+
+
+def test_pr150_base_merges_and_carried_fails_are_counted_once():
+    assert counted(*pr150()) == (1, 1)
+
+
+def test_pr172_tester_commit_after_a_verdict_is_not_a_fix_round():
+    runs, comments, commits = pr172()
+    late = commit("2026-12-08T10:02:00Z", "github-actions[bot]", name="claude[bot]")
+    row = pr_metrics.summarize(INFO, runs, comments, commits=[*commits, late])
+    assert (row["fix_rounds"], row["functional_fail"]) == (0, 0)
+    assert row["escalation"]["rung"] == 0
+    assert row["needs_retro"] is False
+
+
+def test_commits_after_the_same_verdict_are_one_round():
+    comments = [
+        verdict_at("2026-12-08T10:00:00Z", "REVIEW: CHANGES-REQUESTED", "a"),
+        verdict_at("2026-12-08T11:00:00Z", "FUNCTIONAL-TEST: FAIL", "c"),
+    ]
+    first = [commit("2026-12-08T10:10:00Z"), commit("2026-12-08T10:20:00Z")]
+    assert counted([], comments, first) == (1, 1)
+    assert counted([], comments, [*first, commit("2026-12-08T11:10:00Z")]) == (2, 1)
+
+
+def test_infra_and_skipped_are_not_verdicts_to_fix():
+    comments = [
+        verdict_at("2026-12-08T10:00:00Z", "FUNCTIONAL-TEST: INFRA", "a"),
+        verdict_at("2026-12-08T10:01:00Z", "FUNCTIONAL-TEST: SKIPPED", "a"),
+    ]
+    assert counted([], comments, [commit("2026-12-08T10:10:00Z")]) == (0, 0)
+
+
+def test_two_real_fails_count_twice_and_a_repeat_on_one_head_once():
+    comments = [
+        verdict_at("1", "FUNCTIONAL-TEST: FAIL", "a"),
+        verdict_at("2", "FUNCTIONAL-TEST: FAIL", "a"),
+        verdict_at("3", "FUNCTIONAL-TEST: FAIL", "b"),
+        comment("FUNCTIONAL-TEST: FAIL"),
+        comment("FUNCTIONAL-TEST: FAIL"),
+        comment("FUNCTIONAL-TEST: FAIL\nthe verdict was (carried over from abc)"),
+    ]
+    assert counted([], comments, []) == (0, 5)
+
+
+def test_unreadable_commit_entries_are_skipped():
+    comments = [verdict_at("2026-12-08T10:00:00Z", "REVIEW: APPROVE", "a")]
+    bad = [{}, {"commit": None}, {"commit": {"author": None}}, "junk"]
+    unlinked = {**commit("2026-12-08T10:10:00Z"), "author": None}
+    assert counted([], comments, [*bad, unlinked]) == (1, 0)
+
+
+def fake_gh(commits_fail):
+    runs, comments, commits = pr150()
+
+    def gh(path):
+        if path.endswith("/pulls/150"):
+            return [{**INFO, "number": 150, "head": {"ref": "retro/x"}}]
+        if "actions/runs" in path:
+            return [{"workflow_runs": runs}]
+        if path.endswith("/comments"):
+            return [comments]
+        assert path.endswith("/pulls/150/commits")
+        if commits_fail:
+            raise subprocess.CalledProcessError(1, "gh")
+        return [commits[:3], commits[3:]]
+
+    return gh
+
+
+def printed_row(monkeypatch, capsys, commits_fail):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(pr_metrics, "gh", fake_gh(commits_fail))
+    pr_metrics.main("150")
+    return json.loads(capsys.readouterr().out)
+
+
+def test_main_reads_the_pr_commits(monkeypatch, capsys):
+    row = printed_row(monkeypatch, capsys, commits_fail=False)
+    assert (row["fix_rounds"], row["functional_fail"]) == (1, 1)
+
+
+def test_failed_commit_fetch_keeps_the_row_and_counts_ci_runs(monkeypatch, capsys):
+    row = printed_row(monkeypatch, capsys, commits_fail=True)
+    assert (row["fix_rounds"], row["functional_fail"]) == (5, 1)

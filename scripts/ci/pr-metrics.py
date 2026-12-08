@@ -24,6 +24,7 @@ timing = load_sibling("pr-timing")
 size = load_sibling("pr-size")
 escalation = load_sibling("pr-escalation")
 costs = load_sibling("agent-costs")
+rounds = load_sibling("pr-fix-rounds")
 classify = load_sibling("finding-class").classify
 
 AGENT_WORKFLOWS = ("Independent review", "Functional testing agent")
@@ -51,6 +52,13 @@ def fetch_issue(repo: str, number: int | None) -> dict | None:
         return None
     try:
         return gh(f"repos/{repo}/issues/{number}")[0]
+    except subprocess.CalledProcessError:
+        return None
+
+
+def fetch_commits(repo: str, pr: str) -> list | None:
+    try:
+        return flatten(gh(f"repos/{repo}/pulls/{pr}/commits"))
     except subprocess.CalledProcessError:
         return None
 
@@ -103,6 +111,7 @@ def summarize(
     comments: list,
     issue: dict | None = None,
     token_rows: list | None = None,
+    commits: list | None = None,
 ) -> dict:
     ci = sorted(
         (r for r in runs if r["name"] == "CI" and r["conclusion"] != "skipped"),
@@ -117,10 +126,12 @@ def summarize(
         "phase": phase_of(info["merged_at"]),
         "risk": "high" if any(lb["name"] == "safety-critical" for lb in info["labels"]) else "low",
         "first_pass_ci": bool(ci) and ci[0]["conclusion"] == "success",
-        "fix_rounds": max(0, len(ci) - 1),
+        "fix_rounds": max(0, len(ci) - 1)
+        if commits is None
+        else rounds.fix_rounds(commits, comments),
         "blocking_findings": sum(count_blocking(b) for b in bodies),
         "finding_types": finding_types(bodies),
-        "functional_fail": sum("FAIL" in verdict_lines("test", b) for b in bodies),
+        "functional_fail": rounds.functional_fails(comments),
         "human_comments": sum(is_human(c) for c in comments),
         "agent_runs": sum(r["name"] in AGENT_WORKFLOWS for r in runs),
     }
@@ -148,7 +159,9 @@ def main(pr: str, tokens_path: str | None = None) -> None:
     number = link.issue_number(info)
     issue = fetch_issue(repo, number)
     text = Path(tokens_path).read_text(encoding="utf-8") if tokens_path else ""
-    print(json.dumps(summarize(info, runs, comments, issue, costs.read_token_rows(text))))
+    token_rows = costs.read_token_rows(text)
+    commits = fetch_commits(repo, pr)
+    print(json.dumps(summarize(info, runs, comments, issue, token_rows, commits)))
 
 
 if __name__ == "__main__":
