@@ -39,7 +39,7 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   `{"value": ...}`) is the only verdict parser. A comment counts only when its author is `claude[bot]` or
   `github-actions[bot]`, a line starts with `FUNCTIONAL-TEST: <VALUE>` / `REVIEW: <VALUE>` and it holds
   `tested-sha: <sha>` / `reviewed-sha: <sha>` for that SHA; the newest wins. Allowed values: PASS, FAIL, INFRA,
-  SKIPPED / APPROVE, CHANGES-REQUESTED. Any other value from a trusted author for that SHA exits 2, never "no
+  SKIPPED / APPROVE, CHANGES-REQUESTED, INFRA. Any other value from a trusted author for that SHA exits 2, never "no
   verdict". `pr-gate.sh`, `require-test-verdict.sh`, `require-review-verdict.sh`, postman, the panel and
   status snapshot all ask it; `pr-metrics.py` and `progress-snapshot.py` import its line grammar.
   `verdict.py reviewed-sha` gives the newest trusted `reviewed-sha` marker, which `pr-gate.sh` reports as `since`.
@@ -72,6 +72,9 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   say not to run tests or linters, because CI is the gate; tests are judged by reading them.
 - `ai-verdict-always` `require-test-verdict.sh` runs after the tester unless cancelled and posts
   `FUNCTIONAL-TEST: INFRA` with `tester-fallback-sha` when no verdict exists for the head; postman reruns the tester once per head and reports STALLED if it stays INFRA. A PR already merged or closed gets no fallback.
+- `ai-review-verdict-always` `require-review-verdict.sh` runs after a retried reviewer that left no APPROVE or
+  CHANGES-REQUESTED and posts `REVIEW: INFRA` with `reviewer-fallback-sha`, never CHANGES-REQUESTED. INFRA does
+  not count as a review for `pr-gate.sh`, so the CI rerun by postman runs the reviewer again.
 
 ## How to get to it (user POV)
 
@@ -110,6 +113,7 @@ Preconditions:
   and bot-head verdicts, that it never carries a parent verdict itself, that the tester's tests-only commit
   without a parent verdict gets INFRA and not the bot FAIL, and that both prompts post before they push
   (`-k "ahead_of_its_verdict or other_bot_head or before_it_pushes"`).
+  `uv run pytest -q tests/test_require_review_verdict.py` covers the reviewer's INFRA fallback.
 - **Tester test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k tester_prompts` pins both prompts;
   `uv run pytest -q tests/test_require_test_verdict.py -k timeout_infra` shows a tester-posted INFRA is retried.
 - **Reviewer test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k reviewer_prompts` pins both prompts.

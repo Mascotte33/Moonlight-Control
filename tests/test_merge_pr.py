@@ -80,6 +80,7 @@ def test_green_check_of_another_workflow_is_not_ci(gate):
     [
         (None, "PASS", f"REVIEW on {HEAD} is missing"),
         ("CHANGES-REQUESTED", "PASS", f"REVIEW on {HEAD} is CHANGES-REQUESTED"),
+        ("INFRA", "PASS", f"REVIEW on {HEAD} is INFRA"),
         ("APPROVE", None, f"FUNCTIONAL-TEST on {HEAD} is missing"),
         ("APPROVE", "FAIL", f"FUNCTIONAL-TEST on {HEAD} is FAIL"),
         ("APPROVE", "INFRA", f"FUNCTIONAL-TEST on {HEAD} is INFRA"),

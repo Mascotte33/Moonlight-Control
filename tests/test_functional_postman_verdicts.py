@@ -362,6 +362,23 @@ def test_tester_fallback_infra_still_reruns_the_tester(stack):
     assert (data / "rerun.txt").read_text().split() == ["7"]
 
 
+def test_reviewer_fallback_infra_reruns_once_without_builder_or_merge(stack):
+    run, started, inbox, data, *_ = stack
+    p = pr(head="f4", test="PASS")
+    p["comments"].append(
+        {
+            "createdAt": LATER,
+            "body": "REVIEW: INFRA (no verdict)\n<!-- reviewer-fallback-sha: f4 -->",
+        }
+    )
+    run([p])
+    run([p])
+    assert (data / "rerun.txt").read_text().split() == ["7"]
+    assert started() == []
+    assert inbox() == []
+    assert not (data / "merged.txt").exists()
+
+
 def test_valid_verdict_on_newest_head_wins_over_unknown_value_on_older_head(stack):
     run, _, inbox, data, *_ = stack
     h, t = "a" * 40, "b" * 40

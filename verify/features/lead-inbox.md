@@ -17,7 +17,9 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   ignored. An item seen for the first time reports the comments made after its `needs-human` label; on the first run
   with no `answered` state it only records the newest comment. A failed `gh` read keeps the last seen id. Answers must
   be issue comments: PR review bodies and inline review comments are not read.
-- `inbox-infra` `FUNCTIONAL-TEST: INFRA` reruns the tester once per head, then `STALLED` after 30 min without a verdict.
+- `inbox-infra` `FUNCTIONAL-TEST: INFRA` or `REVIEW: INFRA` reruns CI (and with it the missing agent) once per head, then
+  `STALLED` after 30 min without a verdict, naming the tester, the reviewer or both. INFRA starts no builder and never
+  merges; a `FAIL`, `CHANGES-REQUESTED`, red CI or conflict beside it still does start one.
 - `checkout-follows-main` the live checkout follows origin/main; a dirty checkout or failed fetch sends one
   `checkout FAILED` per outage.
 - `inbox-verdicts` postman reads verdicts with `verdict.py` (shared rule, see pr-ai-checks `verdict-rule`) from

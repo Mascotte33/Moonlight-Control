@@ -35,9 +35,18 @@ def test_check_mode_reports_missing_and_posts_nothing(tmp_path, monkeypatch, com
 
 
 @pytest.mark.parametrize("outcome", ["failure", "success"])
-def test_second_miss_posts_changes_requested_fallback(tmp_path, outcome):
+def test_second_miss_posts_infra_fallback(tmp_path, outcome):
     body = base.run(tmp_path, [], outcome)
-    assert body.startswith("REVIEW: CHANGES-REQUESTED")
+    assert body.startswith("REVIEW: INFRA")
+    assert "CHANGES-REQUESTED" not in body
     assert outcome in body
     assert f"reviewer-fallback-sha: {HEAD}" in body
     assert f"reviewed-sha: {HEAD}" not in body
+
+
+def test_earlier_infra_for_head_still_counts_as_missing(tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    body = f"REVIEW: INFRA\n<!-- reviewed-sha: {HEAD} -->"
+    assert base.run(tmp_path, [body], "check") is None
+    assert out.read_text() == "missing=true\n"

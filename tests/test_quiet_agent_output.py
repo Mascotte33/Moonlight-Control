@@ -103,7 +103,7 @@ def test_test_fallback_failure_still_shows_error(tmp_path):
 @pytest.mark.parametrize(
     ("script", "outcome", "summary"),
     [
-        (REVIEW, "failure", "posted fallback CHANGES-REQUESTED for "),
+        (REVIEW, "failure", "posted fallback INFRA for "),
         (base.SCRIPT, "failure", "posted fallback INFRA for "),
         (base.SCRIPT, "bot-head", "posted bot-head FAIL for "),
     ],

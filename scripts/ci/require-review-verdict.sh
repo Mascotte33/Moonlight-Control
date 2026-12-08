@@ -5,7 +5,7 @@ head="$2"
 outcome="${3:-check}"
 repo="$GITHUB_REPOSITORY"
 verdict="$(dirname "${BASH_SOURCE[0]}")/verdict.py"
-value=$(gh api --paginate "repos/$repo/issues/$pr/comments" --jq '.[]' | python3 "$verdict" review "$head" | jq -r '.value // ""')
+value=$(gh api --paginate "repos/$repo/issues/$pr/comments" --jq '.[]' | python3 "$verdict" review "$head" | jq -r '.value | select(. == "APPROVE" or . == "CHANGES-REQUESTED") // ""')
 if [ -n "$value" ]; then
   echo "missing=false" >>"${GITHUB_OUTPUT:-/dev/null}"
   echo "verdict present for $head"
@@ -16,6 +16,6 @@ if [ "$outcome" = "check" ]; then
   echo "no verdict yet for $head"
   exit 0
 fi
-gh pr comment "$pr" --body "REVIEW: CHANGES-REQUESTED (the reviewer finished twice without a verdict for this head; last agent step outcome: $outcome)
+gh pr comment "$pr" --body "REVIEW: INFRA (the reviewer finished twice without a verdict for this head, postman reruns it once; last agent step outcome: $outcome)
 <!-- reviewer-fallback-sha: $head -->" >/dev/null
-echo "posted fallback CHANGES-REQUESTED for $head"
+echo "posted fallback INFRA for $head"

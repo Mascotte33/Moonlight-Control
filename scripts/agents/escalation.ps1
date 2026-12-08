@@ -88,15 +88,16 @@ else {
 }
 
 if (-not $red) {
-    if ($test -eq "INFRA") {
+    $infra = @(if ($test -eq "INFRA") { "tester" }; if ($review -eq "INFRA") { "reviewer" })
+    if ($infra) {
         if ($State.infraHead -ne $head -or -not $State.infraAt) {
             $set.infraHead = $head
             $set.infraAt = $Now
-            Add-Action "rerun-tester"
+            Add-Action $(if ($test -eq "INFRA") { "rerun-tester" } else { "rerun-ci" })
         }
         elseif ($Now - $State.infraAt -gt 1800 -and $State.rerunHead -ne $head) {
             $set.rerunHead = $head
-            Add-Message $prRef "STALLED" "tester rerun gave no verdict 30 min later"
+            Add-Message $prRef "STALLED" "$($infra -join ' and ') rerun gave no verdict 30 min later"
         }
         return Out-Decision
     }

@@ -5,7 +5,7 @@ import sys
 TRUSTED = ("claude[bot]", "github-actions[bot]")
 KINDS = {
     "test": ("FUNCTIONAL-TEST", "tested-sha", ("PASS", "FAIL", "INFRA", "SKIPPED")),
-    "review": ("REVIEW", "reviewed-sha", ("APPROVE", "CHANGES-REQUESTED")),
+    "review": ("REVIEW", "reviewed-sha", ("APPROVE", "CHANGES-REQUESTED", "INFRA")),
 }
 
 
