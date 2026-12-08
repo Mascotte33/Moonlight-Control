@@ -103,6 +103,13 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   once when the reset is already past, it restarts each limited issue at its current rung. Other exits in the same batch
   keep their ladder decision: only their builder start waits, their messages are sent. A failed `.taken` removal keeps
   no pause and sends no PAUSED until a later run succeeds.
+- `fresh-fix-round` `start-builder.ps1 -Round 1`, `2` or `3` starts a new session (no `--continue`). The prompt names
+  the issue; `round-context.py` adds on stdin the open PR, the verdict comments by trusted bots since the last builder
+  push (if none, the newest earlier ones; for Moonlight also owner comments) and `git diff` of the last builder
+  session's pushes (from the `update by push` reflog of `origin/claude/issue-n`; the whole branch when none is
+  recorded). Long comments and diffs are cut with the command to read the rest. A failing `gh` still starts the round
+  and says what is missing. Round 0 restarts (crash, usage limit) still `--continue`. The prompt file stays in
+  `~/mlc-builder-n.context/prompt.md`.
 - `quiet-output` `builder-status.sh` cuts each `LAST` line to 400 chars; `require-*-verdict.sh` print no comment URL on success, and gh errors still show in full.
 
 ## How to get to it (user POV)
@@ -124,6 +131,7 @@ Preconditions:
 - **By hand.** `powershell -File scripts/ci/merge-pr.ps1 -Pr <n>` from the repo checkout (Lead or owner only).
 - **Escalation policy.** `uv run pytest -q tests/test_escalation_policy.py` drives `escalation.ps1` and
   `ci-colour.ps1` with plain data and an empty `PATH`.
+- **Fresh fix rounds.** `uv run pytest -q tests/test_functional_builder_continue.py` (pwsh required).
 - **Moonlight builders.** `uv run pytest -q tests/test_moonlight_builder_launch.py tests/test_moonlight_builder_postman.py`.
 - **Safety.** `mlc-verify http /state lead-inbox-state`; `live_mode` is `false`.
 
