@@ -45,8 +45,9 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   including a failed `gh` read, exits 1 with `merge-pr: PR #n not merged: <reason>`. Builders are denied running it.
 - `escalation-policy` `escalation.ps1` is the pure rule (plain data in, `set`, `actions` and `need` out; no gh,
   wsl or files) and `postman.ps1` only runs what it returns. Per PR: green with APPROVE and PASS/SKIPPED and no
-  `needs-human` merges; an unknown verdict stalls once per head; a judged branch behind main is updated first
-  (a failed update falls back); red climbs the ladder once per head (rung 1 and 2 start fix rounds, rung 3 asks for
+  `needs-human` merges; an unknown verdict stalls once per head; a branch behind main is updated only when the
+  head has APPROVE and PASS/SKIPPED, no `needs-human`, no conflict and CI is red or absent (green merges
+  without an update; a failed update falls back); red climbs the ladder once per head (rung 1 and 2 start fix rounds, rung 3 asks for
   a split, rung 4 for `blocked`), a conflict alone gets rebase round 3 without climbing, a lead branch gets
   `FAILED ... fix it yourself`. Per builder exit: 0 is finished, the first crash restarts the same round, the second
   climbs. `ci-colour.ps1` is the one CI colour rule (none, running, red, green; any completed non-success
