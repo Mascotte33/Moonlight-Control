@@ -111,6 +111,19 @@ def test_check_mode_reports_and_posts_nothing(tmp_path, monkeypatch, comments, m
     assert out.read_text() == f"missing={missing}\n"
 
 
+@pytest.mark.parametrize("outcome", ["check", "success"])
+def test_tester_posted_timeout_infra_is_not_a_final_verdict(tmp_path, monkeypatch, outcome):
+    out = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    infra = "FUNCTIONAL-TEST: INFRA (uv run pytest -q tests/test_x.py timed out)"
+    body = run(tmp_path, [f"{infra}\n<!-- tested-sha: {HEAD} -->"], outcome)
+    if outcome == "check":
+        assert body is None
+        assert out.read_text() == "missing=true\n"
+    else:
+        assert f"tester-fallback-sha: {HEAD}" in body
+
+
 def test_bot_head_posts_a_clear_fail_that_does_not_block_a_rerun(tmp_path):
     body = run(tmp_path, [], outcome="bot-head")
     assert body.startswith("FUNCTIONAL-TEST: FAIL (head ")

@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 import pytest
+from workflow_steps import steps
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / ".claude" / "skills"
@@ -234,3 +235,35 @@ def test_functional_skill_covers_control_layer_stop_holes() -> None:
     step = _skill_text("functional-test").split("\n5g.")[1].split("\n6.")[0]
     for need in ("raise", "`X`", "mid-tick", "new process", "held", "FAIL"):
         assert need in step
+
+
+def _tester_prompts() -> list[str]:
+    agents = [s for s in steps("functional-test") if "claude-code-action" in s.get("uses", "")]
+    assert len(agents) == 2, "expected the tester step and its retry"
+    return [s["with"]["prompt"] for s in agents]
+
+
+def test_tester_prompts_never_ask_for_the_full_suite() -> None:
+    for prompt in _tester_prompts():
+        commands = re.findall(r"\bpytest\b[^`\n]*", prompt)
+        assert commands
+        for command in commands:
+            assert "<test files>" in command, f"bare full-suite instruction: {command!r}"
+
+
+def test_tester_prompts_cite_green_ci_and_call_a_timeout_infra() -> None:
+    first, retry = (" ".join(p.split()) for p in _tester_prompts())
+    rules = re.compile(r"Do not re-run the full test suite.*timed out\)`\.")
+    shared = rules.search(first)
+    assert shared, "tester prompt has no test-run rules"
+    assert shared.group() in retry, "retry prompt must carry the same rules"
+    for need in (
+        "CI already passed it on head ${{ steps.gate.outputs.head }}",
+        "${{ github.event.workflow_run.html_url }}",
+        "replaces step 2 of the skill",
+        "`timeout` at most 110000",
+        "in the background",
+        "A command that times out is never a FAIL",
+        "`FUNCTIONAL-TEST: INFRA (<command> timed out)`",
+    ):
+        assert need in shared.group()
