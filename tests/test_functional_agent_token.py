@@ -1,7 +1,9 @@
 import json
 import os
+import shutil
 import stat
 import subprocess
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -39,8 +41,17 @@ def status(url: str, headers: dict) -> int:
 
 
 @pytest.fixture
-def launched(tmp_path):
-    root = tmp_path / "verify-root"
+def short_root():
+    root = Path(tempfile.mkdtemp(prefix="mlcv-", dir="/tmp"))  # noqa: S108 - ipc:// socket paths must stay under 108 bytes, xdist tmp_path is too deep
+    try:
+        yield root
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+@pytest.fixture
+def launched(short_root):
+    root = short_root / "verify-root"
     started = verify(root, "launch", "hunt")
     try:
         assert started.returncode == 0, started.stderr
@@ -73,10 +84,10 @@ def test_mlc_verify_makes_a_private_throwaway_token_and_sends_it(launched):
     assert all(token not in log.read_text() for log in run.glob("*.log"))
 
 
-def test_two_launches_get_different_tokens(tmp_path):
+def test_two_launches_get_different_tokens(short_root):
     tokens = []
     for name in ("a", "b"):
-        root = tmp_path / name
+        root = short_root / name
         started = verify(root, "launch", "hunt")
         try:
             assert started.returncode == 0, started.stderr
