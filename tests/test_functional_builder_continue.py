@@ -305,3 +305,29 @@ def test_moonlight_fix_round_gets_owner_review_comments_but_not_builder_ones(tmp
     assert "LEAD-FINDING" in stdin
     assert "OWN-NOTE" not in stdin
     assert "DIFF aaa111 bbb222" in stdin
+
+
+def test_fix_round_keeps_valid_verdict_beside_malformed_rows(tmp_path):
+    rows = [
+        1,
+        "text",
+        {"user": None, "body": 5},
+        {"body": "REVIEW: APPROVE\nBAD-DATE", "user": {"login": "claude[bot]"}, "created_at": "x"},
+        comment("REVIEW: CHANGES-REQUESTED\nGOOD-VERDICT", stamp(PUSHED_AT + 60)),
+    ]
+    _, stdin, _ = fix_round(tmp_path, 1, rows)
+    assert "GOOD-VERDICT" in stdin
+    assert "DIFF aaa111 bbb222" in stdin
+
+
+def test_fix_round_still_starts_when_git_fails(tmp_path, monkeypatch):
+    failing = FAKE_GIT.replace(
+        '  *"show origin/main:"*)',
+        '  "fetch -q origin claude"*|reflog*|merge-base*|diff*|rev-parse*) exit 1;;\n'
+        '  *"show origin/main:"*)',
+    )
+    monkeypatch.setattr(f"{__name__}.FAKE_GIT", failing)
+    args, stdin, _ = fix_round(tmp_path, 1, [comment(VERDICT, stamp(PUSHED_AT + 60))])
+    assert "--continue" not in args
+    assert "#321" in stdin
+    assert "Unavailable" in stdin
