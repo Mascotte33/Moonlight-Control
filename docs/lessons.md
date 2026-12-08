@@ -11,6 +11,11 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-07 — Control server could leave the bot acting: thread crash, send after pause, restart after estop, Moonlight repo (PR #222)
+- What happened: Review found three stop-path holes: a crashed control thread left the loop running with no release, socket or dead-man; the current tick could still press a key after `pause` was acknowledged; the watchdog restart brought a stopped bot back as `running`. Two fix rounds.
+- Root cause: Release was tested only for commands that arrive and succeed, never for the control layer dying, a command landing mid-tick, or the process starting again under its supervisor.
+- Prevention: check added to skill functional-test (step 5g).
+
 ## 2026-12-07 — Stop path tested for Ctrl-C but not SIGTERM; conformance check left the bot running (PR #141)
 - What happened: The conformance check passed its own tests, but the functional tester found that SIGTERM left the fake bot `running` with no final pause, and that a malformed `--state-endpoint` raised a traceback. Four fix rounds, plus one human comment; the reviewer's non-blocking notes on timing sleeps and an unreasoned `noqa` were also missed.
 - Root cause: The builder tested Ctrl-C (SIGINT) only. Skill step 5c already requires SIGTERM, but nothing in the repo forces it, so a new `signal.signal` handler could land with no SIGTERM test.
