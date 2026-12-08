@@ -8,10 +8,10 @@ import time
 import zmq
 
 
-def test_fake_bot_process_over_zmq(tmp_path):
-    state_ep = f"ipc://{tmp_path}/telemetry"
-    cmd_ep = f"ipc://{tmp_path}/command"
-    state_file = tmp_path / "state.json"
+def test_fake_bot_process_over_zmq(ipc_root):
+    state_ep = f"ipc://{ipc_root}/telemetry"
+    cmd_ep = f"ipc://{ipc_root}/command"
+    state_file = ipc_root / "state.json"
     proc = subprocess.Popen(  # noqa: S603
         [
             sys.executable,

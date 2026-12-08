@@ -1,5 +1,4 @@
 import json
-import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -10,18 +9,15 @@ import zmq
 from mlc.sim.fake_bot import FakeBot, write_state_file
 
 
-def short_dir() -> Path:
-    return Path(tempfile.mkdtemp(prefix="mlcc", dir="/tmp"))  # noqa: S108 - ipc path length limit
-
-
 class StubBot:
     def __init__(
         self,
+        ipc_root: Path,
         bot: FakeBot | None = None,
         publish: Callable[[dict], bytes | None] | None = None,
         reply: Callable[[bytes, FakeBot], bytes | None] | None = None,
     ) -> None:
-        self.dir = short_dir()
+        self.ipc_root = ipc_root
         self.bot = bot or FakeBot()
         self.publish = publish or (lambda snap: json.dumps(snap).encode())
         self.reply = reply or (lambda raw, bot: json.dumps(bot.handle(json.loads(raw))).encode())
@@ -33,11 +29,11 @@ class StubBot:
     def args(self) -> list[str]:
         return [
             "--state-endpoint",
-            f"ipc://{self.dir}/t",
+            f"ipc://{self.ipc_root}/t",
             "--command-endpoint",
-            f"ipc://{self.dir}/c",
+            f"ipc://{self.ipc_root}/c",
             "--state-file",
-            str(self.dir / "s.json"),
+            str(self.ipc_root / "s.json"),
         ]
 
     def __enter__(self) -> "StubBot":
@@ -52,9 +48,9 @@ class StubBot:
     def _run(self) -> None:
         ctx = zmq.Context()
         pub = ctx.socket(zmq.PUB)
-        pub.bind(f"ipc://{self.dir}/t")
+        pub.bind(f"ipc://{self.ipc_root}/t")
         rep = ctx.socket(zmq.REP)
-        rep.bind(f"ipc://{self.dir}/c")
+        rep.bind(f"ipc://{self.ipc_root}/c")
         silent = False
         try:
             while not self._stop.is_set():
@@ -67,7 +63,7 @@ class StubBot:
                     else:
                         rep.send(out)
                 snap = self.bot.step()
-                write_state_file(self.dir / "s.json", snap)
+                write_state_file(self.ipc_root / "s.json", snap)
                 body = self.publish(snap)
                 if body is not None:
                     pub.send(body)
