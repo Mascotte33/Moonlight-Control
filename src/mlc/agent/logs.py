@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import APIRouter, HTTPException, Query
+
+DEFAULT_LINES = 200
+MAX_LINES = 2000
+BLOCK_BYTES = 64 * 1024
+MAX_TAIL_BYTES = 4 * 1024 * 1024
+
+
+def read_tail(path: Path, lines: int) -> tuple[list[str], bool]:
+    with path.open("rb") as handle:
+        end = handle.seek(0, os.SEEK_END)
+        start = end
+        data = b""
+        while start > 0 and data.count(b"\n") <= lines and end - start < MAX_TAIL_BYTES:
+            step = min(BLOCK_BYTES, start, MAX_TAIL_BYTES - (end - start))
+            start -= step
+            handle.seek(start)
+            data = handle.read(step) + data
+    parts = data.split(b"\n")
+    if start > 0 and len(parts) > 1:
+        parts = parts[1:]
+    if parts and parts[-1] == b"":
+        parts.pop()
+    truncated = start > 0 and len(parts) < lines
+    return [p.decode("utf-8", errors="replace").rstrip("\r") for p in parts[-lines:]], truncated
+
+
+def logs_router(log_file: Path | None) -> APIRouter:
+    router = APIRouter()
+
+    @router.get("/logs")
+    def logs(
+        lines: Annotated[int, Query(ge=1, le=MAX_LINES)] = DEFAULT_LINES,
+    ) -> dict[str, Any]:
+        if log_file is None:
+            raise HTTPException(status_code=503, detail="log file not configured")
+        try:
+            tail, truncated = read_tail(log_file, lines)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="log file not found") from exc
+        except OSError as exc:
+            raise HTTPException(status_code=503, detail="log file unreadable") from exc
+        return {"lines": tail, "truncated": truncated}
+
+    return router
