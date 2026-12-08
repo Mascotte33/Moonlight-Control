@@ -14,7 +14,7 @@ changed=$( { git diff --name-only origin/main...HEAD; git diff --name-only HEAD;
 [ -z "$changed" ] && exit 0
 skip=()
 udevadm verify --help >/dev/null 2>&1 || skip=(-k "not udevadm_verify")
-out=$( { uv run -q ruff check . && uv run -q ruff format --check . && uv run -q pytest -q -x --tb=short "${skip[@]}"; } 2>&1 ) && exit 0
+out=$( { uv run ruff check . && uv run ruff format --check . && uv run pytest -q -n auto "${skip[@]}"; } 2>&1 ) && exit 0
 echo "Lint or tests fail; fix before stopping:" >&2
 echo "$out" | tail -n 40 >&2
 exit 2

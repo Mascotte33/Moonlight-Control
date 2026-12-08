@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][int]$Issue, [ValidateRange(0, 3)][int]$Round = 0, [
 $other = $Repo -eq "Mascotte33/Moonlight"
 $ref = if ($other) { "issue Moonlight#$Issue" } else { "issue #$Issue" }
 $id = if ($other) { "ml$Issue" } else { "$Issue" }
-$newest, $every, $suite = if ($other) { "review comments", "review comment", "the tests its .github/workflows/ci.yml runs" } else { "REVIEW and FUNCTIONAL-TEST verdict comments", "verdict comment", "uv run pytest -q" }
+$newest, $every, $suite = if ($other) { "review comments", "review comment", "the tests its .github/workflows/ci.yml runs" } else { "REVIEW and FUNCTIONAL-TEST verdict comments", "verdict comment", "uv run ruff check . && uv run ruff format --check . && uv run pytest -q -n auto" }
 $task = switch ($Round) {
     0 { "Implement $ref (if its PR exists and has merge conflicts, rebase it on origin/main first), open its PR, update verify/features/ and prove it with verify/scripts/mlc-verify, mark the PR ready and stop." }
     1 { "Fix round for ${ref}: rebase its PR on origin/main if it conflicts, then read the newest $newest and the failed CI log on the PR (gh pr view --comments, gh run view --log-failed) and fix every finding in them, nothing else. Push and stop." }

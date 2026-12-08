@@ -222,7 +222,11 @@ def test_moonlight_fix_rounds_name_only_evidence_that_repo_has(tmp_path, round_)
     [
         (1, "read the newest REVIEW and FUNCTIONAL-TEST verdict comments and the failed CI log"),
         (2, "Read every verdict comment and failed CI log"),
-        (3, "run uv run pytest -q, force-push with lease"),
+        (
+            3,
+            "run uv run ruff check . && uv run ruff format --check . "
+            "&& uv run pytest -q -n auto, force-push with lease",
+        ),
     ],
 )
 def test_fix_rounds_of_this_repo_are_unchanged(tmp_path, round_, text):
