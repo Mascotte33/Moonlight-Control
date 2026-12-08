@@ -16,7 +16,7 @@ from mlc.agent.auth import BearerTokenMiddleware, TokenError, load_token
 from mlc.agent.bind import BindAddressError, allowed_bind_host
 from mlc.agent.bot_socket import BotSocket
 from mlc.agent.command import command_router
-from mlc.agent.logs import logs_router
+from mlc.agent.logs import log_file_from_env, logs_router
 from mlc.agent.state_ws import state_ws_router
 from mlc.contract import ContractError, validate
 from mlc.sim.fake_bot import default_runtime_dir
@@ -109,6 +109,6 @@ def main() -> None:  # pragma: no cover
         alert_sender,
         token=token,
         command_endpoint=os.environ.get("MLC_COMMAND_ENDPOINT"),
-        log_file=Path(log_file) if (log_file := os.environ.get("MLC_LOG_FILE")) else None,
+        log_file=log_file_from_env(os.environ),
     )
     uvicorn.run(app, host=host, port=int(os.environ.get("MLC_PORT", "8787")))

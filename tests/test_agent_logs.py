@@ -1,5 +1,6 @@
 import io
 import os
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -156,3 +157,9 @@ def test_tail_read_does_not_start_inside_a_line(tmp_path):
     assert not truncated
     assert [line[:6] for line in lines] == [f"{i:06d}" for i in range(180, 300)]
     assert all(len(line) == 1006 for line in lines)
+
+
+def test_log_file_comes_from_mlc_log_file_env():
+    assert logs.log_file_from_env({"MLC_LOG_FILE": "/var/log/bot.log"}) == Path("/var/log/bot.log")
+    assert logs.log_file_from_env({}) is None
+    assert logs.log_file_from_env({"MLC_LOG_FILE": ""}) is None

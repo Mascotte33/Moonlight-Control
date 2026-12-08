@@ -37,4 +37,5 @@ Preconditions:
 ## Gotchas
 
 - `mlc-verify http` raises on a non-2xx status, so drive the 404/422/401 cases with `curl`.
+- Lines come back verbatim to any token holder, so the bot must never log secrets (tokens, vault values).
 - The tail is cut at line boundaries; a single line longer than 4 MiB comes back as its last 4 MiB.

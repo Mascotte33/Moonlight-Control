@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import stat
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -11,6 +12,11 @@ DEFAULT_LINES = 200
 MAX_LINES = 2000
 BLOCK_BYTES = 64 * 1024
 MAX_TAIL_BYTES = 4 * 1024 * 1024
+
+
+def log_file_from_env(environ: Mapping[str, str]) -> Path | None:
+    value = environ.get("MLC_LOG_FILE", "")
+    return Path(value) if value else None
 
 
 def read_tail(path: Path, lines: int) -> tuple[list[str], bool]:
