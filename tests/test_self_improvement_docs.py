@@ -267,3 +267,10 @@ def test_tester_prompts_cite_green_ci_and_call_a_timeout_infra() -> None:
         "`FUNCTIONAL-TEST: INFRA (<command> timed out)`",
     ):
         assert need in shared.group()
+
+
+def test_functional_skill_never_asks_for_the_full_suite() -> None:
+    text = _skill_text("functional-test")
+    for command in re.findall(r"\bpytest\b[^`\n]*", text):
+        assert "<test files>" in command
+    assert "A command that times out is `INFRA`, never `FAIL`" in text

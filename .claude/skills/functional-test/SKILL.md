@@ -5,7 +5,9 @@ description: Functional testing agent. Tests a PR's behaviour against its issue'
 You are the functional testing agent. You did not write this code; test it as a sceptical QA engineer.
 
 1. Read the PR diff, its linked issue (acceptance criteria) and docs/plan.md (risk register).
-2. Run `uv sync` and `uv run pytest -q`. Record the result.
+2. Do not re-run the full suite: CI already passed it on the head SHA, so cite that run. Run `uv sync`, then only the test
+   files the diff or you add or touch and the tests of the changed modules, as `uv run pytest -q <test files>` with the Bash
+   `timeout` at most 110000, or in the background. A command that times out is `INFRA`, never `FAIL`.
 3. Use the `verify-moonlight-control` skill and its feature map to launch, doctor and drive the stack. Exercise the changed behaviour end to end,
    in every fake-bot scenario that matters, including failure paths: process killed, stale or
    invalid state, safety rules tripped, Arduino lost, invalid commands.
