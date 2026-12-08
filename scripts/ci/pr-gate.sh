@@ -53,13 +53,14 @@ if [ -n "$changed" ]; then
 fi
 parent_test=""
 if [ -n "$parent" ]; then parent_test=$(verdict_of test "PASS|FAIL" "$parent"); fi
-own_head=false
+own_commit=false
 if [ "$tests_only" = true ] && [[ "$subject" == "test: functional coverage for #"* ]] \
   && author=$(gh api "repos/$repo/commits/$head" --jq '.author.login // ""') \
-  && jq -e --arg a "$author" --argjson t "$trusted" '$t | index($a)' <<<null >/dev/null \
-  && [ -n "$parent_test" ]; then
-  own_head=true
+  && jq -e --arg a "$author" --argjson t "$trusted" '$t | index($a)' <<<null >/dev/null; then
+  own_commit=true
 fi
+own_head=false
+if [ "$own_commit" = true ] && [ -n "$parent_test" ]; then own_head=true; fi
 patch_of() { git diff "$@" | git patch-id --stable | cut -d' ' -f1; }
 base=$(jq -r '.base.ref // "main"' <<<"$info")
 carry_from=""
@@ -120,6 +121,7 @@ fi
   echo "reviewed=$reviewed"
   echo "tested=$tested"
   echo "own_head=$own_head"
+  echo "own_commit=$own_commit"
   echo "bot_head=$bot_head"
   echo "parent=$parent"
 } >>"$GITHUB_OUTPUT"

@@ -52,10 +52,15 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   never under a top-level dot directory such as `.github/` or `.claude/`; a rename out of `src/` shows the
   deleted `src/` path), and its parent has a trusted PASS or FAIL; the gate then reports `test_action=carry` with that parent
   verdict and, when the parent has a trusted review, `review_action=carry` with it, both posted with the new
-  head's SHA marker. Anything else, including a head missing from the checkout, runs the tester.
+  head's SHA marker. Anything else, including a head missing from the checkout, runs the tester unless a bot pushed it.
+- `ai-verdict-before-push` both tester prompts post the PASS or FAIL comment before `git push`, push one tests
+  commit on top of the tested head and nothing after INFRA, so the parent verdict exists when the gate sees the new head.
+- `ai-own-commit-early` when a bot pushes the tester's tests-only commit and the parent has no PASS or FAIL yet,
+  the gate reports `own_commit=true` with `test_action=fallback`, and `require-test-verdict.sh` posts
+  `FUNCTIONAL-TEST: INFRA` (not the bot-head FAIL). The head cannot merge; postman reruns once, then reports STALLED.
 - `ai-bot-head` claude-code-action refuses runs whose `github.actor` is a bot. The tester gate gets
   `ACTOR=${{ github.actor }}` and reports `test_action=fallback` for a `[bot]` actor when the head is neither the
-  tester's own commit nor a carried merge of the base branch; the tester agent is then skipped and `require-test-verdict.sh` posts `FUNCTIONAL-TEST: FAIL (head
+  tester's own tests-only commit nor a carried merge of the base branch; the tester agent is then skipped and `require-test-verdict.sh` posts `FUNCTIONAL-TEST: FAIL (head
   ... was pushed by a bot ...)` with `tester-fallback-sha`, so a later builder or owner push retests. The tester
   never sets `allowed_bots`, so its own push cannot restart it. The reviewer sets
   `allowed_bots: claude,github-actions`; it has `contents: read` and comments do not trigger CI, so no loop.
@@ -100,7 +105,9 @@ Preconditions:
   By hand: `echo '[{"user":{"login":"claude[bot]"},"body":"Merge needs FUNCTIONAL-TEST: PASS\ntested-sha: abc"}]' | python3 scripts/ci/verdict.py test abc`
   prints `{"value": null}`.
 - **Verdict fallback.** `uv run pytest -q tests/test_require_test_verdict.py` covers present, missing
-  and bot-head verdicts, and that it never carries a parent verdict itself.
+  and bot-head verdicts, that it never carries a parent verdict itself, that the tester's tests-only commit
+  without a parent verdict gets INFRA and not the bot FAIL, and that both prompts post before they push
+  (`-k "ahead_of_its_verdict or other_bot_head or before_it_pushes"`).
 - **Tester test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k tester_prompts` pins both prompts;
   `uv run pytest -q tests/test_require_test_verdict.py -k timeout_infra` shows a tester-posted INFRA is retried.
 - **Parallel suite.** CI's `python` job runs `uv run pytest -q -n auto` (pytest-xdist); plain `uv run pytest -q` stays serial.
