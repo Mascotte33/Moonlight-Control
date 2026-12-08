@@ -40,6 +40,11 @@ What changed in the agent process, newest first. Add a row when a PR changes how
 
 | Date | Phase | Change | Why | Metric |
 | --- | --- | --- | --- | --- |
+| 2026-12-08 | 3 | #198 each fix round starts a fresh short session | Resumed builder sessions burned the most tokens | cost per agent run |
+| 2026-12-08 | 3 | #196 PR branch updates only when about to merge | Every update restarted CI and the AI jobs | CI runner minutes |
+| 2026-12-08 | 3 | #195 metrics count only real fix rounds and non-carried FAILs | Tester commits and copied verdicts inflated the numbers | fix rounds per PR |
+| 2026-12-08 | 3 | #193 a reviewer run without a verdict is INFRA with one rerun | A dead agent looked like a finding | functional FAIL per PR |
+| 2026-12-08 | 3 | #190 builder stop hook runs the exact CI test command | Local runs passed where CI failed | first-run green rate |
 | 2026-12-08 | 3 | #184 Moonlight repo issues are dispatched to builders | Subagents were 57% of phase 2 cost | cost per agent run |
 | 2026-12-08 | 3 | #182 tester cites green CI instead of re-running the suite | Suite timeouts became FAIL | functional FAIL per PR |
 | 2026-12-07 | 2 | #147 postman tells the Lead when the owner answers a needs-human item | Owner answers sat unread | issue to merge time |
