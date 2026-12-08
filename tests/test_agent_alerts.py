@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -60,6 +61,7 @@ def wait_for(predicate, timeout=3.0):
         (snapshot(), "stale", {"status:stale"}),
         (None, "no_bot", {"status:no_bot"}),
         (None, "invalid", {"status:invalid"}),
+        (None, "unreadable", {"status:unreadable"}),
     ],
 )
 def test_conditions_cover_every_alert_kind(snap, status, expected):
@@ -81,6 +83,16 @@ def test_new_safety_entry_is_not_repeated_across_a_blind_spell():
     tracker = AlertTracker(clock=lambda: 0.0)
     tracker.observe(snapshot(tripped=["stuck"]), "ok")
     assert "invalid" in tracker.observe(None, "invalid")
+    assert tracker.observe(snapshot(tripped=["stuck"]), "ok") is None
+
+
+def test_unreadable_state_alerts_once_and_keeps_safety_entries():
+    tracker = AlertTracker(clock=lambda: 0.0)
+    tracker.observe(snapshot(tripped=["stuck"]), "ok")
+    assert tracker.observe(None, "unreadable") == (
+        "Moonlight needs attention: agent status unreadable"
+    )
+    assert tracker.observe(None, "unreadable") is None
     assert tracker.observe(snapshot(tripped=["stuck"]), "ok") is None
 
 
@@ -140,6 +152,20 @@ def test_agent_alerts_once_when_bot_errors(tmp_path):
         assert sender.got.wait(3)
         time.sleep(0.2)
     assert len(sender.sent) == 1 and "bot state error" in sender.sent[0]
+
+
+def test_agent_alerts_once_when_state_read_hangs(tmp_path):
+    path = tmp_path / "state.fifo"
+    os.mkfifo(path)
+    sender = FakeSender()
+    app = create_app(
+        path, (sender, TOKEN), alert_interval_s=0.02, token=AGENT_TOKEN, state_read_timeout_s=0.1
+    )
+    with TestClient(app) as client:
+        assert sender.got.wait(3)
+        assert client.get("/health").json()["bot"] == "unreadable"
+        time.sleep(0.3)
+    assert sender.sent == ["Moonlight needs attention: agent status unreadable"]
 
 
 def test_slow_send_never_blocks_the_api(tmp_path):

@@ -102,10 +102,13 @@ def test_alert_watcher_keeps_watching_while_the_state_read_hangs(tmp_path):
         state_read_timeout_s=0.05,
     )
     with TestClient(app):
-        time.sleep(0.12)
+        assert wait_for(lambda: sent, 5.0), "no alert while the state read hangs"
         write_state_file(path, snapshot("error"))
-        assert wait_for(lambda: sent, 5.0), "watcher hung on the state read"
-    assert sent == ["Moonlight needs attention: bot state error"]
+        assert wait_for(lambda: len(sent) == 2, 5.0), "watcher hung on the state read"
+    assert sent == [
+        "Moonlight needs attention: agent status unreadable",
+        "Moonlight needs attention: bot state error",
+    ]
 
 
 class FlakyBot:
