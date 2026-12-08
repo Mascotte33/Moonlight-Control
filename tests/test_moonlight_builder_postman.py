@@ -169,8 +169,7 @@ def test_moonlight_issue_is_held_while_that_repo_has_no_safety_critical_label(st
     assert not any("--id item-224" in e and "e686d272" in e for e in edits)
     assert any(
         "dispatcher | issue Moonlight#224 | SKIPPED | "
-        "Mascotte33/Moonlight has no safety-critical label"
-        in m
+        "Mascotte33/Moonlight has no safety-critical label" in m
         for m in inbox()
     )
 
