@@ -17,6 +17,7 @@ from mlc.agent.bind import BindAddressError, allowed_bind_host
 from mlc.agent.bot_socket import BotSocket
 from mlc.agent.command import command_router
 from mlc.agent.logs import log_file_from_env, logs_router
+from mlc.agent.screenshot import Capture, capture_screen, screenshot_router
 from mlc.agent.state_ws import state_ws_router
 from mlc.contract import ContractError, validate
 from mlc.sim.fake_bot import default_runtime_dir
@@ -35,6 +36,7 @@ def create_app(
     stream_interval_s: float = 0.1,
     stream_send_timeout_s: float = 5.0,
     log_file: Path | None = None,
+    screenshot_capture: Capture = capture_screen,
 ) -> FastAPI:
     path = state_file or default_runtime_dir() / "state.json"
     endpoint = command_endpoint or f"ipc://{default_runtime_dir()}/command"
@@ -73,6 +75,7 @@ def create_app(
     app.add_middleware(BearerTokenMiddleware, token=token)
     app.include_router(command_router(BotSocket(endpoint, command_timeout_s)))
     app.include_router(logs_router(log_file))
+    app.include_router(screenshot_router(screenshot_capture))
     app.include_router(state_ws_router(state_payload, stream_interval_s, stream_send_timeout_s))
 
     @app.get("/health")

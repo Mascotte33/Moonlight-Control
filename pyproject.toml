@@ -10,6 +10,7 @@ dependencies = [
     "pyzmq>=26",
     "jsonschema>=4.22",
     "websockets>=13",
+    "mss>=9",
 ]
 
 [dependency-groups]
