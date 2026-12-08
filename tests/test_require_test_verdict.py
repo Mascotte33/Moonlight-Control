@@ -5,6 +5,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from test_pr_gate_functional import OWN, run_gate
+from workflow_steps import fires, steps
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "ci" / "require-test-verdict.sh"
 HEAD = "a" * 40
@@ -142,3 +144,57 @@ def test_bot_head_with_a_verdict_already_posts_nothing(tmp_path):
 @pytest.mark.parametrize("outcome", ["failure", "bot-head", "own-head"])
 def test_pr_merged_before_the_fallback_gets_no_verdict(tmp_path, state, outcome):
     assert run(tmp_path, [], outcome=outcome, parent=PARENT, state=state) is None
+
+
+def _gate_then_fallback(tmp_path, monkeypatch, comments, **commit):
+    gate_dir, verdict_dir = tmp_path / "gate", tmp_path / "verdict"
+    gate_dir.mkdir()
+    verdict_dir.mkdir()
+    got = run_gate(gate_dir, ["src/a.py"], comments, actor="claude[bot]", **commit)
+    verdict_step = next(s for s in steps("functional-test") if "OUTCOME" in s.get("env", {}))
+    assert got["test_action"] == "fallback"
+    assert fires(verdict_step, "test_action", got["test_action"])
+    assert verdict_step["env"]["OWN_COMMIT"] == "${{ steps.gate.outputs.own_commit }}"
+    monkeypatch.setenv("OWN_COMMIT", got["own_commit"])
+    return run(verdict_dir, [], outcome="bot-head")
+
+
+@pytest.mark.parametrize(
+    "comments",
+    [[], [f"FUNCTIONAL-TEST: INFRA (timed out)\n<!-- tested-sha: {PARENT} -->"]],
+    ids=["verdict-not-posted-yet", "parent-infra"],
+)
+def test_testers_tests_commit_ahead_of_its_verdict_gets_no_bot_head_fail(
+    tmp_path, monkeypatch, comments
+):
+    body = _gate_then_fallback(tmp_path, monkeypatch, comments, message=OWN)
+    assert body.startswith("FUNCTIONAL-TEST: INFRA")
+    assert "pushed by a bot" not in body
+    assert f"<!-- tester-fallback-sha: {HEAD} -->" in body
+    assert "tested-sha" not in body
+
+
+@pytest.mark.parametrize(
+    "commit",
+    [
+        {"message": "feat: x\n"},
+        {"message": OWN, "write": ("src/a.py",)},
+        {"message": OWN, "author": "someone"},
+    ],
+    ids=["other-subject", "touches-src", "untrusted-author"],
+)
+def test_any_other_bot_head_still_gets_the_bot_head_fail(tmp_path, monkeypatch, commit):
+    body = _gate_then_fallback(tmp_path, monkeypatch, [], **commit)
+    assert body.startswith("FUNCTIONAL-TEST: FAIL")
+    assert "pushed by a bot" in body
+
+
+@pytest.mark.parametrize("key", ["agent", "retry"])
+def test_tester_is_told_to_post_the_verdict_before_it_pushes(key):
+    prompt = " ".join(
+        next(s for s in steps("functional-test") if s.get("id") == key)["with"]["prompt"].split()
+    )
+    assert "Post the verdict comment before you push." in prompt
+    assert "only after `gh pr comment` posted a PASS or FAIL" in prompt
+    assert "single commit on top of ${{ steps.gate.outputs.head }}" in prompt
+    assert "after INFRA push nothing" in prompt

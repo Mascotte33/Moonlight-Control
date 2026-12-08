@@ -24,6 +24,12 @@ if [ "$outcome" = "check" ]; then
   echo "no verdict yet for $head"
   exit 0
 fi
+if [ "$outcome" = "bot-head" ] && [ "${OWN_COMMIT:-}" = true ]; then
+  gh pr comment "$pr" --body "FUNCTIONAL-TEST: INFRA (head $head is the tester's own tests-only commit, pushed before a PASS or FAIL for its parent; this head has no verdict yet)
+<!-- tester-fallback-sha: $head -->" >/dev/null
+  echo "posted own-commit INFRA for $head"
+  exit 0
+fi
 if [ "$outcome" = "bot-head" ]; then
   gh pr comment "$pr" --body "FUNCTIONAL-TEST: FAIL (head $head was pushed by a bot and is not the tester's own tests-only commit, so the tester does not run on it; push a new commit from the builder or owner account to get a verdict)
 <!-- tester-fallback-sha: $head -->" >/dev/null

@@ -60,6 +60,9 @@ jobs:
             and read its output. A command that times out is never a FAIL: if it leaves a check unproven and no other
             check failed, post `FUNCTIONAL-TEST: INFRA (<command> timed out)`.
             End your verdict comment with exactly `<!-- tested-sha: ${{ steps.gate.outputs.head }} -->`.
+            Post the verdict comment before you push. Run `git push` only after `gh pr comment` posted a PASS or FAIL,
+            with your tests as a single commit on top of ${{ steps.gate.outputs.head }}; after INFRA push nothing.
+            This replaces the order of steps 6 and 7 of the skill.
       - if: steps.gate.outputs.test_action == 'skip'
         run: 'gh pr comment "$PR" --body "FUNCTIONAL-TEST: SKIPPED (only docs or agent files changed; nothing runnable to test)<!-- tested-sha: ${{ steps.gate.outputs.head }} -->"'
       - id: check
@@ -93,10 +96,14 @@ jobs:
             and read its output. A command that times out is never a FAIL: if it leaves a check unproven and no other
             check failed, post `FUNCTIONAL-TEST: INFRA (<command> timed out)`.
             End your verdict comment with exactly `<!-- tested-sha: ${{ steps.gate.outputs.head }} -->`.
+            Post the verdict comment before you push. Run `git push` only after `gh pr comment` posted a PASS or FAIL,
+            with your tests as a single commit on top of ${{ steps.gate.outputs.head }}; after INFRA push nothing.
+            This replaces the order of steps 6 and 7 of the skill.
       - if: '!cancelled() && (steps.gate.outputs.test_action == ''agent'' || steps.gate.outputs.test_action == ''fallback'')'
         env:
           OUTCOME: ${{ steps.gate.outputs.test_action == 'fallback' && 'bot-head' || steps.retry.outcome || steps.agent.outcome }}
           HEAD_SHA: ${{ steps.gate.outputs.head }}
+          OWN_COMMIT: ${{ steps.gate.outputs.own_commit }}
         run: |
           if ! git show origin/${{ github.event.repository.default_branch }}:scripts/ci/require-test-verdict.sh > "$RUNNER_TEMP/require-test-verdict.sh" \
             || ! git show origin/${{ github.event.repository.default_branch }}:scripts/ci/verdict.py > "$RUNNER_TEMP/verdict.py"; then
