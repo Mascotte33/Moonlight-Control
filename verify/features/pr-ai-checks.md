@@ -68,6 +68,8 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   the full suite (overriding step 2 of the functional-test skill), allow only touched test files with a Bash
   `timeout` of at most 110000 (longer runs go in the background), and make a timed-out command
   `FUNCTIONAL-TEST: INFRA`, never FAIL. A real failure found by another check stays FAIL.
+- `ai-reviewer-no-test-runs` both reviewer prompts (first run and retry) name the green CI run and head SHA and
+  say not to run tests or linters, because CI is the gate; tests are judged by reading them.
 - `ai-verdict-always` `require-test-verdict.sh` runs after the tester unless cancelled and posts
   `FUNCTIONAL-TEST: INFRA` with `tester-fallback-sha` when no verdict exists for the head; postman reruns the tester once per head and reports STALLED if it stays INFRA. A PR already merged or closed gets no fallback.
 
@@ -110,6 +112,7 @@ Preconditions:
   (`-k "ahead_of_its_verdict or other_bot_head or before_it_pushes"`).
 - **Tester test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k tester_prompts` pins both prompts;
   `uv run pytest -q tests/test_require_test_verdict.py -k timeout_infra` shows a tester-posted INFRA is retried.
+- **Reviewer test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k reviewer_prompts` pins both prompts.
 - **Parallel suite.** CI's `python` job runs `uv run pytest -q -n auto` (pytest-xdist); plain `uv run pytest -q` stays serial.
   Both print the same passed and skipped counts; `uv run pytest -q tests/test_ci_parallel_pytest.py` pins the wiring.
 - **Lint.** `uv run actionlint` passes.

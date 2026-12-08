@@ -274,3 +274,19 @@ def test_functional_skill_never_asks_for_the_full_suite() -> None:
     for command in re.findall(r"\bpytest\b[^`\n]*", text):
         assert "<test files>" in command
     assert "A command that times out is `INFRA`, never `FAIL`" in text
+
+
+def test_reviewer_prompts_cite_green_ci_and_forbid_tests_and_linters() -> None:
+    agents = [s for s in steps("review") if "claude-code-action" in s.get("uses", "")]
+    assert len(agents) == 2, "expected the reviewer step and its retry"
+    first, retry = (" ".join(s["with"]["prompt"].split()) for s in agents)
+    rules = re.compile(r"Do not run tests or linters.*or a limitation\.")
+    shared = rules.search(first)
+    assert shared, "reviewer prompt has no test-run rule"
+    assert shared.group() in retry, "retry prompt must carry the same rule"
+    for need in (
+        "CI already passed them on head ${{ steps.gate.outputs.head }}",
+        "${{ github.event.workflow_run.html_url }}",
+        "CI is the gate",
+    ):
+        assert need in shared.group()

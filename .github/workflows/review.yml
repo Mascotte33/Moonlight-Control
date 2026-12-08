@@ -47,6 +47,10 @@ jobs:
             You are the independent reviewer for PR #${{ env.PR }}. You did not write this code and have no access
             to the author's reasoning. Read CLAUDE.md (hard rules, code rules) and the risk register in docs/plan.md.
 
+            Do not run tests or linters: CI already passed them on head ${{ steps.gate.outputs.head }}
+            (${{ github.event.workflow_run.html_url }}) and CI is the gate for them. Judge tests by reading them.
+            Not running them is expected, so do not report it as a finding or a limitation.
+
             Scope: ${{ steps.gate.outputs.since && format('only the commits since {0} (run git diff {0}..{1}), plus whether the findings in your previous review were fixed', steps.gate.outputs.since, steps.gate.outputs.head) || 'the whole PR diff' }}.
 
             Check, in order:
@@ -76,6 +80,9 @@ jobs:
           claude_args: --model ${{ steps.gate.outputs.risk == 'high' && 'claude-sonnet-5-5' || 'claude-opus-5-5' }} --effort medium --max-turns 40 --allowedTools "Bash(gh pr comment *),Bash(gh pr view *),Bash(gh pr diff *),Bash(git *),Read,Glob,Grep"
           prompt: |
             You are the independent reviewer for PR #${{ env.PR }}. A first attempt ended without posting a verdict.
+            Do not run tests or linters: CI already passed them on head ${{ steps.gate.outputs.head }}
+            (${{ github.event.workflow_run.html_url }}) and CI is the gate for them. Judge tests by reading them.
+            Not running them is expected, so do not report it as a finding or a limitation.
             Read CLAUDE.md (hard rules, code rules), review `git diff origin/${{ github.event.repository.default_branch }}...HEAD`
             for safety, security, correctness, tests and code rules, and post ONE review comment by turn 30 at the latest.
             List findings as BLOCKING or NON-BLOCKING with file:line and a fix.
