@@ -21,8 +21,8 @@ def run(name, conclusion, at):
     return {"name": name, "conclusion": conclusion, "created_at": at}
 
 
-def comment(body, kind="Bot"):
-    return {"body": body, "user": {"type": kind}}
+def comment(body, kind="Bot", login="claude[bot]"):
+    return {"body": body, "user": {"type": kind, "login": login}}
 
 
 def test_clean_pr_needs_no_retro():
@@ -353,3 +353,25 @@ def test_a_failing_commit_fetch_and_junk_commits_keep_the_row():
     junk = [None, "x", {}, {"parents": None}, commit("2026-12-08T10:10:00Z")]
     assert counted([], comments, junk) == (1, 0)
     assert pr_metrics.summarize(INFO, [run("CI", "success", "1")], comments)["fix_rounds"] == 0
+
+
+def test_a_verdict_quoted_by_an_untrusted_author_is_not_counted():
+    quoted = {
+        **comment("REVIEW: CHANGES-REQUESTED\nFUNCTIONAL-TEST: FAIL", "User", "Mascotte33"),
+        "created_at": "2026-12-08T10:00:00Z",
+    }
+    anonymous = {**quoted, "user": None}
+    row = pr_metrics.rounds
+    assert row.fix_rounds([commit("2026-12-08T10:10:00Z")], [quoted, anonymous]) == 0
+    assert row.functional_fails([quoted, anonymous]) == 0
+
+
+def test_unreadable_timestamps_are_skipped():
+    comments = [
+        verdict_at("yesterday", "REVIEW: APPROVE", "a"),
+        verdict_at("2026-12-08T09:00:00", "REVIEW: APPROVE", "a"),
+        verdict_at("2026-12-08T10:00:00Z", "REVIEW: APPROVE", "a"),
+    ]
+    bad = [commit("soon"), commit(None), commit(5), commit("2026-12-08T10:30:00")]
+    assert counted([], comments, bad) == (0, 0)
+    assert counted([], comments, [*bad, commit("2026-12-08T10:10:00Z")]) == (1, 0)

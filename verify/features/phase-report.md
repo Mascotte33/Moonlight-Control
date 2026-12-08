@@ -13,7 +13,8 @@ The phase report is generated from `metrics.jsonl`, not written by hand: README 
 - `report-fix-rounds` `fix_rounds` in a `metrics.jsonl` row counts non-merge, non-bot commits written after a
   PASS, FAIL, APPROVE or CHANGES-REQUESTED verdict (commits after the same verdict are one round);
   `functional_fail` counts each tested head with a FAIL once, never a carried-over copy. If GitHub does not
-  return the PR's commits, `fix_rounds` falls back to the CI run count (#195).
+  return the PR's commits, `fix_rounds` falls back to the CI run count (#195). Only verdicts posted by
+  `claude[bot]` or `github-actions[bot]` count.
 
 ## How to get to it (user POV)
 
@@ -34,5 +35,7 @@ Preconditions:
 
 ## Gotchas
 
+- `fix_rounds` compares the commit author date (the builder's clock) with the verdict time (GitHub's clock); a
+  skewed builder clock can move a commit written close to a verdict into the neighbouring round.
 - Cost per agent comes from the `agents` field of each row; a row shows zero until its token rows are exported and a later merge backfills it (see `token-export.md`).
 - Never edit between the `phase-report:start` and `phase-report:end` markers in `README.md`.
