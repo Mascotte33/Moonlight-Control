@@ -120,6 +120,7 @@ def build_stack(tmp_path):
         "get-open-prs",
         "board-sync",
         "done-issues",
+        "other-repo-exits",
         "escalation",
         "ci-colour",
     )
@@ -130,7 +131,8 @@ def build_stack(tmp_path):
     for name in ("verdict.py", "merge-pr.ps1"):
         shutil.copy(ROOT / "scripts" / "ci" / name, tmp_path / "ci" / name)
     (scripts / "start-builder.ps1").write_text(
-        f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
+        "param($Issue, $Round = 0, $Repo)\n"
+        f'Add-Content "{data}/started.txt" ("$Issue $Round $Repo".TrimEnd())\n'
         f'if (Test-Path "{data}/restart-crashes") {{ Add-Content "{data}/exits.txt" "$Issue 1" }}\n'
     )
     (scripts / "start-auditor.ps1").write_text(f'Add-Content "{data}/started.txt" "auditor"\n')
