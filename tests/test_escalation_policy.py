@@ -373,6 +373,33 @@ def test_infra_verdict_reruns_the_tester_then_stalls_after_30_min():
     }
 
 
+@pytest.mark.parametrize(
+    "test, rerun, who",
+    [
+        ("PASS", "rerun-ci", "reviewer"),
+        (None, "rerun-ci", "reviewer"),
+        ("INFRA", "rerun-tester", "tester and reviewer"),
+    ],
+)
+def test_review_infra_reruns_once_then_stalls_without_a_builder(test, rerun, who):
+    view = pr(review="INFRA", test=test)
+    changes, actions, _ = decide(view, facts={"behind": "0"})
+    assert dos(actions) == [rerun] and changes == {"infraHead": "h1", "infraAt": NOW}
+    state = {"rung": 0, "infraHead": "h1", "infraAt": NOW - 1700}
+    assert decide(view, state=state, facts={"behind": "0"}) == ({}, [], None)
+    state["infraAt"] = NOW - 1900
+    changes, actions, _ = decide(view, state=state, facts={"behind": "0"})
+    assert dos(actions) == ["message"] and changes == {"rerunHead": "h1"}
+    assert actions[0]["reason"] == f"{who} rerun gave no verdict 30 min later"
+    state["rerunHead"] = "h1"
+    assert decide(view, state=state, facts={"behind": "0"}) == ({}, [], None)
+
+
+def test_review_infra_beside_a_failed_test_still_climbs_for_the_failure():
+    _, actions, _ = decide(pr(review="INFRA", test="FAIL"), facts={"behind": "0"})
+    assert actions == [{"do": "start-builder", "round": 1}]
+
+
 def test_invalid_verdict_stalls_once_and_never_merges():
     changes, actions, _ = decide(pr(review="APPROVE", test="INVALID"))
     assert dos(actions) == ["message"] and changes == {"invalidHead": "h1"}

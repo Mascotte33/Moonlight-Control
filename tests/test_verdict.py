@@ -45,6 +45,7 @@ def comment(kind, text, sha=HEAD, login="github-actions[bot]", at="2026-11-30T10
         ("test", "SKIPPED"),
         ("review", "APPROVE"),
         ("review", "CHANGES-REQUESTED"),
+        ("review", "INFRA"),
     ],
 )
 def test_each_allowed_value_is_read(kind, allowed):
