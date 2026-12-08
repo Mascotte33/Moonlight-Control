@@ -14,6 +14,7 @@ from mlc.agent.app import create_app
 from mlc.sim.fake_bot import FakeBot, write_state_file
 
 TOKEN = "123456:SECRET-token-value"  # noqa: S105 - fake token, never sent to Telegram
+AGENT_TOKEN = "agent-" + "a" * 40
 
 
 def snapshot(state="running", tripped=()):
@@ -121,7 +122,7 @@ def test_non_http_api_is_refused():
 def test_agent_runs_without_alerts(tmp_path):
     path = tmp_path / "state.json"
     write_state_file(path, snapshot("error"))
-    with TestClient(create_app(path)) as client:
+    with TestClient(create_app(path, token=AGENT_TOKEN)) as client:
         assert client.get("/health").json() == {"agent": "ok", "bot": "ok"}
 
 
@@ -129,7 +130,9 @@ def test_agent_alerts_once_when_bot_errors(tmp_path):
     path = tmp_path / "state.json"
     write_state_file(path, snapshot())
     sender = FakeSender()
-    with TestClient(create_app(path, (sender, TOKEN), alert_interval_s=0.02)) as client:
+    with TestClient(
+        create_app(path, (sender, TOKEN), alert_interval_s=0.02, token=AGENT_TOKEN)
+    ) as client:
         assert client.get("/health").json()["bot"] == "ok"
         time.sleep(0.1)
         assert sender.sent == []
@@ -144,7 +147,9 @@ def test_slow_send_never_blocks_the_api(tmp_path):
     release = threading.Event()
     sender = FakeSender(block=release)
     try:
-        with TestClient(create_app(path, (sender, TOKEN), alert_interval_s=0.02)) as client:
+        with TestClient(
+            create_app(path, (sender, TOKEN), alert_interval_s=0.02, token=AGENT_TOKEN)
+        ) as client:
             time.sleep(0.1)
             start = time.monotonic()
             for _ in range(5):

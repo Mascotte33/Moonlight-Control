@@ -21,7 +21,10 @@ def run_command(argv: list[str]) -> str:
 
 
 def fetch_json(url: str) -> dict:
-    with urllib.request.urlopen(url, timeout=5) as resp:  # noqa: S310 - URL is the local agent, checked by caller
+    token = os.environ.get("MLC_TOKEN")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    request = urllib.request.Request(url, headers=headers)  # noqa: S310 - URL is the local agent
+    with urllib.request.urlopen(request, timeout=5) as resp:  # noqa: S310 - URL is the local agent, checked by caller
         return json.loads(resp.read())
 
 

@@ -8,10 +8,12 @@ The agent tells a user whether the bot behind it is healthy: `ok`, `stale` (no u
 - `health-ok` reports `bot: ok` while the bot publishes.
 - `health-stale` reports `stale` once the bot stops publishing.
 - `health-no-bot` reports `no_bot` before the bot ever wrote state.
+- `health-open` answers without `Authorization`; every other path, `/health/` included, is 401.
 
 ## How to get to it (user POV)
 
-- `GET /health` on the agent.
+- `GET /health` on the agent. It is the only route that needs no `MLC_TOKEN`, so liveness probes
+  work without the secret.
 
 ## Driving it with mlc-verify
 
@@ -20,6 +22,8 @@ Preconditions:
 - A fresh `mlc-verify launch hunt`; doctor passes.
 
 - **Healthy.** Run `mlc-verify http /health health-ok`. Body is `{"agent": "ok", "bot": "ok"}`.
+- **Open without token.** `curl -s 127.0.0.1:$PORT/health` (no header) returns the same body;
+  `curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:$PORT/health/` prints `401`.
 - **Stale.** Stop the bot process only (`kill -STOP` on the `bot` pid in `/tmp/mlc-verify/current/run.json`),
   wait 6 s, run `mlc-verify http /health health-stale`. `bot` is `stale`. Resume with `kill -CONT`.
 

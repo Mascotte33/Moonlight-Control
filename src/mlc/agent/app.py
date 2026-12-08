@@ -12,6 +12,7 @@ from fastapi import FastAPI
 
 from mlc.agent.alert_sender import Sender, sender_from_env
 from mlc.agent.alert_watcher import AlertDispatcher, AlertWatcher
+from mlc.agent.auth import BearerTokenMiddleware, TokenError, load_token
 from mlc.agent.bind import BindAddressError, allowed_bind_host
 from mlc.contract import ContractError, validate
 from mlc.sim.fake_bot import default_runtime_dir
@@ -23,6 +24,8 @@ def create_app(
     state_file: Path | None = None,
     alert_sender: tuple[Sender, str] | None = None,
     alert_interval_s: float = 1.0,
+    *,
+    token: str,
 ) -> FastAPI:
     path = state_file or default_runtime_dir() / "state.json"
 
@@ -53,6 +56,7 @@ def create_app(
             watcher.stop()
 
     app = FastAPI(title="Moonlight Control agent", version="0.1.0", lifespan=lifespan)
+    app.add_middleware(BearerTokenMiddleware, token=token)
 
     @app.get("/health")
     def health() -> dict:
@@ -74,11 +78,15 @@ def main() -> None:  # pragma: no cover
         host = allowed_bind_host(os.environ.get("MLC_BIND", "127.0.0.1"))
     except BindAddressError as exc:
         raise SystemExit(f"mlc-agent: {exc}") from exc
+    try:
+        token = load_token(os.environ)
+    except TokenError as exc:
+        raise SystemExit(f"mlc-agent: {exc}") from exc
     state_file = os.environ.get("MLC_STATE_FILE")
     try:
         alert_sender = sender_from_env()
     except ValueError as exc:
         raise SystemExit(f"mlc-agent: {exc}") from exc
     logging.basicConfig(level=logging.INFO)
-    app = create_app(Path(state_file) if state_file else None, alert_sender)
+    app = create_app(Path(state_file) if state_file else None, alert_sender, token=token)
     uvicorn.run(app, host=host, port=int(os.environ.get("MLC_PORT", "8787")))

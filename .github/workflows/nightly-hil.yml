@@ -23,6 +23,11 @@ jobs:
       - run: uv sync
       - name: Assert live_mode is false
         run: test "$MLC_LIVE_MODE" = "false"
+      - name: Generate a throwaway agent token
+        run: |
+          token=$(openssl rand -hex 32)
+          echo "::add-mask::$token"
+          echo "MLC_TOKEN=$token" >> "$GITHUB_ENV"
       - name: Start agent on 127.0.0.1
         run: |
           mkdir -p "$RUNNER_TEMP/hil"

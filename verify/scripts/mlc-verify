@@ -1,6 +1,7 @@
 #!/usr/bin/env -S uv run --quiet python
 import json
 import os
+import secrets
 import shutil
 import signal
 import socket
@@ -46,7 +47,11 @@ def launch(scenario: str = "hunt", pc_silent_after: str = "") -> None:
     rd = ROOT / run_id
     rd.mkdir(parents=True)
     port = free_port()
+    token_file = rd / "token"
+    token_file.touch(mode=0o600)
+    token_file.write_text(secrets.token_urlsafe(32))
     env = {**os.environ, "MLC_STATE_FILE": str(rd / "state.json"), "MLC_PORT": str(port), "MLC_BIND": "127.0.0.1"}
+    env["MLC_TOKEN"] = token_file.read_text()
     uv = ["uv", "run", "--quiet"]
     bot = spawn(
         [*uv, "mlc-fake-bot", "--scenario", scenario, "--rate", "10",
@@ -74,8 +79,14 @@ def alive(m: dict) -> bool:
     return all(Path(f"/proc/{pid}").exists() for pid in m["pids"].values())
 
 
+def token(m: dict) -> str:
+    return (Path(m["dir"]) / "token").read_text()
+
+
 def get(m: dict, path: str) -> dict:
-    with urllib.request.urlopen(f"http://127.0.0.1:{m['port']}{path}", timeout=3) as r:  # noqa: S310 - fixed http to 127.0.0.1
+    auth = {"Authorization": f"Bearer {token(m)}"}
+    req = urllib.request.Request(f"http://127.0.0.1:{m['port']}{path}", headers=auth)  # noqa: S310 - fixed http to 127.0.0.1
+    with urllib.request.urlopen(req, timeout=3) as r:  # noqa: S310 - fixed http to 127.0.0.1
         return json.loads(r.read())
 
 
@@ -193,7 +204,7 @@ def hil(evidence: str, live: str = "false", agent: str = "") -> None:
         result = subprocess.run(  # noqa: S603 - fixed argv, no shell
             ["uv", "run", "--quiet", "mlc-hil-smoke", "--port", tty, "--out", str(out), "--skip-session-checks",
              "--agent", agent or f"http://127.0.0.1:{m['port']}"],
-            cwd=REPO, env={**os.environ, "MLC_LIVE_MODE": live}, capture_output=True, text=True, check=False,
+            cwd=REPO, env={**os.environ, "MLC_LIVE_MODE": live, "MLC_TOKEN": token(m)}, capture_output=True, text=True, check=False,
         )
     finally:
         os.killpg(proc.pid, signal.SIGTERM)
