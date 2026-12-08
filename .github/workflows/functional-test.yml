@@ -53,6 +53,12 @@ jobs:
           prompt: |
             Follow .claude/skills/functional-test/SKILL.md for PR #${{ env.PR }}.
             Scope: ${{ steps.gate.outputs.since && format('only behaviour changed by the commits since {0} (git diff {0}..HEAD), plus whether your previous FAIL points are fixed', steps.gate.outputs.since) || 'the whole PR' }}.
+            Do not re-run the full test suite: CI already passed it on head ${{ steps.gate.outputs.head }}
+            (${{ github.event.workflow_run.html_url }}). This replaces step 2 of the skill; cite that run as the suite result.
+            Run only the test files the diff or you add or touch and the tests of the changed modules, as
+            `uv run pytest -q <test files>` with the Bash `timeout` at most 110000; run anything longer in the background
+            and read its output. A command that times out is never a FAIL: if it leaves a check unproven and no other
+            check failed, post `FUNCTIONAL-TEST: INFRA (<command> timed out)`.
             End your verdict comment with exactly `<!-- tested-sha: ${{ steps.gate.outputs.head }} -->`.
       - if: steps.gate.outputs.test_action == 'skip'
         run: 'gh pr comment "$PR" --body "FUNCTIONAL-TEST: SKIPPED (only docs or agent files changed; nothing runnable to test)<!-- tested-sha: ${{ steps.gate.outputs.head }} -->"'
@@ -78,8 +84,14 @@ jobs:
             --allowedTools "Bash(gh pr comment *),Bash(gh pr view *),Bash(gh pr diff *),Bash(uv *),Bash(curl *),Bash(git *),Bash(verify/scripts/mlc-verify *),Read,Write,Edit,Glob,Grep"
           prompt: |
             The functional tester for PR #${{ env.PR }} ended without posting a verdict. Do not start long test runs.
-            Use the evidence already in .verify-evidence/, run `uv run pytest -q` once, and post the verdict comment
+            Use the evidence already in .verify-evidence/ and post the verdict comment
             as .claude/skills/functional-test/SKILL.md describes, by turn 20 at the latest.
+            Do not re-run the full test suite: CI already passed it on head ${{ steps.gate.outputs.head }}
+            (${{ github.event.workflow_run.html_url }}). This replaces step 2 of the skill; cite that run as the suite result.
+            Run only the test files the diff or you add or touch and the tests of the changed modules, as
+            `uv run pytest -q <test files>` with the Bash `timeout` at most 110000; run anything longer in the background
+            and read its output. A command that times out is never a FAIL: if it leaves a check unproven and no other
+            check failed, post `FUNCTIONAL-TEST: INFRA (<command> timed out)`.
             End your verdict comment with exactly `<!-- tested-sha: ${{ steps.gate.outputs.head }} -->`.
       - if: '!cancelled() && (steps.gate.outputs.test_action == ''agent'' || steps.gate.outputs.test_action == ''fallback'')'
         env:

@@ -59,6 +59,10 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   ... was pushed by a bot ...)` with `tester-fallback-sha`, so a later builder or owner push retests. The tester
   never sets `allowed_bots`, so its own push cannot restart it. The reviewer sets
   `allowed_bots: claude,github-actions`; it has `contents: read` and comments do not trigger CI, so no loop.
+- `ai-no-full-suite` both tester prompts (first run and retry) name the green CI run and head SHA, forbid re-running
+  the full suite (overriding step 2 of the functional-test skill), allow only touched test files with a Bash
+  `timeout` of at most 110000 (longer runs go in the background), and make a timed-out command
+  `FUNCTIONAL-TEST: INFRA`, never FAIL. A real failure found by another check stays FAIL.
 - `ai-verdict-always` `require-test-verdict.sh` runs after the tester unless cancelled and posts
   `FUNCTIONAL-TEST: INFRA` with `tester-fallback-sha` when no verdict exists for the head; postman reruns the tester once per head and reports STALLED if it stays INFRA. A PR already merged or closed gets no fallback.
 
@@ -97,6 +101,8 @@ Preconditions:
   prints `{"value": null}`.
 - **Verdict fallback.** `uv run pytest -q tests/test_require_test_verdict.py` covers present, missing
   and bot-head verdicts, and that it never carries a parent verdict itself.
+- **Tester test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k tester_prompts` pins both prompts;
+  `uv run pytest -q tests/test_require_test_verdict.py -k timeout_infra` shows a tester-posted INFRA is retried.
 - **Parallel suite.** CI's `python` job runs `uv run pytest -q -n auto` (pytest-xdist); plain `uv run pytest -q` stays serial.
   Both print the same passed and skipped counts; `uv run pytest -q tests/test_ci_parallel_pytest.py` pins the wiring.
 - **Lint.** `uv run actionlint` passes.
