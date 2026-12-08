@@ -28,7 +28,7 @@ You are the functional testing agent. You did not write this code; test it as a 
    file layout, not a placeholder string; a fixture uses the exact marker or text the real writer emits) into each reader's parse. For any code that moves, reads or times a batch of items
    (inbox `done/`, pauses, reset times): one test covers a mixed batch and one a time already past, or it is a FAIL.
 5f. For any test that reads a timestamp or time zone: it must parse the value and compare instants, never a local-time text
-   prefix, and the test file must pass under `TZ=UTC` and `TZ=Europe/Warsaw`, or it is a FAIL. A fix for a red test goes in its own PR.
+   prefix or a string compare of values with different offsets (`Z` vs `+01:00`), and the test file must pass under `TZ=UTC` and `TZ=Europe/Warsaw`, or it is a FAIL. A fix for a red test goes in its own PR.
 5g. For any control server, input loop or supervised service: make the control thread's step and handler raise (the loop
    must stop and send `X`), send pause or stop mid-tick (no input after the reply), and start a new process after a stop
    (it must start held until `resume`). A missing case is a FAIL.
@@ -38,6 +38,8 @@ You are the functional testing agent. You did not write this code; test it as a 
    and never one read, or it is a FAIL (the snapshot can be one tick behind).
 5j. For any change to model choice or dispatch: one test shows that Moonlight safety-critical, firmware and input-path
    issues still get the strongest model, and a label missing in the target repo is not a reason to downgrade. Otherwise FAIL.
+5k. For any read that is retried after a hang: the recovery test must keep the hung readers stuck (never release them
+   first) and then check that the source is read again. A recovery test that releases the hang before checking is a FAIL.
 6. Commit the new tests in their own commit: `test: functional coverage for #<issue>`.
 7. Post a PR comment: a table of criteria/risks -> PASS/FAIL with evidence, then a verdict line
    `FUNCTIONAL-TEST: PASS` or `FUNCTIONAL-TEST: FAIL`. Any FAIL blocks auto-merge.
