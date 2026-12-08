@@ -60,7 +60,9 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   `## Acceptance criteria`, a test or `## Files` goes back to `Backlog` with `SKIPPED`. An issue whose builder already runs, or of a repo other than
   this one and `Mascotte33/Moonlight`, is skipped; a failed board move starts nothing. "Top" is the order `gh project item-list` returns (first 200).
 
-- `moonlight-builder` a `Ready` issue of `Mascotte33/Moonlight` on board 1 starts a builder in the same two slots.
+- `moonlight-builder` a `Ready` issue of `Mascotte33/Moonlight` on board 1 starts a builder in the same two slots,
+  only while that repo has a `safety-critical` label (else `SKIPPED` and back to `Backlog`; unreadable labels wait
+  for the next run).
   `start-builder.ps1 -Issue n -Repo Mascotte33/Moonlight` clones to `~/moonlight` in Ubuntu-24.04 when missing, works
   in `~/mlc-builder-mln` (branch `claude/issue-n`), with the same settings file (deny rules), model rule, effort and
   `--max-turns`; the agent definition comes from this repo through `--agents`. Everywhere else the builder is `mln`
@@ -125,6 +127,10 @@ Preconditions:
 
 ## Gotchas
 
+- `board-sync` reads only this repo, so a Moonlight card stays `In progress` after its PR merges or its issue
+  closes: move it to `Done` by hand.
+- Moonlight is cloned with plain `git` over HTTPS. If that repo becomes private, Ubuntu-24.04 needs the
+  `gh auth git-credential` helper, else the builder exits non-zero before starting.
 - Nothing posts `FUNCTIONAL-TEST: INFRA` until the tester infrastructure verdict lands (PR #61).
 - A `postman.json` from an older postman with `infraHead` but no `infraAt` restarts the 30 min clock.
 - Each postman run first calls `update-checkout.ps1`: `git fetch -q origin`, then `git switch -q --detach origin/main`

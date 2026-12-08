@@ -25,10 +25,16 @@ foreach ($item in $ready) {
         if ($body -notmatch "(?i)\btests?\b") { "a test" }
         if ($body -notmatch "(?m)^## Files") { "a file scope" }
     )
-    if ($missing) {
+    $blocker = if ($missing) { "not ready, missing " + ($missing -join ", ") }
+    elseif ($repo -eq $other) {
+        $names = @(gh api --paginate "repos/$other/labels?per_page=100" --jq ".[].name")
+        if ($LASTEXITCODE -ne 0) { continue }
+        if ($names -notcontains "safety-critical") { "$other has no safety-critical label, so the model rule cannot apply" }
+    }
+    if ($blocker) {
         gh project item-edit --project-id $project --id $item.id --field-id $field --single-select-option-id $backlog | Out-Null
         if ($LASTEXITCODE -ne 0) { continue }
-        & $Send "dispatcher" $ref "SKIPPED" ("not ready, missing " + ($missing -join ", ") + "; moved back to Backlog") $item.content.url
+        & $Send "dispatcher" $ref "SKIPPED" "$blocker; moved back to Backlog" $item.content.url
         continue
     }
     gh project item-edit --project-id $project --id $item.id --field-id $field --single-select-option-id $inProgress | Out-Null

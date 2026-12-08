@@ -155,3 +155,40 @@ def test_exit_script_keeps_the_moonlight_prefix(stack, tmp_path):
         check=True,
     )
     assert sorted(result.stdout.splitlines()) == ["224 0", "ml224 1 limit:"]
+
+
+def test_moonlight_issue_is_held_while_that_repo_has_no_safety_critical_label(stack):
+    run, started, inbox, data, *_ = stack
+    (data / "other-labels.txt").write_text("bug\nnot-safety-critical\n")
+    items = json.loads(moonlight_board((224, "Ready", READY_BODY)))["items"]
+    items += json.loads(board((31, "Ready", READY_BODY), (32, "Ready", READY_BODY)))["items"]
+    run(board_json=json.dumps({"items": items}))
+    assert started() == ["31 0", "32 0"]
+    edits = (data / "edits.txt").read_text().splitlines()
+    assert any("--id item-224" in e and "950dcb0a" in e for e in edits)
+    assert not any("--id item-224" in e and "e686d272" in e for e in edits)
+    assert any(
+        "dispatcher | issue Moonlight#224 | SKIPPED | "
+        "Mascotte33/Moonlight has no safety-critical label"
+        in m
+        for m in inbox()
+    )
+
+
+def test_moonlight_issue_waits_when_its_labels_cannot_be_read(stack):
+    run, started, inbox, data, *_ = stack
+    (data / "labels-down").write_text("")
+    run(board_json=moonlight_board((224, "Ready", READY_BODY)))
+    assert started() == []
+    assert not (data / "edits.txt").exists()
+    assert not any("224" in m for m in inbox())
+    (data / "labels-down").unlink()
+    run(board_json=moonlight_board((224, "Ready", READY_BODY)))
+    assert started() == [f"224 0 {OTHER}"]
+
+
+def test_this_repo_dispatch_never_reads_moonlight_labels(stack):
+    run, started, _, data, *_ = stack
+    (data / "labels-down").write_text("")
+    run(board_json=board((31, "Ready", READY_BODY)))
+    assert started() == ["31 0"]

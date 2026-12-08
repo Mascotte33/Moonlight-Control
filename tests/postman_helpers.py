@@ -144,6 +144,8 @@ def build_stack(tmp_path):
         'a="$*"\n'
         'n="${a#*/pulls/}"; n="${n%%/*}"; n="${n%%\\?*}"\n'
         'case "$a" in\n'
+        f'  *"repos/Mascotte33/Moonlight/labels"*) [ -e "{data}/labels-down" ] && exit 1; '
+        f'cat "{data}/other-labels.txt";;\n'
         f'  *"-X PUT"*"/merge"*) [ -e "{data}/merge-fails" ] && exit 1; '
         f'echo "$n" >> "{data}/merged.txt"; echo "$a" >> "{data}/merge-args.txt";;\n'
         f'  *"-X DELETE"*"/labels/in-progress"*) n="${{a#*/issues/}}"; '
@@ -223,6 +225,7 @@ def build_stack(tmp_path):
     for name in ("usage.txt", "running.txt", "exits.txt", "annotations.txt"):
         (data / name).write_text("")
     (data / "prs.json").write_text("[]")
+    (data / "other-labels.txt").write_text("bug\nsafety-critical\n")
     (data / "issue.json").write_text('{"state": "open"}')
     (data / "closed-prs.json").write_text("[]")
     (data / "in-progress.json").write_text("[]")

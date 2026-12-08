@@ -201,3 +201,29 @@ def test_running_list_tells_the_two_repos_apart(tmp_path):
         check=True,
     )
     assert result.stdout.split() == ["224", "ml224"]
+
+
+@pytest.mark.parametrize("round_", [1, 2, 3])
+def test_moonlight_fix_rounds_name_only_evidence_that_repo_has(tmp_path, round_):
+    cmd = render(tmp_path, 224, round_, "Mascotte33/Moonlight")
+    assert "FUNCTIONAL-TEST" not in cmd
+    assert "verdict comment" not in cmd
+    assert "uv run pytest" not in cmd
+    expected = {
+        1: "read the newest review comments and the failed CI log",
+        2: "Read every review comment and failed CI log",
+        3: "run the tests its .github/workflows/ci.yml runs, force-push with lease",
+    }
+    assert expected[round_] in cmd
+
+
+@pytest.mark.parametrize(
+    ("round_", "text"),
+    [
+        (1, "read the newest REVIEW and FUNCTIONAL-TEST verdict comments and the failed CI log"),
+        (2, "Read every verdict comment and failed CI log"),
+        (3, "run uv run pytest -q, force-push with lease"),
+    ],
+)
+def test_fix_rounds_of_this_repo_are_unchanged(tmp_path, round_, text):
+    assert text in render(tmp_path, 7, round_)
