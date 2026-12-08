@@ -30,7 +30,7 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Agent health](./agent-health.md): bot status as the agent reports it (ok, stale, no bot, invalid).
 - [Agent Telegram alerts](./agent-alerts.md): one message per safety trip, bot error/stop or blind status.
 - [Bot state snapshot](./bot-state.md): the live state the dashboard will show.
-- [Bot commands and E-STOP](./bot-commands.md): pause, resume, stop, estop and safety blocking.
+- [Bot commands and E-STOP](./bot-commands.md): pause, resume, stop, estop and safety blocking, sent to the socket or through the agent `POST /command`.
 - [Firmware serial protocol](./firmware-protocol.md): replies, release-all, watchdog.
 - [Weekly progress GIF](./progress-gif.md): the scheduled recording of the fake stack.
 - [Machine base role](./infra-base.md): X11 autologin, no blanking or lock, no lid sleep, idempotent.
