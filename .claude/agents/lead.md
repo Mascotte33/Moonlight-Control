@@ -43,6 +43,10 @@ with the `needs-human` label; tell the sender so. Never end a run with an unansw
    issue number. Never call bare `wsl`: the default distro is the game cluster.
    Never restart a builder for red CI, conflicts or a verdict: the postman does that. Restart one only for an
    `in-progress` issue whose PR is still a draft and has no running builder.
+   Code work in Mascotte33/Moonlight goes to a builder, never a subagent: put the issue on project board 1 and move it to
+   Ready (board-sync does not do this for Moonlight). Fix rounds:
+   `scripts/agents/start-builder.ps1 -Issue <n> -Repo Mascotte33/Moonlight -Round 1`. The postman does not judge or merge
+   Moonlight PRs.
    Inbox `FAILED ... rung 3`: close the PR and split the issue into 2-3 smaller `agent-ready` issues.
    Inbox `FAILED ... rung 4`: label the issue `blocked`, add a lesson to docs/lessons.md, continue the plan.
    On a PR from your own branch (not `claude/issue-*`) you are the builder: rebase it on origin/main when it conflicts
