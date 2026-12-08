@@ -7,6 +7,10 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
 
 - `inbox-ready` a builder exit with a ready PR sends `builder | issue #n | READY`.
 - `inbox-stalled-exit` a builder exit with no PR, or a draft PR, sends `STALLED`.
+- `inbox-done-issue` a builder exit for a closed issue, or one with a merged `claude/issue-n` PR (among the 100 last
+  updated closed PRs), never sends `STALLED`. Every poll `done-issues.ps1` also removes `in-progress` from such
+  issues (REST only). If GitHub cannot say whether the issue is done, the exit stays in `finished` and is judged on a
+  later poll.
 - `inbox-outage` an exit seen while `gh` fails is kept in `postman.json` `finished` and sent once on the next good poll.
 - `inbox-answered` a new issue comment from the owner's account on an open `needs-human` issue or PR is sent once as
   `owner | ref | ANSWERED | first line | comment url` (REST only). Comments starting `[mlc:` are agent comments and are
@@ -97,6 +101,7 @@ Preconditions:
   the bot is only checked to be untouched.
 
 - **All cases.** `uv run pytest -q tests/test_functional_postman_*.py` (PowerShell 5.1 or pwsh required).
+- **Finished issues.** `uv run pytest -q tests/test_functional_postman_done_issues.py`: no `STALLED`, label released.
 - **Escalation policy.** `uv run pytest -q tests/test_escalation_policy.py` drives `escalation.ps1` and
   `ci-colour.ps1` with plain data and an empty `PATH`.
 - **Safety.** `mlc-verify http /state lead-inbox-state`; `live_mode` is `false`.

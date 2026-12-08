@@ -117,6 +117,7 @@ def build_stack(tmp_path):
         "flatten-pages",
         "get-open-prs",
         "board-sync",
+        "done-issues",
         "escalation",
         "ci-colour",
     )
@@ -140,7 +141,11 @@ def build_stack(tmp_path):
         'case "$a" in\n'
         f'  *"-X PUT"*"/merge"*) [ -e "{data}/merge-fails" ] && exit 1; '
         f'echo "$n" >> "{data}/merged.txt";;\n'
+        f'  *"-X DELETE"*"/labels/in-progress"*) n="${{a#*/issues/}}"; '
+        f'echo "${{n%%/*}}" >> "{data}/released.txt";;\n'
         f'  *"-X DELETE"*) echo "${{a##*/heads/}}" >> "{data}/deleted.txt";;\n'
+        f'  *"/pulls?state=closed"*) cat "{data}/closed-prs.json";;\n'
+        f'  *"/issues?labels=in-progress"*) cat "{data}/in-progress.json";;\n'
         f'  *"-X PUT"*"/update-branch"*) [ -e "{data}/update-fails" ] && exit 1; '
         f'echo "$n" >> "{data}/updated.txt";;\n'
         f'  *"/pulls?state=open"*) [ -e "{data}/gh-down" ] && exit 1; '
@@ -212,6 +217,9 @@ def build_stack(tmp_path):
     for name in ("usage.txt", "running.txt", "exits.txt", "annotations.txt"):
         (data / name).write_text("")
     (data / "prs.json").write_text("[]")
+    (data / "issue.json").write_text('{"state": "open"}')
+    (data / "closed-prs.json").write_text("[]")
+    (data / "in-progress.json").write_text("[]")
     (data / "issues.json").write_text("[]")
     (data / "ai-runs.json").write_text('[{"status": "in_progress"}]')
     (data / "failed-runs.json").write_text("[]")
