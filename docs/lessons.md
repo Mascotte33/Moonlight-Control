@@ -11,6 +11,36 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-08 — Screenshot capture hang starved the request threads so estop waited (PR #180)
+- What happened: The screenshot endpoint was a sync handler; 45 hung captures used up the request threads and `POST /command` (estop) could not get through. The tester's estop test caught it in the fix round.
+- Root cause: The endpoint was tested for a capture that fails or returns, never for a capture that hangs while a stop must still get through.
+- Prevention: check added to skill functional-test (step 5h); test added in tests/test_agent_screenshot_hang.py (fails on the old code).
+
+## 2026-12-08 — Moonlight builders would drop to Sonnet on firmware and input-path work (PR #184)
+- What happened: The model rule read `safety-critical` from the Moonlight repo, where that label does not exist, so every bot issue, including firmware and input-path work, would start on Sonnet. The reviewer blocked it; one fix round.
+- Root cause: The label lookup was checked only for the agent repo's own labels, and no test ran the dispatcher against a Moonlight issue with the label missing.
+- Prevention: check added to skill functional-test (step 5j), which requires the Moonlight model choice to be tested; test pins it in tests/test_self_improvement_docs.py.
+
+## 2026-12-08 — Review fallback counted as a blocking finding while agents could not run (PR #182)
+- What happened: Both the tester and the reviewer ended with no verdict (agent errors, under 1 s, $0), so the PR got a FUNCTIONAL-TEST INFRA and a REVIEW CHANGES-REQUESTED with no real finding. The metrics row counted it as one blocking finding. CI was green and two fix rounds were not needed (the builder made none).
+- Root cause: The no-verdict fallback was posted as CHANGES-REQUESTED, so a missing verdict looked like a defect in the metrics and the gate.
+- Prevention: check already in place from PR #201 (no-verdict is INFRA with one rerun, tested in test_merge_pr); the metrics collector should not count INFRA as a blocking finding, passed to the auditor as a follow-up.
+
+## 2026-12-08 — Agent end-to-end test read state one tick late, so it needed a wait (PR #186)
+- What happened: `/state` read right after a command could return the previous tick's snapshot, so the verify reads needed a 0.5 s wait. The PR had one human comment and no blocking finding.
+- Root cause: The test assumed the state endpoint was current at the moment the command returned, a timing fact about the bot's tick that the test did not account for.
+- Prevention: check added to skill functional-test (step 5i): state reads after a command wait on the stream or a poll with a deadline.
+
+## 2026-12-08 — Reviewer verdict fallback fixture used a marker the real writer never emits (PR #201)
+- What happened: The new test built a `REVIEW: INFRA` comment with a `reviewed-sha:` marker, which the real fallback never writes. The reviewer found that `latest_reviewed_sha` would then set `since` to that head, so a rerun would review an empty diff.
+- Root cause: The fixture was written by hand to match the parser, not copied from the writer, so the test passed while the production path behaved differently.
+- Prevention: check added to skill functional-test (step 5e: fixtures use the exact marker the real writer emits). Test fix (or INFRA skip in `latest_reviewed_sha`) is a follow-up code change, not made here.
+
+## 2026-12-08 — Logs endpoint review passed but the tester FAILed on a bot-pushed head (PR #176)
+- What happened: The reviewer found no blocking issue and two non-blocking notes (logs can expose secrets; mocked `os.fdopen` tests). The tester returned FAIL only because the head was pushed by a bot account, so it would not run; the builder had to push again. One fix round.
+- Root cause: The push path does not check which account made the commit, so the tester's gate was hit at the end of the run instead of before the PR was opened.
+- Prevention: rule proposed for the auditor to fold into CLAUDE.md: builder pushes come from the builder or owner account, and a FAIL caused by the push account is an INFRA re-push, not a product FAIL. No test added yet.
+
 ## 2026-12-07 — Control server could leave the bot acting: thread crash, send after pause, restart after estop, Moonlight repo (PR #222)
 - What happened: Review found three stop-path holes: a crashed control thread left the loop running with no release, socket or dead-man; the current tick could still press a key after `pause` was acknowledged; the watchdog restart brought a stopped bot back as `running`. Two fix rounds.
 - Root cause: Release was tested only for commands that arrive and succeed, never for the control layer dying, a command landing mid-tick, or the process starting again under its supervisor.

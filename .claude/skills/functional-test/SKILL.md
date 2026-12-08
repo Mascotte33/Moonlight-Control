@@ -25,13 +25,19 @@ You are the functional testing agent. You did not write this code; test it as a 
    external call raise and one feeds a row missing a key or a non-dict line. The output must still be produced for the
    other rows and PRs, or it is a FAIL.
 5e. For any changed output that another script or panel reads: one test feeds a realistic sample (the real stream-json or
-   file layout, not a placeholder string) into each reader's parse. For any code that moves, reads or times a batch of items
+   file layout, not a placeholder string; a fixture uses the exact marker or text the real writer emits) into each reader's parse. For any code that moves, reads or times a batch of items
    (inbox `done/`, pauses, reset times): one test covers a mixed batch and one a time already past, or it is a FAIL.
 5f. For any test that reads a timestamp or time zone: it must parse the value and compare instants, never a local-time text
    prefix, and the test file must pass under `TZ=UTC` and `TZ=Europe/Warsaw`, or it is a FAIL. A fix for a red test goes in its own PR.
 5g. For any control server, input loop or supervised service: make the control thread's step and handler raise (the loop
    must stop and send `X`), send pause or stop mid-tick (no input after the reply), and start a new process after a stop
    (it must start held until `resume`). A missing case is a FAIL.
+5h. For any endpoint that calls hardware, a display or another blocking call: make that call hang, then send `estop` and
+   check it still reaches the bot. A request that waits behind the hung call is a FAIL.
+5i. For any test that reads state right after a command: wait on the stream or a poll with a deadline, never a fixed sleep
+   and never one read, or it is a FAIL (the snapshot can be one tick behind).
+5j. For any change to model choice or dispatch: one test shows that Moonlight safety-critical, firmware and input-path
+   issues still get the strongest model, and a label missing in the target repo is not a reason to downgrade. Otherwise FAIL.
 6. Commit the new tests in their own commit: `test: functional coverage for #<issue>`.
 7. Post a PR comment: a table of criteria/risks -> PASS/FAIL with evidence, then a verdict line
    `FUNCTIONAL-TEST: PASS` or `FUNCTIONAL-TEST: FAIL`. Any FAIL blocks auto-merge.
