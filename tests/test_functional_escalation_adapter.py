@@ -16,7 +16,7 @@ def db(state):
 
 def test_red_pr_with_a_pending_check_behind_main_is_updated_not_climbed(stack):
     run, started, inbox, data, *_ = stack
-    p = pr(head="p1", checks="FAILURE")
+    p = pr(head="p1", checks="FAILURE", review="APPROVE", test="PASS")
     p["statusCheckRollup"].append({"name": "slow", "conclusion": None})
     run([p], annotations_txt="2")
     assert (data / "updated.txt").read_text().split() == ["15"]
@@ -27,11 +27,12 @@ def test_red_pr_with_a_pending_check_behind_main_is_updated_not_climbed(stack):
 def test_failed_update_climbs_exactly_one_rung_and_records_both_heads(stack):
     run, started, inbox, data, _, state, _ = stack
     (data / "update-fails").write_text("")
-    run([pr(head="f1", checks="FAILURE")], annotations_txt="3")
+    p = pr(head="f1", checks="FAILURE", review="APPROVE", test="PASS")
+    run([p], annotations_txt="3")
     assert started() == ["13 1"]
     s = db(state)["issues"]["13"]
     assert s["rung"] == 1 and s["updatedHead"] == "f1" and s["handledHead"] == "f1"
-    run([pr(head="f1", checks="FAILURE")], annotations_txt="3")
+    run([p], annotations_txt="3")
     assert started() == ["13 1"]
     assert (data / "updated.txt").exists() is False
 
@@ -39,7 +40,8 @@ def test_failed_update_climbs_exactly_one_rung_and_records_both_heads(stack):
 @pytest.mark.parametrize("compare", ["", "not json\nerror", "-1"])
 def test_unreadable_behind_count_ends_the_loop_with_one_fix_round(stack, compare):
     run, started, _, data, *_ = stack
-    run([pr(head="c1", checks="FAILURE")], annotations_txt=compare)
+    p = pr(head="c1", checks="FAILURE", review="APPROVE", test="PASS")
+    run([p], annotations_txt=compare)
     assert not (data / "updated.txt").exists()
     assert started() == ["13 1"]
 

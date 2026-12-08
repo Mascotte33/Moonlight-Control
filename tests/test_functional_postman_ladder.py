@@ -75,10 +75,20 @@ def test_open_pr_that_drops_off_the_list_is_not_reported_failed(stack):
 
 def test_red_ci_on_a_branch_behind_main_is_updated_not_sent_to_a_fix_round(stack):
     run, started, inbox, data, *_ = stack
-    run([pr(head="u1", checks="FAILURE")], annotations_txt="3")
+    run([pr(head="u1", checks="FAILURE", review="APPROVE", test="PASS")], annotations_txt="3")
     assert (data / "updated.txt").read_text().split() == ["15"]
     assert started() == []
     assert inbox() == []
+
+
+@pytest.mark.parametrize(
+    "review, test", [("APPROVE", "FAIL"), ("CHANGES-REQUESTED", "PASS"), (None, None)]
+)
+def test_pr_behind_main_without_passing_verdicts_is_not_updated(stack, review, test):
+    run, started, _, data, *_ = stack
+    run([pr(head="n1", checks="FAILURE", review=review, test=test)], annotations_txt="3")
+    assert not (data / "updated.txt").exists()
+    assert started() == ["13 1"]
 
 
 def test_red_ci_on_an_up_to_date_branch_still_gets_a_fix_round(stack):
@@ -91,7 +101,7 @@ def test_red_ci_on_an_up_to_date_branch_still_gets_a_fix_round(stack):
 def test_failed_branch_update_falls_back_to_a_fix_round(stack):
     run, started, _, data, *_ = stack
     (data / "update-fails").write_text("")
-    run([pr(head="u1", checks="FAILURE")], annotations_txt="3")
+    run([pr(head="u1", checks="FAILURE", review="APPROVE", test="PASS")], annotations_txt="3")
     assert started() != []
 
 

@@ -56,9 +56,11 @@ $test = $Pr.test
 $verdictMissing = -not $review -or -not $test
 $conflict = $Pr.mergeable -eq "CONFLICTING"
 $red = $ci -eq "red" -or $conflict -or $review -eq "CHANGES-REQUESTED" -or $test -eq "FAIL"
-$green = $ci -eq "green" -and -not $conflict -and $review -eq "APPROVE" -and $test -in "PASS", "SKIPPED"
+$passed = $review -eq "APPROVE" -and $test -in "PASS", "SKIPPED"
+$green = $ci -eq "green" -and -not $conflict -and $passed
+$held = @($Pr.labels) -contains "needs-human"
 
-if ($green -and @($Pr.labels) -notcontains "needs-human") {
+if ($green -and -not $held) {
     Add-Action "merge"
     return Out-Decision
 }
@@ -75,8 +77,8 @@ if ($Facts.ContainsKey("updated")) {
     if ($Facts.updated) { return Out-Decision }
 }
 else {
-    $waiting = $ci -eq "running" -or ($ci -eq "green" -and $verdictMissing)
-    if (-not $conflict -and -not $waiting -and -not $Running -and $State.updatedHead -ne $head) {
+    $due = $passed -and -not $held -and -not $conflict -and $ci -ne "running"
+    if ($due -and -not $Running -and $State.updatedHead -ne $head) {
         if (-not $Facts.ContainsKey("behind")) { return Out-Decision "behind" }
         $behind = "$($Facts.behind)".Trim()
         if ($behind -match '^\d+$' -and [int]$behind -gt 0) {

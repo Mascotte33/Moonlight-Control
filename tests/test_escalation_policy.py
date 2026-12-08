@@ -280,19 +280,63 @@ def test_red_lead_branch_goes_to_the_inbox():
     assert "rung" not in changes
 
 
-def test_judged_pr_asks_how_far_behind_main_it_is():
-    assert decide(pr(checks=("FAILURE",))) == ({}, [], "behind")
+def passed_pr(checks=("FAILURE",), test="PASS", **kw):
+    return pr(checks=checks, review="APPROVE", test=test, **kw)
+
+
+@pytest.mark.parametrize("test", ["PASS", "SKIPPED"])
+@pytest.mark.parametrize("checks", [("FAILURE",), ()], ids=["red", "no-ci"])
+def test_passed_pr_asks_how_far_behind_main_it_is(checks, test):
+    assert decide(passed_pr(checks, test)) == ({}, [], "behind")
+
+
+@pytest.mark.parametrize(
+    "review, test",
+    [
+        ("CHANGES-REQUESTED", "PASS"),
+        ("APPROVE", "FAIL"),
+        ("CHANGES-REQUESTED", "FAIL"),
+        ("APPROVE", "INFRA"),
+        ("INFRA", "PASS"),
+        ("APPROVE", None),
+        (None, "PASS"),
+        (None, None),
+    ],
+)
+@pytest.mark.parametrize("checks", [("FAILURE",), ("SUCCESS",), ()], ids=["red", "green", "no-ci"])
+def test_pr_without_both_verdicts_passing_is_never_updated(checks, review, test):
+    view = pr(checks=checks, review=review, test=test)
+    _, actions, need = decide(view, facts={"behind": "3"})
+    assert "update-branch" not in dos(actions)
+    assert need not in ("behind", "updated")
+
+
+def test_held_pr_is_not_updated():
+    view = passed_pr(("SUCCESS",), labels=["needs-human"])
+    assert decide(view, facts={"behind": "3"}) == ({}, [], None)
+
+
+def test_conflicting_passed_pr_gets_a_rebase_round_not_an_update():
+    _, actions, need = decide(
+        passed_pr(("SUCCESS",), mergeable="CONFLICTING"), facts={"behind": "3"}
+    )
+    assert actions == [{"do": "start-builder", "round": 3}] and need is None
+
+
+def test_green_passed_pr_behind_main_merges_without_an_update():
+    _, actions, need = decide(passed_pr(("SUCCESS",)), facts={"behind": "3"})
+    assert dos(actions) == ["merge"] and need is None
 
 
 def test_branch_behind_main_is_updated_before_a_fix_round():
-    changes, actions, need = decide(pr(checks=("FAILURE",)), facts={"behind": "3\n"})
+    changes, actions, need = decide(passed_pr(), facts={"behind": "3\n"})
     assert dos(actions) == ["update-branch"] and need == "updated"
     assert changes == {"updatedHead": "h1"}
 
 
 def test_successful_update_ends_the_decision():
     assert decide(
-        pr(checks=("FAILURE",)),
+        passed_pr(),
         state={"rung": 0, "updatedHead": "h1"},
         facts={"behind": "3", "updated": True},
     ) == ({}, [], None)
@@ -300,7 +344,7 @@ def test_successful_update_ends_the_decision():
 
 def test_failed_update_falls_back_to_a_fix_round():
     _, actions, _ = decide(
-        pr(checks=("FAILURE",)),
+        passed_pr(),
         state={"rung": 0, "updatedHead": "h1"},
         facts={"behind": "3", "updated": False},
     )
@@ -309,7 +353,7 @@ def test_failed_update_falls_back_to_a_fix_round():
 
 @pytest.mark.parametrize("behind", ["0", "", "error"])
 def test_branch_not_behind_is_not_updated(behind):
-    _, actions, _ = decide(pr(checks=("FAILURE",)), facts={"behind": behind})
+    _, actions, _ = decide(passed_pr(), facts={"behind": behind})
     assert dos(actions) == ["start-builder"]
 
 
