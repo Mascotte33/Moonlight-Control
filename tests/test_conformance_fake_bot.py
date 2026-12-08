@@ -7,24 +7,22 @@ from pathlib import Path
 
 import pytest
 import zmq
-from conformance_bot import short_dir
 
 BIN = Path(sys.executable).parent
 
 
 @pytest.fixture
-def fake_bot():
+def fake_bot(ipc_root):
     procs = []
 
     def start(*extra: str) -> list[str]:
-        d = short_dir()
         args = [
             "--state-endpoint",
-            f"ipc://{d}/t",
+            f"ipc://{ipc_root}/t",
             "--command-endpoint",
-            f"ipc://{d}/c",
+            f"ipc://{ipc_root}/c",
             "--state-file",
-            str(d / "s.json"),
+            str(ipc_root / "s.json"),
         ]
         procs.append(
             subprocess.Popen([BIN / "mlc-fake-bot", "--rate", "20", *args, *extra])  # noqa: S603

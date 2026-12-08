@@ -85,7 +85,7 @@ def process(argv, env, output):
                 proc.wait(5)
 
 
-def agent_env(tmp_path, port, token, telegram_url):
+def agent_env(ipc_root, port, token, telegram_url):
     dropped = ("MLC_", "DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE")
     env = {k: v for k, v in os.environ.items() if not k.startswith(dropped)}
     return env | {
@@ -94,29 +94,29 @@ def agent_env(tmp_path, port, token, telegram_url):
         "MLC_BIND": "127.0.0.1",
         "MLC_PORT": str(port),
         "MLC_TOKEN": token,
-        "MLC_STATE_FILE": str(tmp_path / "state.json"),
-        "MLC_COMMAND_ENDPOINT": f"ipc://{tmp_path}/command",
-        "MLC_LOG_FILE": str(tmp_path / "bot.log"),
+        "MLC_STATE_FILE": str(ipc_root / "state.json"),
+        "MLC_COMMAND_ENDPOINT": f"ipc://{ipc_root}/command",
+        "MLC_LOG_FILE": str(ipc_root / "bot.log"),
         "MLC_TELEGRAM_TOKEN": TELEGRAM_TOKEN,
         "MLC_TELEGRAM_CHAT_ID": CHAT_ID,
         "MLC_TELEGRAM_API": telegram_url,
     }
 
 
-def bot_argv(tmp_path):
+def bot_argv(ipc_root):
     return [
         script("mlc-fake-bot"),
         "--scenario=hunt",
         "--rate=20",
-        f"--state-endpoint=ipc://{tmp_path}/telemetry",
-        f"--command-endpoint=ipc://{tmp_path}/command",
-        f"--state-file={tmp_path / 'state.json'}",
+        f"--state-endpoint=ipc://{ipc_root}/telemetry",
+        f"--command-endpoint=ipc://{ipc_root}/command",
+        f"--state-file={ipc_root / 'state.json'}",
     ]
 
 
-def healthy(client, procs, tmp_path):
+def healthy(client, procs, ipc_root):
     for name, proc in procs.items():
-        assert proc.poll() is None, (tmp_path / f"{name}.out").read_text()
+        assert proc.poll() is None, (ipc_root / f"{name}.out").read_text()
     try:
         return client.get("/health").json()["bot"] == "ok"
     except httpx.TransportError:
@@ -170,25 +170,25 @@ def http_state(client, auth):
     return payload
 
 
-def test_agent_and_fake_bot_end_to_end(tmp_path):
+def test_agent_and_fake_bot_end_to_end(ipc_root):
     port = free_port()
     token = secrets.token_hex(32)
     auth = {"Authorization": f"Bearer {token}"}
     ws_url = f"ws://127.0.0.1:{port}/ws/state"
     log_lines = ["bot started", "hunting", "last line"]
-    (tmp_path / "bot.log").write_text("\n".join(log_lines) + "\n")
+    (ipc_root / "bot.log").write_text("\n".join(log_lines) + "\n")
 
     with fake_telegram() as (telegram_url, alerts):
-        env = agent_env(tmp_path, port, token, telegram_url)
+        env = agent_env(ipc_root, port, token, telegram_url)
         procs = {}
-        with process(bot_argv(tmp_path), env, tmp_path / "bot.out") as bot:
-            wait_for("the bot state file", (tmp_path / "state.json").exists)
+        with process(bot_argv(ipc_root), env, ipc_root / "bot.out") as bot:
+            wait_for("the bot state file", (ipc_root / "state.json").exists)
             with (
-                process([script("mlc-agent")], env, tmp_path / "agent.out") as agent,
+                process([script("mlc-agent")], env, ipc_root / "agent.out") as agent,
                 httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False) as client,
             ):
                 procs |= {"bot": bot, "agent": agent}
-                wait_for("a healthy agent", lambda: healthy(client, procs, tmp_path))
+                wait_for("a healthy agent", lambda: healthy(client, procs, ipc_root))
 
                 assert_refused_without_token(client, ws_url)
 

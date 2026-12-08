@@ -22,46 +22,46 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 PNG = b"\x89PNG\r\n\x1a\nbody"
 
 
-def agent(tmp_path, capture, timeout_s=1.0):
+def agent(ipc_root, capture, timeout_s=1.0):
     return TestClient(
         create_app(
-            tmp_path / "state.json",
+            ipc_root / "state.json",
             token=TOKEN,
-            command_endpoint=f"ipc://{tmp_path}/command",
+            command_endpoint=f"ipc://{ipc_root}/command",
             command_timeout_s=timeout_s,
             screenshot_capture=capture,
         )
     )
 
 
-def test_screenshot_sends_nothing_to_the_bot_socket(tmp_path):
+def test_screenshot_sends_nothing_to_the_bot_socket(ipc_root):
     bot = FakeBot()
     with CommandSocketServer(
-        f"ipc://{tmp_path}/command", lambda r: json_reply(bot.handle(r))
+        f"ipc://{ipc_root}/command", lambda r: json_reply(bot.handle(r))
     ) as server:
-        client = agent(tmp_path, lambda: PNG)
+        client = agent(ipc_root, lambda: PNG)
         assert client.get("/screenshot", headers=AUTH).status_code == 200
-        broken = agent(tmp_path, lambda: (_ for _ in ()).throw(OSError("gone")))
+        broken = agent(ipc_root, lambda: (_ for _ in ()).throw(OSError("gone")))
         assert broken.get("/screenshot", headers=AUTH).status_code == 503
     assert server.received == []
     assert bot.state == "running"
 
 
-def test_capture_error_detail_never_leaks_the_exception_message(tmp_path):
+def test_capture_error_detail_never_leaks_the_exception_message(ipc_root):
     def leaky():
         raise RuntimeError(f"secret {TOKEN} /home/user/.Xauthority")
 
-    response = agent(tmp_path, leaky).get("/screenshot", headers=AUTH)
+    response = agent(ipc_root, leaky).get("/screenshot", headers=AUTH)
     assert response.status_code == 503
     assert response.json() == {"detail": "capture failed: RuntimeError"}
     assert TOKEN not in response.text
 
 
 @pytest.mark.parametrize("session", ["Wayland", "WAYLAND"])
-def test_wayland_session_type_is_case_insensitive(tmp_path, monkeypatch, session):
+def test_wayland_session_type_is_case_insensitive(ipc_root, monkeypatch, session):
     x11_env(monkeypatch, ":0")
     monkeypatch.setenv("XDG_SESSION_TYPE", session)
-    response = agent(tmp_path, screenshot.capture_screen).get("/screenshot", headers=AUTH)
+    response = agent(ipc_root, screenshot.capture_screen).get("/screenshot", headers=AUTH)
     assert response.status_code == 503
     assert response.json() == {"detail": "wayland session not supported, X11 only"}
 
@@ -72,7 +72,7 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def test_estop_still_reaches_the_bot_while_captures_hang(tmp_path):
+def test_estop_still_reaches_the_bot_while_captures_hang(ipc_root):
     bot = FakeBot()
     release = threading.Event()
 
@@ -81,9 +81,9 @@ def test_estop_still_reaches_the_bot_while_captures_hang(tmp_path):
         return PNG
 
     app = create_app(
-        tmp_path / "state.json",
+        ipc_root / "state.json",
         token=TOKEN,
-        command_endpoint=f"ipc://{tmp_path}/command",
+        command_endpoint=f"ipc://{ipc_root}/command",
         command_timeout_s=1.0,
         screenshot_capture=frozen_x_server,
     )
@@ -91,7 +91,7 @@ def test_estop_still_reaches_the_bot_while_captures_hang(tmp_path):
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     base = f"http://127.0.0.1:{port}"
-    with CommandSocketServer(f"ipc://{tmp_path}/command", lambda r: json_reply(bot.handle(r))):
+    with CommandSocketServer(f"ipc://{ipc_root}/command", lambda r: json_reply(bot.handle(r))):
         thread.start()
         try:
             deadline = time.monotonic() + 10
@@ -119,7 +119,7 @@ def test_estop_still_reaches_the_bot_while_captures_hang(tmp_path):
     assert stopped == "stopped"
 
 
-def test_killed_x_server_is_503_and_agent_keeps_serving(tmp_path, monkeypatch):
+def test_killed_x_server_is_503_and_agent_keeps_serving(ipc_root, monkeypatch):
     xvfb = shutil.which("Xvfb")
     if xvfb is None or sys.platform != "linux":
         pytest.skip("Xvfb not available")
@@ -135,7 +135,7 @@ def test_killed_x_server_is_503_and_agent_keeps_serving(tmp_path, monkeypatch):
             assert proc.poll() is None and time.monotonic() < deadline
             time.sleep(0.05)
         x11_env(monkeypatch, f":{number}")
-        client = agent(tmp_path, screenshot.capture_screen)
+        client = agent(ipc_root, screenshot.capture_screen)
         assert client.get("/screenshot", headers=AUTH).status_code == 200
     finally:
         proc.kill()
