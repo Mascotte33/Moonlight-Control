@@ -10,7 +10,8 @@ did not finish within 1 s, e.g. a hung file system or a FIFO in place of the sta
 - `health-stale` reports `stale` once the bot stops publishing.
 - `health-no-bot` reports `no_bot` before the bot ever wrote state.
 - `health-unreadable` reports `unreadable` within about 1 s when the state read hangs; `/state` and
-  `/ws/state` report the same status, and the next read retries (at most 4 hung reads at once).
+  `/ws/state` report the same status, and the next read retries. Past 4 hung reads it
+  retries after 20 s, doubling per extra hung read up to 5 min, so a state file put back is read again.
 - `health-open` answers without `Authorization`; every other path, `/health/` included, is 401.
 
 ## How to get to it (user POV)
