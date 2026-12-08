@@ -290,3 +290,27 @@ def test_reviewer_prompts_cite_green_ci_and_forbid_tests_and_linters() -> None:
         "CI is the gate",
     ):
         assert need in shared.group()
+
+
+def _agent_text(name: str) -> str:
+    return " ".join((ROOT / ".claude" / "agents" / f"{name}.md").read_text().split())
+
+
+def test_builder_runs_functional_step_5_before_ready() -> None:
+    text = _agent_text("builder")
+    for need in (
+        "run step 5 (5 to 5g) of the `functional-test` skill",
+        "against your own diff",
+        "the test that covers it, or `n/a: reason`",
+    ):
+        assert text.index(need) < text.index("Mark the PR ready")
+
+
+def test_retros_are_batched_into_one_pr() -> None:
+    lead = _agent_text("lead")
+    assert "every one with `needs_retro: true`" in lead
+    assert "once with all their numbers: one retro PR per run" in lead
+    assert "Open one small PR for the whole batch" in _skill_text("retro")
+    assert "Open one small PR for all of them" in _agent_text("retro-writer")
+    for text in (lead, _skill_text("retro")):
+        assert "only wording is fixed in place" in " ".join(text.split())
