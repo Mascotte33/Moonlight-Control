@@ -237,6 +237,13 @@ def test_functional_skill_covers_control_layer_stop_holes() -> None:
         assert need in step
 
 
+def test_functional_skill_covers_hanging_io_state_reads_and_model_choice() -> None:
+    step = _skill_text("functional-test").split("\n5h.")[1].split("\n6.")[0]
+    needs = ("hang", "estop", "fixed sleep", "deadline", "safety-critical", "firmware", "downgrade")
+    for need in needs:
+        assert need in step
+
+
 def _tester_prompts() -> list[str]:
     agents = [s for s in steps("functional-test") if "claude-code-action" in s.get("uses", "")]
     assert len(agents) == 2, "expected the tester step and its retry"
