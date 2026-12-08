@@ -1,46 +1,172 @@
 # Moonlight Control
 
-Monitor, control and fully automate the [Moonlight](https://github.com/Mascotte33/Moonlight) bot
-running on a Linux machine, from a Windows PC, over Tailscale.
+Monitors, controls and automates the [Moonlight](https://github.com/Mascotte33/Moonlight) bot on Linux workers
+from a Windows PC, over Tailscale. It is also an experiment: can a team of AI agents build, test and ship it
+while a human only decides?
 
-Status: **phase 1 (machine hardening), phase 2 (Moonlight integration) and phase 3 (agent MVP) complete, phase 4 not started**. See [docs/plan.md](docs/plan.md) and the [phase reports](#phase-reports).
+```mermaid
+flowchart LR
+    D["Dashboard on the PC<br/>(phase 4, not built)"] -->|Tailscale| A["Agent on the worker"]
+    A -->|command socket| B["Moonlight bot"]
+    B -->|state| A
+    B -->|serial| F["Arduino firmware"]
+    A -->|alerts| T["Telegram"]
+```
+
+**Safety rules** (full list in [CLAUDE.md](CLAUDE.md)): the agent and dashboard never send game input; every stop,
+pause and estop releases all inputs; `live_mode` is false in every automated run; services bind only to
+127.0.0.1 or the Tailscale IP. [`contract/`](contract/) is the only coupling to the bot repo.
+
+## Status
+
+**Phases 0 to 3 are done. Phase 4 (dashboard) is not started.** Full plan: [docs/plan.md](docs/plan.md).
+
+| # | Phase | Done when | State |
+| --- | --- | --- | --- |
+| 0 | Foundations | CI green, simulators cover all scenarios | Done |
+| 1 | Machine hardening | Fresh machine ready with one command, nightly hardware test green | Done. Nightly test is green on one worker; a fresh install from zero was not re-checked |
+| 2 | Moonlight integration | Bot passes the contract tests | Done, with `live_mode` false and a fake game loop |
+| 3 | Agent MVP | Works end to end against the fake bot | Done |
+| 4 | Dashboard MVP with E-STOP and staleness | Playwright suite green | Next |
+| 5 | Releases, rollback, firmware flash, remote power | One-command deploy and rollback | |
+| 6 | Observability in Docker on the PC | Alerts fire on simulated faults | |
+| 7 | Config, profiles, sessions | Hot reload works | |
+| 8 | k3s | Stack runs on k3s via Helm | |
+| 9 | Extras: map, perception debug, Tauri | | |
+
+**Not proven yet**
+- The bot and agent have not run together on a real worker: `bot_service_exec_start` is unset ([#148](https://github.com/Mascotte33/Moonlight-Control/issues/148)).
+- No Telegram alert has reached a real chat (no bot token yet).
+- A remote pause during a GUI resume can be overwritten ([Moonlight#224](https://github.com/Mascotte33/Moonlight/issues/224)).
 
 ## Quick start (no game, no hardware)
 
+Linux or WSL, with [uv](https://docs.astral.sh/uv/).
+
 ```bash
 uv sync
-uv run pytest -q                       # contract, simulators, agent, ZeroMQ end-to-end
-uv run mlc-fake-bot --scenario hunt &  # publishes state over ZeroMQ + state.json
-uv run mlc-agent &                     # http://127.0.0.1:8787/health and /state
+uv run pytest -q
+uv run mlc-fake-bot --scenario hunt &
+export MLC_TOKEN=$(openssl rand -hex 32)    # the agent refuses to start without it
+uv run mlc-agent &
+curl -s localhost:8787/health
+curl -s -H "Authorization: Bearer $MLC_TOKEN" localhost:8787/state
 ```
 
-## What is here
+Scenarios: `hunt`, `low_hp`, `stuck`, `black_frame`, `arduino_lost`.
+
+| Agent route | What |
+| --- | --- |
+| `GET /health` | Agent and bot health (the only route without a token) |
+| `GET /state`, `WS /ws/state` | Latest bot state |
+| `POST /command` | `pause`, `resume`, `stop`, `estop`, `reload_config`, `get_snapshot`, passed to the bot's command socket |
+| `GET /logs`, `GET /screenshot` | Bot log tail and last frame |
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `MLC_TOKEN` | required | Bearer token |
+| `MLC_BIND`, `MLC_PORT` | `127.0.0.1`, `8787` | Loopback or Tailscale address only |
+| `MLC_TELEGRAM_TOKEN`, `MLC_TELEGRAM_CHAT_ID` | unset | Turn on Telegram alerts |
+| `MLC_STATE_FILE`, `MLC_COMMAND_ENDPOINT`, `MLC_LOG_FILE` | see `src/mlc/agent/` | Where the bot publishes and listens |
+
+## Repository map
+
 | Path | What |
 | --- | --- |
-| `contract/` | Versioned JSON Schemas shared with the Moonlight bot |
-| `src/mlc/sim/fake_bot.py` | Fake bot with scenarios: hunt, low_hp, stuck, black_frame, arduino_lost |
-| `src/mlc/sim/fake_arduino.py` | Emulator of the Leonardo firmware protocol, watchdog and kill switch |
-| `src/mlc/agent/` | Machine agent: control, WS state, screenshot, logs, token auth, Telegram alerts |
-| `.github/workflows/` | CI, functional testing agent, independent review (Claude Sonnet 5.5, high effort) |
+| `contract/` | Versioned JSON Schemas shared with the bot |
+| `src/mlc/agent/` | Agent that runs on each worker |
+| `src/mlc/sim/` | Fake bot and Arduino firmware emulator (`mlc-fake-bot`, `mlc-fake-arduino`) |
+| `src/mlc/conformance/` | `mlc-contract-check`: contract test that runs against any bot |
+| `src/mlc/hil/` | `mlc-hil-smoke`: nightly test against a real Arduino |
+| `infra/ansible/` | Worker and CI machine setup |
+| `scripts/agents/`, `scripts/ci/` | Agent team plumbing, PR gates, metrics and reports |
+| `verify/features/` | What each user-facing feature does and how it is proven |
+| `.github/workflows/` | CI, functional tester, independent review, nightly hardware test |
 
-## Required repository secret
-`CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, uses your Claude subscription, no API key), used by the functional testing agent and the independent reviewer workflows.
+| Read | For |
+| --- | --- |
+| [docs/plan.md](docs/plan.md) | Phases, top risks, process change log |
+| [docs/workflow.md](docs/workflow.md) | How an issue becomes a merged PR |
+| [docs/agent-metrics.md](docs/agent-metrics.md) | What is measured and the targets |
+| [docs/lessons.md](docs/lessons.md) | Mistakes not to repeat |
+
+The tester and reviewer workflows need the repository secret `CLAUDE_CODE_OAUTH_TOKEN`
+(from `claude setup-token`, uses a Claude subscription, no API key).
 
 ## Phase reports
-The project is an experiment: can a team of AI agents build, test and ship it with a human only deciding?
-One report per phase, same sections, so phases can be compared. Data: `metrics.jsonl` (branch `agent-data`, one row per merged PR),
-`scripts/agents/agent-tokens.py`, `docs/lessons.md`, the process changes log in `docs/plan.md`.
+
+### Phases side by side
+
+| | Phase 1: hardening | Phase 2: integration | Phase 3: agent | Target |
+| --- | --- | --- | --- | --- |
+| When (2026) | 23 Nov to 7 Dec | 7 Dec | 7 to 8 Dec | |
+| Merged PRs | 84 | 8 | 37 | |
+| Green CI on the first run | 86% | 88% | 92% | 80% or more |
+| Fix rounds per PR | 2.8 | 1.2 | 0.2 (about 1.0 counted the old way) | 1 or less |
+| Blocking findings per PR | 3.3 | 0.25 | 0.14 | 0.5 or less |
+| Functional FAIL per PR | 0.43 | 0.13 | 0.11 | 0.3 or less |
+| Cost, USD | about 192 (to 1 Dec) | about 63 | about 81 | |
+
+How to read it:
+- Phase 3 fix rounds and FAILs are counted more strictly since #195, so they are **not comparable** with phases 1 and 2.
+- Cost is the API list-price equivalent, not a subscription bill. Each phase was measured with a slightly different
+  method, so compare the order of magnitude only.
+- Metrics cover PRs in this repo, not in the Moonlight repo. Phases 2 and 3 are short, so they are samples, not trends.
+
+### Phase 3: Agent MVP (7-8 Dec 2026)
+**Delivered.** Control endpoints, WebSocket state, screenshot, logs, token auth, safe bind and Telegram alerts
+(#151-#157, 7 of 7 closed). The end-to-end test against the fake bot passes (#186).
+
+**Cost, about $81** (counted from the first phase 3 issue until 8 Dec, including follow-up work after the phase).
+
+| Agent | USD | Share |
+| --- | --- | --- |
+| Builders | 40.84 | 51% |
+| Functional tester (41 runs) | 13.13 | 16% |
+| Reviewer (46 runs) | 12.72 | 16% |
+| Lead chats | 10.28 | 13% |
+| Lead subagents (plus 1.4M tokens with no price) | 3.86 | 5% |
+
+**What we learned** (phase review #200) and what was done about it:
+
+| Finding | Fix |
+| --- | --- |
+| Most FAILs came from the pipeline, not the code | No-verdict runs are INFRA with one rerun (#193); the tester's own commit no longer causes a FAIL (#194) |
+| A hanging route could block estop | Fixed in #180, standing test added (#197) |
+| Long resumed builder sessions burned the most tokens | Each fix round starts a fresh short session (#198) |
+| Fix rounds read too high | Only real fix work is counted (#195) |
+
+The effect of these fixes on cost is not measured yet; phase 4 will show it.
+Also after the review: builders run the exact CI test command before stopping (#190), PR branches update only when
+about to merge (#196), the agent alerts when the state file is unreadable (#216).
+
+### Phase 2: Moonlight integration (7 Dec 2026, about 4 hours)
+**Delivered.** Contract check for any bot (#136), systemd watchdog with release-all on every stop (#137), command socket,
+safety rules and dead-man switch in the bot ([Moonlight#222](https://github.com/Mascotte33/Moonlight/pull/222)), and
+`hp_critical` keeps healing while attacking and moving stop ([Moonlight#223](https://github.com/Mascotte33/Moonlight/pull/223)).
+`mlc-contract-check` passes 12 of 12 against the real bot code.
+
+**Cost, about $63:** subagents 35.56, chats 11.79, builder 9.16, tester 3.55, reviewer 2.74.
+
+**What we learned**
+1. Small, concrete issues halve the fix rounds.
+2. Fresh Lead sessions work: chats fell from 65% to 19% of the cost.
+3. Work in a repo without a builder pipeline lands on expensive subagents (57% of cost); fixed by #184.
+4. Review pays off where tests do not reach: 7 blocking defects found on Moonlight#223.
+5. Untested stop paths are the repeating defect (#141, guard test in #145).
 
 ### Phase 1: machine hardening (23 Nov to 1 Dec 2026)
-**Scope.** Ansible base role (X11, LightDM autologin, no blanking), udev and ModemManager, Tailscale, self-hosted runner, nightly hardware-in-the-loop test.
-In parallel the agent process itself was built, because nothing moves fast without it. 11 of 11 issues closed.
+**Delivered.** Ansible base role (X11, autologin, no blanking), udev and ModemManager, Tailscale, self-hosted runner,
+nightly hardware test, and the agent team itself (inbox, postman, PR gates, metrics). 11 of 11 issues closed.
 
-**Process built in this phase.**
-- Agents report to the Lead through an inbox. The postman (Task Scheduler, no model) runs fix rounds, merges green PRs and pauses at usage limits.
-- One place decides verdict freshness (#97) and which AI step runs (#96). Escalation policy is separate from postman I/O (#98).
-- CI runs once per PR, when it turns ready (#103). pr-metrics ignores skipped draft runs (#106).
-- Agent scripts use REST and always start in `Ubuntu-24.04`, never the game distro (#99).
-- Watchdog for a dead postman (#110).
+**What we learned**
+1. Long chats were 65% of the cost: one session per topic.
+2. Command output was 54% of builder context: print only what is needed.
+3. Fix rounds peaked (6 to 9 per PR) while agents fixed their own tooling, and fell to about 2 after retro rules and tests.
+4. Tester and reviewer cost $21 over 66 runs and catch defects before merge.
+
+<details>
+<summary>Phase 1 full data (snapshot of 1 Dec, 65 PRs)</summary>
 
 **Results (65 merged PRs).**
 | Metric | Value |
@@ -144,75 +270,13 @@ Not priced: about 2.0M Haiku tokens.
 - 24 Nov has 217 blocking findings from a few PRs, not an even spread. Fewer findings can also mean easier tasks.
 - Phase 0 predates the metrics and has no numbers.
 
-### Phase 2: Moonlight integration (7 Dec 2026, about 4 hours)
-**Scope.** Contract conformance check that runs against any bot (#136), systemd watchdog unit with release-all on every stop (#137),
-control socket, safety rules and dead-man switch in the bot ([Moonlight#222](https://github.com/Mascotte33/Moonlight/pull/222), #138),
-and `hp_critical` keeps healing, only attacking and moving stop ([Moonlight#223](https://github.com/Mascotte33/Moonlight/pull/223), #146).
-4 of 4 issues closed. Done condition met: `mlc-contract-check` passes 12 of 12 against the real bot code with `live_mode` false.
+</details>
 
-**Process changes.** Moonlight PRs are gated by Moonlight CI, the contract check and a review by the other model.
-The postman tells the Lead when the owner answers a `needs-human` item (#147).
+<details>
+<summary>Generated numbers, charts and process change log</summary>
 
-**Results (7 merged PRs in this repo).**
-| Metric | Phase 1 | Phase 2 |
-| --- | --- | --- |
-| PRs with green CI on the first run | 86% | 86% (6 of 7) |
-| Fix rounds per PR | 2.8 | 1.3 |
-| Blocking findings per PR | 3.3 | 0.3 |
-| Functional FAIL per PR | 0.4 | 0.1 |
-
-**Cost per agent**, as API list-price equivalent, counted from the first phase 2 issue on. Total about $62.80.
-
-| Agent | Total | Output | Cache write | Cache read | Runs | Per run |
-| --- | --- | --- | --- | --- | --- | --- |
-| Subagents | $35.56 | $6.09 | $12.66 | $16.81 | 6 | $5.93 |
-| Chats (incl. Lead chats) | $11.79 | $1.41 | $4.38 | $6.00 | 3 | $3.93 |
-| Builder | $9.16 | $2.60 | $1.65 | $4.91 | 3 | $3.05 |
-| Functional tester | $3.55 | | | | 10 | $0.36 |
-| Reviewer | $2.74 | | | | 10 | $0.27 |
-
-Not priced: about 1.6M Haiku tokens.
-
-**Conclusions.**
-1. Fix rounds halved, but phase 2 had small, concrete issues. Keep issues that size.
-2. Chats fell from 65% to 19% of the cost: fresh Lead sessions work.
-3. Subagents are now 57% of the cost; the three biggest cost $30. Work in the other repo has no builder pipeline, so give it one before phase 3 if it needs more such work.
-4. Review pays off where tests do not reach: round 0 on Moonlight#223 found 7 blocking defects.
-5. Untested stop paths are the repeating defect: #141 took 4 fix rounds over SIGTERM; a guard test was added (#145).
-
-**Caveats.**
-- 7 PRs in 4 hours is a sample, not a trend. Moonlight repo PRs are not in the metrics.
-- Nothing ran on a real worker: `bot_service_exec_start` is still unset (#148). The GUI contract check used a fake game loop.
-- A remote pause during a GUI resume can be overwritten ([Moonlight#224](https://github.com/Mascotte33/Moonlight/issues/224)).
-- Cost is read from transcripts by hand, so the generated table below still shows $0.
-
-### Phase 3: Agent MVP (7-8 Dec 2026)
-**Scope.** The machine agent: control endpoints, WebSocket state, screenshot, logs, token auth, bind to 127.0.0.1 or the
-Tailscale IP only, and Telegram alerts (#151-#157). 7 of 7 issues closed. Done condition met: the agent end-to-end test
-against the fake bot passes (#186).
-
-**Process changes.** The tester cites green CI instead of re-running the suite (#182). Moonlight repo issues go to builders (#184).
-
-**Results (21 merged PRs).**
-| Metric | Phase 2 | Phase 3 |
-| --- | --- | --- |
-| PRs with green CI on the first run | 7 of 8 | 20 of 21 (95%) |
-| Fix rounds per PR | 1.2 | 1.2 |
-| Blocking findings per PR | 0.25 | 0.19 |
-| Functional FAIL per PR | 0.13 | 0.29 |
-
-**Cost.** Builders used 37.1M tokens on 16 issues, 94% of them cache reads; #151 alone used 9.36M, the median is about 1.6M.
-Reviewer $6.49 over 25 runs and tester $7.48 over 21 runs (both cumulative, not phase 3 only). Lead cost was not measured (#199).
-
-**Conclusions** (from the phase review, #200).
-1. Most FAILs came from the pipeline, not the code: tester timeouts, a fallback that posts a finding when an agent dies, and a race with the tester's own commit (#193, #194).
-2. A hanging route could block estop; it was fixed in #180 and gets a standing test (#197).
-3. Long builder sessions resumed for each fix round are the main token cost; fix rounds should start fresh (#198).
-4. The fix round count includes the tester's test commits, so it reads too high (#195).
-
-**Caveats.**
-- The agent was tested only against the fake bot. Nothing ran on a real worker (#148).
-- Telegram alerts were not sent to a real chat: no bot token yet.
+Written by `python scripts/ci/report-generate.py metrics.jsonl` from branch `agent-data`. The cost columns show 0
+because per-run cost is not recorded there yet; use the cost tables above.
 
 <!-- phase-report:start -->
 
@@ -222,18 +286,18 @@ Reviewer $6.49 over 25 runs and tester $7.48 over 21 runs (both cumulative, not 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Phase 1 | 84 | 72 of 84 | 234 | 2.8 | 278 | 36 | 0 |
 | Phase 2 | 8 | 7 of 8 | 10 | 1.2 | 2 | 1 | 0 |
-| Phase 3 | 21 | 20 of 21 | 25 | 1.2 | 4 | 6 | 0 |
-| Since 2026-11-30 | 65 | 62 of 65 | 88 | 1.4 | 21 | 11 | 0 |
+| Phase 3 | 37 | 34 of 37 | 7 | 0.2 | 5 | 4 | 0 |
+| Since 2026-11-30 | 81 | 76 of 81 | 70 | 0.9 | 22 | 9 | 0 |
 
 **Phase 2 vs phase 3**
 
 | Metric | Phase 2 | Phase 3 | Difference |
 | --- | --- | --- | --- |
-| PRs | 8 | 21 | +13 |
-| First-run green % | 88 | 95 | +7 |
-| Fix rounds per PR | 1.2 | 1.2 | +0 |
-| Blocking findings | 2 | 4 | +2 |
-| Functional FAIL | 1 | 6 | +5 |
+| PRs | 8 | 37 | +29 |
+| First-run green % | 88 | 92 | +4 |
+| Fix rounds per PR | 1.2 | 0.2 | -1 |
+| Blocking findings | 2 | 5 | +3 |
+| Functional FAIL | 1 | 4 | +3 |
 | builder $ | 0 | 0 | +0 |
 | lead $ | 0 | 0 | +0 |
 | reviewer $ | 0 | 0 | +0 |
@@ -247,6 +311,11 @@ Reviewer $6.49 over 25 runs and tester $7.48 over 21 runs (both cumulative, not 
 
 | Date | Phase | Change | Metric it should move |
 | --- | --- | --- | --- |
+| 2026-12-08 | 3 | #198 each fix round starts a fresh short session | cost per agent run |
+| 2026-12-08 | 3 | #196 PR branch updates only when about to merge | CI runner minutes |
+| 2026-12-08 | 3 | #195 metrics count only real fix rounds and non-carried FAILs | fix rounds per PR |
+| 2026-12-08 | 3 | #193 a reviewer run without a verdict is INFRA with one rerun | functional FAIL per PR |
+| 2026-12-08 | 3 | #190 builder stop hook runs the exact CI test command | first-run green rate |
 | 2026-12-08 | 3 | #184 Moonlight repo issues are dispatched to builders | cost per agent run |
 | 2026-12-08 | 3 | #182 tester cites green CI instead of re-running the suite | functional FAIL per PR |
 | 2026-12-07 | 2 | #147 postman tells the Lead when the owner answers a needs-human item | issue to merge time |
@@ -265,3 +334,5 @@ Reviewer $6.49 over 25 runs and tester $7.48 over 21 runs (both cumulative, not 
 | 2026-12-01 | 1 | #77 CI VM as code | fix rounds per PR |
 
 <!-- phase-report:end -->
+
+</details>
