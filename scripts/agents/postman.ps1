@@ -145,13 +145,19 @@ $prsJson = & (Join-Path $PSScriptRoot "get-open-prs.ps1")
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
 $prs = @(($prsJson -join "`n") | ConvertFrom-Json | ForEach-Object { $_ })
 & (Join-Path $PSScriptRoot "board-sync.ps1") -Db $db -Prs $prs -Running $running -Send ${function:Send-Message}
-foreach ($n in $db.finished | Where-Object { $_ }) {
+$finishedNow = @($db.finished | Where-Object { $_ })
+$issueCheck = & (Join-Path $PSScriptRoot "done-issues.ps1") -Finished $finishedNow
+$later = @()
+foreach ($n in $finishedNow) {
     $own = @($prs | Where-Object { $_.headRefName -match "^claude/issue-$n(\D|$)" })[0]
+    $stalled = -not $own -or $own.isDraft
+    if ($stalled -and $issueCheck.done -contains $n) { continue }
+    if ($stalled -and $issueCheck.unknown -contains $n) { $later += $n; continue }
     if (-not $own) { Send-Message "postman" "issue #$n" "STALLED" "builder exited without a PR" "" }
     elseif ($own.isDraft) { Send-Message "postman" "issue #$n" "STALLED" "builder exited, PR #$($own.number) is still a draft" $own.url }
     else { Send-Message "builder" "issue #$n" "READY" "builder finished, PR #$($own.number) waits for CI and verdicts" $own.url }
 }
-$db.finished = @()
+$db.finished = $later
 foreach ($pr in $prs) {
     if ($pr.isDraft) { continue }
     $headAt = [DateTime]$pr.commits[-1].committedDate
