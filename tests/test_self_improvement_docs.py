@@ -220,6 +220,15 @@ def test_functional_skill_runs_timestamp_tests_under_utc() -> None:
     assert "TZ=UTC" in text and "TZ=Europe/Warsaw" in text
 
 
+def test_functional_skill_covers_offset_timestamps_and_stuck_recovery() -> None:
+    text = _skill_text("functional-test")
+    step_5f = text.split("\n5f.")[1].split("\n5g.")[0]
+    assert "+01:00" in step_5f and "string compare" in step_5f
+    step_5k = text.split("\n5k.")[1].split("\n5j.")[0]
+    for need in ("hung readers stuck", "never release", "FAIL"):
+        assert need in step_5k
+
+
 def test_every_signal_handler_has_a_sigterm_test() -> None:
     sources = list((ROOT / "src").rglob("*.py"))
     handlers = [p for p in sources if "signal.signal(" in p.read_text(encoding="utf-8")]

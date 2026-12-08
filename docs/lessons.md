@@ -11,6 +11,16 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-08 — Recovery test released the hung readers first, so a source stuck for good stayed unreadable (PR #209)
+- What happened: After 4 hung state reads, the agent never read a restored `state.json` again, so `/health`, `/state` and the alert watcher stayed `unreadable` until restart. The builder's recovery test released the stuck readers before checking recovery, so it passed. The tester's functional test caught it in the fix round.
+- Root cause: The recovery test proved recovery only for readers that finish, not for a source that stays stuck, which is the case that matters.
+- Prevention: test added (tests/test_functional_agent_estop_197.py: test_replaced_state_file_is_read_again_after_many_hung_reads, stuck readers never released); skill step 5k added to functional-test.
+
+## 2026-12-08 — Offset timestamps compared as text miscounted fix rounds (PR #211)
+- What happened: `fix_rounds` compared `created_at` and commit dates as strings, so a commit at `+02:00` before a verdict was counted as a fix round. The tester's functional test failed it on e54cda6. A review finding (untrusted verdicts counted) was fixed in the same round.
+- Root cause: The timestamp tests used only `Z` values, so text comparison looked right. This is a repeat of the 2026-12-07 timestamp lesson, whose step 5f did not name offset values.
+- Prevention: test added (tests/test_pr_metrics.py: test_commit_dates_with_an_offset_are_compared_as_instants, fails on the text compare); repeat, so skill step 5f now names offset values (`Z` vs `+01:00`) and is pinned in tests/test_self_improvement_docs.py.
+
 ## 2026-12-08 — Screenshot capture hang starved the request threads so estop waited (PR #180)
 - What happened: The screenshot endpoint was a sync handler; 45 hung captures used up the request threads and `POST /command` (estop) could not get through. The tester's estop test caught it in the fix round.
 - Root cause: The endpoint was tested for a capture that fails or returns, never for a capture that hangs while a stop must still get through.
