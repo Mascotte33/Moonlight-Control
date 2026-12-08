@@ -22,7 +22,7 @@ def get(tmp_path, log_file, query=""):
 def run_main(monkeypatch, tmp_path, log_env):
     captured = {}
 
-    def fake_run(app, host, port):
+    def fake_run(app, host, port, **_):
         captured["app"], captured["host"] = app, host
 
     monkeypatch.setattr(uvicorn, "run", fake_run)

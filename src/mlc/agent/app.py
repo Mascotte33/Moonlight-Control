@@ -15,6 +15,7 @@ from mlc.agent.alert_watcher import AlertDispatcher, AlertWatcher
 from mlc.agent.auth import BearerTokenMiddleware, TokenError, load_token
 from mlc.agent.bind import BindAddressError, allowed_bind_host
 from mlc.agent.bot_socket import BotSocket
+from mlc.agent.bounded_read import BoundedRead
 from mlc.agent.command import command_router
 from mlc.agent.logs import log_file_from_env, logs_router
 from mlc.agent.screenshot import Capture, capture_screen, screenshot_router
@@ -23,6 +24,8 @@ from mlc.contract import ContractError, validate
 from mlc.sim.fake_bot import default_runtime_dir
 
 STALE_AFTER_S = 5.0
+STATE_READ_TIMEOUT_S = 1.0
+GRACEFUL_SHUTDOWN_S = 3
 
 
 def create_app(
@@ -37,11 +40,12 @@ def create_app(
     stream_send_timeout_s: float = 5.0,
     log_file: Path | None = None,
     screenshot_capture: Capture = capture_screen,
+    state_read_timeout_s: float = STATE_READ_TIMEOUT_S,
 ) -> FastAPI:
     path = state_file or default_runtime_dir() / "state.json"
     endpoint = command_endpoint or f"ipc://{default_runtime_dir()}/command"
 
-    def read_state() -> tuple[dict | None, str]:
+    def read_state_file() -> tuple[dict | None, str]:
         try:
             snap = validate("state", json.loads(path.read_text()))
         except FileNotFoundError:
@@ -51,6 +55,8 @@ def create_app(
         if time.time() - snap["ts"] > STALE_AFTER_S:
             return snap, "stale"
         return snap, "ok"
+
+    read_state = BoundedRead(read_state_file, state_read_timeout_s, (None, "unreadable"))
 
     def state_payload() -> dict:
         snap, status = read_state()
@@ -90,9 +96,13 @@ def create_app(
     return app
 
 
-def main() -> None:  # pragma: no cover
+def serve(app: FastAPI, host: str, port: int) -> None:
     import uvicorn
 
+    uvicorn.run(app, host=host, port=port, timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_S)
+
+
+def main() -> None:  # pragma: no cover
     try:
         host = allowed_bind_host(os.environ.get("MLC_BIND", "127.0.0.1"))
     except BindAddressError as exc:
@@ -114,4 +124,4 @@ def main() -> None:  # pragma: no cover
         command_endpoint=os.environ.get("MLC_COMMAND_ENDPOINT"),
         log_file=log_file_from_env(os.environ),
     )
-    uvicorn.run(app, host=host, port=int(os.environ.get("MLC_PORT", "8787")))
+    serve(app, host, int(os.environ.get("MLC_PORT", "8787")))

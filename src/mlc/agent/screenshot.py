@@ -3,12 +3,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import threading
 from collections.abc import Callable, Mapping
 from concurrent.futures import Future
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
+
+from mlc.agent.bounded_read import start_daemon
 
 Capture = Callable[[], bytes]
 
@@ -44,20 +45,6 @@ def capture_screen() -> bytes:
     return png
 
 
-def start_capture(capture: Capture) -> Future[bytes]:
-    future: Future[bytes] = Future()
-    future.set_running_or_notify_cancel()
-
-    def run() -> None:
-        try:
-            future.set_result(capture())
-        except BaseException as exc:
-            future.set_exception(exc)
-
-    threading.Thread(target=run, name="mlc-screenshot", daemon=True).start()
-    return future
-
-
 def screenshot_router(
     capture: Capture = capture_screen, timeout_s: float = CAPTURE_TIMEOUT_S
 ) -> APIRouter:
@@ -68,7 +55,7 @@ def screenshot_router(
     async def screenshot() -> Response:
         if in_flight and not in_flight[0].done():
             raise HTTPException(status_code=503, detail="capture busy")
-        future = start_capture(capture)
+        future = start_daemon(capture, "mlc-screenshot")
         in_flight[:] = [future]
         try:
             png = await asyncio.wait_for(asyncio.wrap_future(future), timeout_s)
