@@ -3,7 +3,7 @@
 Monitor, control and fully automate the [Moonlight](https://github.com/Mascotte33/Moonlight) bot
 running on a Linux machine, from a Windows PC, over Tailscale.
 
-Status: **phase 1 (machine hardening) and phase 2 (Moonlight integration) complete, phase 3 not started**. See [docs/plan.md](docs/plan.md) and the [phase reports](#phase-reports).
+Status: **phase 1 (machine hardening), phase 2 (Moonlight integration) and phase 3 (agent MVP) complete, phase 4 not started**. See [docs/plan.md](docs/plan.md) and the [phase reports](#phase-reports).
 
 ## Quick start (no game, no hardware)
 
@@ -20,7 +20,7 @@ uv run mlc-agent &                     # http://127.0.0.1:8787/health and /state
 | `contract/` | Versioned JSON Schemas shared with the Moonlight bot |
 | `src/mlc/sim/fake_bot.py` | Fake bot with scenarios: hunt, low_hp, stuck, black_frame, arduino_lost |
 | `src/mlc/sim/fake_arduino.py` | Emulator of the Leonardo firmware protocol, watchdog and kill switch |
-| `src/mlc/agent/` | Machine agent (skeleton; full API in phase 3) |
+| `src/mlc/agent/` | Machine agent: control, WS state, screenshot, logs, token auth, Telegram alerts |
 | `.github/workflows/` | CI, functional testing agent, independent review (Claude Sonnet 5.5, high effort) |
 
 ## Required repository secret
@@ -186,6 +186,34 @@ Not priced: about 1.6M Haiku tokens.
 - A remote pause during a GUI resume can be overwritten ([Moonlight#224](https://github.com/Mascotte33/Moonlight/issues/224)).
 - Cost is read from transcripts by hand, so the generated table below still shows $0.
 
+### Phase 3: Agent MVP (7-8 Dec 2026)
+**Scope.** The machine agent: control endpoints, WebSocket state, screenshot, logs, token auth, bind to 127.0.0.1 or the
+Tailscale IP only, and Telegram alerts (#151-#157). 7 of 7 issues closed. Done condition met: the agent end-to-end test
+against the fake bot passes (#186).
+
+**Process changes.** The tester cites green CI instead of re-running the suite (#182). Moonlight repo issues go to builders (#184).
+
+**Results (21 merged PRs).**
+| Metric | Phase 2 | Phase 3 |
+| --- | --- | --- |
+| PRs with green CI on the first run | 7 of 8 | 20 of 21 (95%) |
+| Fix rounds per PR | 1.2 | 1.2 |
+| Blocking findings per PR | 0.25 | 0.19 |
+| Functional FAIL per PR | 0.13 | 0.29 |
+
+**Cost.** Builders used 37.1M tokens on 16 issues, 94% of them cache reads; #151 alone used 9.36M, the median is about 1.6M.
+Reviewer $6.49 over 25 runs and tester $7.48 over 21 runs (both cumulative, not phase 3 only). Lead cost was not measured (#199).
+
+**Conclusions** (from the phase review, #200).
+1. Most FAILs came from the pipeline, not the code: tester timeouts, a fallback that posts a finding when an agent dies, and a race with the tester's own commit (#193, #194).
+2. A hanging route could block estop; it was fixed in #180 and gets a standing test (#197).
+3. Long builder sessions resumed for each fix round are the main token cost; fix rounds should start fresh (#198).
+4. The fix round count includes the tester's test commits, so it reads too high (#195).
+
+**Caveats.**
+- The agent was tested only against the fake bot. Nothing ran on a real worker (#148).
+- Telegram alerts were not sent to a real chat: no bot token yet.
+
 <!-- phase-report:start -->
 
 ### Generated phase report
@@ -193,18 +221,19 @@ Not priced: about 1.6M Haiku tokens.
 |  | PRs | First-run green | Fix rounds | Per PR | Blocking | FAIL | Cost $ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Phase 1 | 84 | 72 of 84 | 234 | 2.8 | 278 | 36 | 0 |
-| Phase 2 | 7 | 6 of 7 | 9 | 1.3 | 2 | 1 | 0 |
-| Since 2026-11-30 | 43 | 41 of 43 | 62 | 1.4 | 17 | 5 | 0 |
+| Phase 2 | 8 | 7 of 8 | 10 | 1.2 | 2 | 1 | 0 |
+| Phase 3 | 21 | 20 of 21 | 25 | 1.2 | 4 | 6 | 0 |
+| Since 2026-11-30 | 65 | 62 of 65 | 88 | 1.4 | 21 | 11 | 0 |
 
-**Phase 1 vs phase 2**
+**Phase 2 vs phase 3**
 
-| Metric | Phase 1 | Phase 2 | Difference |
+| Metric | Phase 2 | Phase 3 | Difference |
 | --- | --- | --- | --- |
-| PRs | 84 | 7 | -77 |
-| First-run green % | 86 | 86 | +0 |
-| Fix rounds per PR | 2.8 | 1.3 | -1.5 |
-| Blocking findings | 278 | 2 | -276 |
-| Functional FAIL | 36 | 1 | -35 |
+| PRs | 8 | 21 | +13 |
+| First-run green % | 88 | 95 | +7 |
+| Fix rounds per PR | 1.2 | 1.2 | +0 |
+| Blocking findings | 2 | 4 | +2 |
+| Functional FAIL | 1 | 6 | +5 |
 | builder $ | 0 | 0 | +0 |
 | lead $ | 0 | 0 | +0 |
 | reviewer $ | 0 | 0 | +0 |
@@ -218,6 +247,8 @@ Not priced: about 1.6M Haiku tokens.
 
 | Date | Phase | Change | Metric it should move |
 | --- | --- | --- | --- |
+| 2026-12-08 | 3 | #184 Moonlight repo issues are dispatched to builders | cost per agent run |
+| 2026-12-08 | 3 | #182 tester cites green CI instead of re-running the suite | functional FAIL per PR |
 | 2026-12-07 | 2 | #147 postman tells the Lead when the owner answers a needs-human item | issue to merge time |
 | 2026-12-07 | 2 | #141 contract conformance check that runs against any bot | contract defects found before merge |
 | 2026-12-07 | 1 | #132 postman pauses builders at the usage limit | infra failures |

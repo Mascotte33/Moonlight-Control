@@ -8,6 +8,8 @@ feature file as the recipe.
 - `uv sync` has run; commands run from the repo root.
 - One run launched with `mlc-verify launch <scenario>`; `mlc-verify doctor` passes.
 - Never drive a run this verification did not launch.
+- A custom `MLC_VERIFY_ROOT` must be short: the run's `ipc://` socket paths are limited to 107 bytes.
+  Tests use the `ipc_root` fixture from `tests/conftest.py`, never `tmp_path`.
 
 ## Driving conventions
 

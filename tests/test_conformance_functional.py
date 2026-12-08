@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 import zmq
-from conformance_bot import StubBot, short_dir
+from conformance_bot import StubBot
 
 from mlc.conformance.cli import main
 
@@ -17,23 +17,23 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "mlc" / "conformance"
 SCENARIOS = ["hunt", "low_hp", "stuck", "black_frame", "arduino_lost"]
 
 
-def endpoints(d: Path) -> list[str]:
+def endpoints(ipc_root: Path) -> list[str]:
     return [
         "--state-endpoint",
-        f"ipc://{d}/t",
+        f"ipc://{ipc_root}/t",
         "--command-endpoint",
-        f"ipc://{d}/c",
+        f"ipc://{ipc_root}/c",
         "--state-file",
-        str(d / "s.json"),
+        str(ipc_root / "s.json"),
     ]
 
 
 @pytest.fixture
-def bot():
+def bot(ipc_root):
     procs = []
 
     def start(*extra: str) -> tuple[list[str], subprocess.Popen]:
-        args = endpoints(short_dir())
+        args = endpoints(ipc_root)
         proc = subprocess.Popen(  # noqa: S603
             [BIN / "mlc-fake-bot", "--rate", "20", *args, *extra],
             stdout=subprocess.DEVNULL,
@@ -100,12 +100,11 @@ def test_sigterm_mid_run_leaves_bot_paused(bot):
     assert bot_state(args) == "paused", f"SIGTERM left the bot running\n{out}{err}"
 
 
-def test_malformed_endpoint_fails_with_message_not_traceback():
-    d = short_dir()
+def test_malformed_endpoint_fails_with_message_not_traceback(ipc_root):
     proc = check(
-        ["--state-endpoint", "bogus", "--command-endpoint", f"ipc://{d}/c"],
+        ["--state-endpoint", "bogus", "--command-endpoint", f"ipc://{ipc_root}/c"],
         "--state-file",
-        str(d / "s.json"),
+        str(ipc_root / "s.json"),
         "--timeout",
         "1",
     )
@@ -153,9 +152,8 @@ def test_sigterm_at_any_point_exits_143_and_leaves_bot_paused(bot, delay):
     assert bot_state(args) == "paused"
 
 
-def test_second_sigterm_during_unconfirmed_final_pause_exits_3():
-    d = short_dir()
-    proc = check(endpoints(d), "--timeout", "1")
+def test_second_sigterm_during_unconfirmed_final_pause_exits_3(ipc_root):
+    proc = check(endpoints(ipc_root), "--timeout", "1")
     time.sleep(0.4)
     proc.send_signal(signal.SIGTERM)
     time.sleep(0.4)
@@ -176,8 +174,8 @@ def test_second_sigterm_during_unconfirmed_final_pause_exits_3():
         ("--state-endpoint", "tcp://0.0.0.0:notaport"),
     ],
 )
-def test_every_malformed_endpoint_exits_2_before_any_command(flag, value):
-    args = endpoints(short_dir())
+def test_every_malformed_endpoint_exits_2_before_any_command(flag, value, ipc_root):
+    args = endpoints(ipc_root)
     args[args.index(flag) + 1] = value
     proc = check(args, "--timeout", "1")
     out, err = proc.communicate(timeout=30)
@@ -186,7 +184,7 @@ def test_every_malformed_endpoint_exits_2_before_any_command(flag, value):
     assert "Traceback" not in out + err
 
 
-def test_tripped_rule_does_not_excuse_a_bad_command_that_stops_the_bot(capsys):
+def test_tripped_rule_does_not_excuse_a_bad_command_that_stops_the_bot(capsys, ipc_root):
     def stop_on_wrong_version(raw, bot):
         req = json.loads(raw)
         reply = bot.handle(req)
@@ -195,7 +193,7 @@ def test_tripped_rule_does_not_excuse_a_bad_command_that_stops_the_bot(capsys):
             bot.state = "stopped"
         return json.dumps(reply).encode()
 
-    with StubBot(reply=stop_on_wrong_version) as stub:
+    with StubBot(ipc_root, reply=stop_on_wrong_version) as stub:
         code = main([*stub.args, "--timeout", "0.4"])
     out = capsys.readouterr().out
     assert code == 1, out

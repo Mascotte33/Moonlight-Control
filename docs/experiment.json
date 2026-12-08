@@ -1,6 +1,18 @@
 {
  "changes": [
   {
+   "change": "#184 Moonlight repo issues are dispatched to builders",
+   "date": "2026-12-08",
+   "metric": "cost per agent run",
+   "phase": "3"
+  },
+  {
+   "change": "#182 tester cites green CI instead of re-running the suite",
+   "date": "2026-12-08",
+   "metric": "functional FAIL per PR",
+   "phase": "3"
+  },
+  {
    "change": "#147 postman tells the Lead when the owner answers a needs-human item",
    "date": "2026-12-07",
    "metric": "issue to merge time",
@@ -87,36 +99,36 @@
  ],
  "comparison": [
   {
-   "from": 1,
+   "from": 2,
    "rows": [
     {
-     "after": 7,
-     "before": 84,
-     "diff": -77,
+     "after": 21,
+     "before": 8,
+     "diff": 13,
      "metric": "PRs"
     },
     {
-     "after": 86,
-     "before": 86,
-     "diff": 0,
+     "after": 95,
+     "before": 88,
+     "diff": 7,
      "metric": "First-run green %"
     },
     {
-     "after": 1.3,
-     "before": 2.8,
-     "diff": -1.5,
+     "after": 1.2,
+     "before": 1.2,
+     "diff": 0.0,
      "metric": "Fix rounds per PR"
     },
     {
-     "after": 2,
-     "before": 278,
-     "diff": -276,
+     "after": 4,
+     "before": 2,
+     "diff": 2,
      "metric": "Blocking findings"
     },
     {
-     "after": 1,
-     "before": 36,
-     "diff": -35,
+     "after": 6,
+     "before": 1,
+     "diff": 5,
      "metric": "Functional FAIL"
     },
     {
@@ -144,7 +156,7 @@
      "metric": "tester $"
     }
    ],
-   "to": 2
+   "to": 3
   }
  ],
  "days": [
@@ -319,7 +331,7 @@
    "prs": 3
   },
   {
-   "blocking_findings": 8,
+   "blocking_findings": 9,
    "cost": {
     "builder": 0,
     "lead": 0,
@@ -327,13 +339,30 @@
     "tester": 0
    },
    "day": "2026-12-07",
-   "first_run_green": 12,
-   "fix_rounds": 15,
-   "fix_rounds_per_pr": 1.1,
+   "first_run_green": 15,
+   "fix_rounds": 17,
+   "fix_rounds_per_pr": 1.0,
    "functional_fail": 1,
-   "green_rate": 86,
+   "green_rate": 88,
    "phase": 1,
-   "prs": 14
+   "prs": 17
+  },
+  {
+   "blocking_findings": 3,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "day": "2026-12-08",
+   "first_run_green": 18,
+   "fix_rounds": 24,
+   "fix_rounds_per_pr": 1.3,
+   "functional_fail": 6,
+   "green_rate": 95,
+   "phase": 3,
+   "prs": 19
   }
  ],
  "phases": {
@@ -360,28 +389,43 @@
     "reviewer": 0,
     "tester": 0
    },
-   "first_run_green": 6,
-   "fix_rounds": 9,
-   "fix_rounds_per_pr": 1.3,
+   "first_run_green": 7,
+   "fix_rounds": 10,
+   "fix_rounds_per_pr": 1.2,
    "functional_fail": 1,
-   "green_rate": 86,
-   "prs": 7
+   "green_rate": 88,
+   "prs": 8
+  },
+  "3": {
+   "blocking_findings": 4,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "first_run_green": 20,
+   "fix_rounds": 25,
+   "fix_rounds_per_pr": 1.2,
+   "functional_fail": 6,
+   "green_rate": 95,
+   "prs": 21
   }
  },
  "since": {
-  "blocking_findings": 17,
+  "blocking_findings": 21,
   "cost": {
    "builder": 0,
    "lead": 0,
    "reviewer": 0,
    "tester": 0
   },
-  "first_run_green": 41,
-  "fix_rounds": 62,
+  "first_run_green": 62,
+  "fix_rounds": 88,
   "fix_rounds_per_pr": 1.4,
-  "functional_fail": 5,
+  "functional_fail": 11,
   "green_rate": 95,
-  "prs": 43,
+  "prs": 65,
   "since": "2026-11-30"
  }
 }
