@@ -29,12 +29,12 @@ Preconditions:
   `curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:$PORT/health/` prints `401`.
 - **Stale.** Stop the bot process only (`kill -STOP` on the `bot` pid in `/tmp/mlc-verify/current/run.json`),
   wait 6 s, run `mlc-verify http /health health-stale`. `bot` is `stale`. Resume with `kill -CONT`.
-
-- **Unreadable.** `kill -STOP` the `bot` pid and its children (`pgrep -P`; not the process group, the agent shares it), replace `state.json` in the run directory with a FIFO
+- **Unreadable.** `kill -STOP` the `bot` pid and its children (`pgrep -P`; not the process group,
+  the agent shares it), replace `state.json` in the run directory with a FIFO
   (`rm state.json && mkfifo state.json`), run `mlc-verify http /health health-unreadable`: `bot` is
-  `unreadable`; each read waits at most 1 s for the file. Then `mlc-verify post /command '{"cmd":"estop"}'
-  estop-while-unreadable` after `kill -CONT` on the same pids: 200 with `ok: true`, even with 90 hung `/state` and `/health`
-  requests open.
+  `unreadable`; each read waits at most 1 s for the file. Then `kill -CONT` the same pids and run
+  `mlc-verify post /command '{"cmd":"estop"}' estop-while-state-hung`: 200 with `ok: true`, even
+  with 90 hung `/state` and `/health` requests open.
 
 ## Gotchas
 

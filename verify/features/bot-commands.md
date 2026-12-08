@@ -57,7 +57,6 @@ Preconditions:
   `mlc-verify post /command '{"cmd":"pause","args":{"live_mode":true}}' agent-extra`: both `status=422`.
 - **Agent command, bot down.** Kill the bot pid from `run.json`, then
   `mlc-verify post /command '{"cmd":"estop"}' agent-bot-down`: `status=504` within 2 s.
-
 - **Estop under flood.** Launch `hunt`, open 45 concurrent `GET /state` and `GET /screenshot`
   requests (curl in the background), then `mlc-verify post /command '{"cmd":"estop"}' estop-under-flood`
   and `mlc-verify http /state after-estop-flood`: 200 within 1 s, `ok: true`, state `stopped`.
