@@ -55,7 +55,9 @@ with the `needs-human` label; tell the sender so. Never end a run with an unansw
    Never rerun a `skipped` run (bot pushes and `testable=false` PRs skip on purpose), never rerun CI to trigger them,
    and never rerun a run for an older SHA. A rerun (`attempt` > 1) that still left no verdict for the head goes to the
    panel's Needs you with the run link.
-5. Merging: the postman merges green PRs; inbox `DONE` tells you. A PR goes to the panel's "Needs you" list with the
+5. Merging: the postman merges green PRs; inbox `DONE` tells you.
+   If you merge a PR yourself, run only `powershell -File scripts/ci/merge-pr.ps1 -Pr <n>`, never `gh pr merge` or the
+   merge API. A refusal stands: fix its cause. A PR goes to the panel's "Needs you" list with the
    `needs-human` label only when the builder and reviewer disagreed twice on the same point and you cannot settle it,
    or the change would turn on live mode or touch game credentials.
 6. Retro: for each newly merged PR, read its metrics row (written by the retro-data workflow). Only if it has a BLOCKING
