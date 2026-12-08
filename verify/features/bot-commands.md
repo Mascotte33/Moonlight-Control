@@ -15,10 +15,17 @@ A user controls the bot only through commands on its socket; every stop path rel
 - `contract-check` `mlc-contract-check` runs every command and state check against a running bot,
   prints one `PASS`/`FAIL` line per check, exits 0 only if all pass and leaves the bot paused on every
   exit path (Ctrl-C included). It sends no command once any snapshot shows `live_mode: true`.
+- `agent-command` `POST /command` with body `{"cmd": ...}` (bearer token) forwards one command.v1 command
+  to the bot socket and returns the bot's reply, `ok: false` replies included. Only `pause`, `resume`,
+  `stop`, `estop`, `reload_config`, `get_snapshot`; `heartbeat`, unknown commands, extra fields or a
+  non-object body get 422 and nothing reaches the socket. Bot down or silent: 504; invalid or
+  mismatched reply: 502; the next command still works. The agent never sends a command on its own.
 
 ## How to get to it (user POV)
 
-- The dashboard buttons (phase 4) send these commands; today, `mlc-verify cmd`.
+- The dashboard buttons (phase 4) send these commands; today, `POST /command` on the agent
+  (`mlc-verify post`) or straight to the socket with `mlc-verify cmd`.
+- The agent reads the socket from `MLC_COMMAND_ENDPOINT` (default `ipc://$XDG_RUNTIME_DIR/moonlight/command`).
 - `mlc-contract-check [--state-endpoint ..] [--command-endpoint ..] [--state-file ..] [--timeout 5]
   [--pc-silent-after N]`, defaults as `mlc-fake-bot`.
 
@@ -39,13 +46,23 @@ Preconditions:
   `exit` is 0, every line is `PASS` (including `dead-man: silent 2 s`), and the bot is `paused`.
 - **Contract check, tripped bot.** Launch `black_frame`, run `mlc-verify contract contract-check-black-frame`.
   `exit` is 0; the resume line passes because the refusal comes with a tripped rule.
+- **Agent command.** Launch `hunt`. Run `mlc-verify post /command '{"cmd":"pause"}' agent-pause`, wait
+  0.5 s, then `mlc-verify http /state agent-after-pause`; repeat with `stop` and `estop`.
+  Each `status=200` with `ok: true`; state is `paused`, then `stopped`.
+- **Agent command rejected.** `mlc-verify post /command '{"cmd":"heartbeat"}' agent-heartbeat` and
+  `mlc-verify post /command '{"cmd":"pause","args":{"live_mode":true}}' agent-extra`: both `status=422`.
+- **Agent command, bot down.** Kill the bot pid from `run.json`, then
+  `mlc-verify post /command '{"cmd":"estop"}' agent-bot-down`: `status=504` within 2 s.
 
 ## Gotchas
 
 - Read `/state` after a command; the reply alone is not proof the state changed.
 - The helper accepts only commands in the contract; to prove `cmd-invalid`, use the unit test
-  `tests/test_fake_bot.py::test_invalid_command_gets_error_reply` until the agent exposes commands,
-  or `mlc-verify contract`, which sends an unknown command and a wrong-version command.
+  `tests/test_fake_bot.py::test_invalid_command_gets_error_reply` or `mlc-verify contract`, which sends
+  an unknown command and a wrong-version command. The agent rejects unknown commands itself (422).
+- `released_all` lives inside the bot, not in state.v1; `tests/test_agent_command.py` proves it rises for
+  `pause`, `stop` and `estop` sent through the agent.
+- `/health` stays `bot: ok` for up to 5 s after the bot dies; a 504 from `/command` is the faster signal.
 - Broken bots (silent, dead, garbage, live mode on) are proven in `tests/test_conformance_broken_bot.py`;
   `mlc-verify` launches only the healthy fake bot.
 - Without a dead-man value on `launch`, `mlc-verify contract` skips the dead-man check.
