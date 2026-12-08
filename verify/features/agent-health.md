@@ -1,13 +1,16 @@
 # Agent health
 
 The agent tells a user whether the bot behind it is healthy: `ok`, `stale` (no update for 5 s),
-`no_bot` (no state file) or `invalid` (state breaks the contract).
+`no_bot` (no state file), `invalid` (state breaks the contract) or `unreadable` (the state read
+did not finish within 1 s, e.g. a hung file system or a FIFO in place of the state file).
 
 ## Sub-features
 
 - `health-ok` reports `bot: ok` while the bot publishes.
 - `health-stale` reports `stale` once the bot stops publishing.
 - `health-no-bot` reports `no_bot` before the bot ever wrote state.
+- `health-unreadable` reports `unreadable` within about 1 s when the state read hangs; `/state` and
+  `/ws/state` report the same status, and the next read retries (at most 4 hung reads at once).
 - `health-open` answers without `Authorization`; every other path, `/health/` included, is 401.
 
 ## How to get to it (user POV)
@@ -26,6 +29,12 @@ Preconditions:
   `curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:$PORT/health/` prints `401`.
 - **Stale.** Stop the bot process only (`kill -STOP` on the `bot` pid in `/tmp/mlc-verify/current/run.json`),
   wait 6 s, run `mlc-verify http /health health-stale`. `bot` is `stale`. Resume with `kill -CONT`.
+
+- **Unreadable.** `kill -STOP` the `bot` pid and its children (`pgrep -P`; not the process group, the agent shares it), replace `state.json` in the run directory with a FIFO
+  (`rm state.json && mkfifo state.json`), run `mlc-verify http /health health-unreadable`: `bot` is
+  `unreadable`; each read waits at most 1 s for the file. Then `mlc-verify post /command '{"cmd":"estop"}'
+  estop-while-unreadable` after `kill -CONT` on the same pids: 200 with `ok: true`, even with 90 hung `/state` and `/health`
+  requests open.
 
 ## Gotchas
 

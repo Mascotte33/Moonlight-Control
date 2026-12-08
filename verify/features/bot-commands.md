@@ -20,6 +20,10 @@ A user controls the bot only through commands on its socket; every stop path rel
   `stop`, `estop`, `reload_config`, `get_snapshot`; `heartbeat`, unknown commands, extra fields or a
   non-object body get 422 and nothing reaches the socket. Bot down or silent: 504; invalid or
   mismatched reply: 502; the next command still works. The agent never sends a command on its own.
+- `agent-estop-reachable` `POST /command` runs on its own threads (4), so estop reaches the bot within
+  1 s while every other route is flooded and hung (state source, log FIFO, screenshot capture), and
+  the agent still exits on SIGTERM (graceful shutdown capped at 3 s). Pinned by
+  `tests/test_agent_estop_reachable.py`, which covers every route the app serves.
 
 ## How to get to it (user POV)
 
@@ -53,6 +57,10 @@ Preconditions:
   `mlc-verify post /command '{"cmd":"pause","args":{"live_mode":true}}' agent-extra`: both `status=422`.
 - **Agent command, bot down.** Kill the bot pid from `run.json`, then
   `mlc-verify post /command '{"cmd":"estop"}' agent-bot-down`: `status=504` within 2 s.
+
+- **Estop under flood.** Launch `hunt`, open 45 concurrent `GET /state` and `GET /screenshot`
+  requests (curl in the background), then `mlc-verify post /command '{"cmd":"estop"}' estop-under-flood`
+  and `mlc-verify http /state after-estop-flood`: 200 within 1 s, `ok: true`, state `stopped`.
 
 ## Gotchas
 
