@@ -13,12 +13,18 @@ timing and tripped safety rules.
 - `state-file` the state file holds the latest snapshot and validates against state.v1.
 - `state-auth` `/state` (and every route except `GET /health`, WebSockets included) needs
   `Authorization: Bearer <MLC_TOKEN>`; a missing or wrong token gets 401 and the token is never echoed.
+- `state-stream` `WS /ws/state` pushes the same `{status, snapshot}` payload as `GET /state`, first on
+  connect and then on every change of snapshot or status (`ok`, `stale`, `no_bot`, `invalid`); a dead
+  bot shows up as a `stale` push about 5 s after its last snapshot. A connection without a valid token is
+  refused (403 at the handshake); a client that cannot take a message within 5 s is closed with 1013 and
+  never holds up other clients or `/state`.
 - `agent-token-required` `mlc-agent` refuses to start (non-zero exit, `mlc-agent: MLC_TOKEN ...`) when
   `MLC_TOKEN` is unset or shorter than 32 characters.
 
 ## How to get to it (user POV)
 
 - `GET /state` on the agent with `Authorization: Bearer <MLC_TOKEN>`.
+- `WS /ws/state` on the agent with the same header (the dashboard's live view).
 
 ## Driving it with mlc-verify
 
@@ -35,6 +41,12 @@ Preconditions:
   `curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:$PORT/state` prints `401`, as does the same call with
   `-H 'Authorization: Bearer wrong'`. `grep -c "$(cat /tmp/mlc-verify/current/token)" /tmp/mlc-verify/current/agent.log`
   prints `0`.
+- **Stream.** After a `hunt` launch, `mlc-verify ws /ws/state ws-state-hunt 5` prints
+  `received=5 statuses=['ok'] without_token=403`; the evidence holds five messages with distinct
+  `snapshot.ts`, `snapshot.bot.live_mode` `false`.
+- **Stream, bot lost.** Kill the bot's process group (`pids.bot` in `/tmp/mlc-verify/current/run.json`,
+  `kill -TERM -- -<pid>`), then `mlc-verify ws /ws/state ws-state-bot-lost 2` prints
+  `statuses=['ok', 'stale']`: the stale push arrives without any new snapshot.
 - **No token, no agent.** `env -u MLC_TOKEN MLC_PORT=0 uv run mlc-agent` exits non-zero with
   `mlc-agent: MLC_TOKEN is not set`; `MLC_TOKEN=abc uv run mlc-agent` exits with `too short`.
 - **Dead-man and state file.** `mlc-verify launch hunt 2`, then `mlc-verify contract contract-check-hunt`.
@@ -42,6 +54,9 @@ Preconditions:
   are `PASS`.
 
 ## Gotchas
+
+- The stream sends only on change; with the fake bot at `--rate 10` that is about 10 messages a second.
+  A quiet stream is not a lost one: read `snapshot.ts` for the age of what you see.
 
 - `mlc-verify launch` writes a fresh token per run (mode 0600) and never prints it; read it from the
   run dir if you need curl.

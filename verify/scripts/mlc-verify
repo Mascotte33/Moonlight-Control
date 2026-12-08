@@ -144,6 +144,26 @@ def post(path: str, body: str, name: str) -> None:
     print(f"evidence: {out}")
 
 
+def ws(path: str, name: str, count: str = "5") -> None:
+    from websockets.exceptions import InvalidStatus
+    from websockets.sync.client import connect
+
+    m = meta()
+    url = f"ws://127.0.0.1:{m['port']}{path}"
+    with connect(url, additional_headers={"Authorization": f"Bearer {token(m)}"}) as sock:
+        messages = [json.loads(sock.recv(timeout=10)) for _ in range(int(count))]
+    try:
+        with connect(url):
+            refused = None
+    except InvalidStatus as exc:
+        refused = exc.response.status_code
+    out = EVIDENCE / m["run_id"] / f"{name}.json"
+    record = {"request": f"WS {path}", "at": time.time(), "messages": messages, "without_token_status": refused}
+    out.write_text(json.dumps(record, indent=2))
+    print(f"received={len(messages)} statuses={sorted({x['status'] for x in messages})} without_token={refused}")
+    print(f"evidence: {out}")
+
+
 def cmd(name: str, evidence: str) -> None:
     import zmq
 
@@ -275,6 +295,7 @@ USAGE = """mlc-verify launch [scenario] [pc_silent_after]  start fake bot + agen
 mlc-verify doctor                  read-only health of the current run
 mlc-verify http <path> <name>      GET from the agent, save evidence <name>.json
 mlc-verify post <path> <json> <name> POST JSON to the agent, save status and body as evidence <name>.json
+mlc-verify ws <path> <name> [count] read [count] WebSocket messages with the token, then try without; save evidence
 mlc-verify cmd <command> <name>    send a command.v1 to the bot, save evidence
 mlc-verify serial <name> <line>... talk to a fresh firmware emulator, save transcript
 mlc-verify contract <name>         run mlc-contract-check against this run's bot, save evidence
@@ -294,6 +315,7 @@ def main(argv: list[str]) -> None:
         "doctor": doctor,
         "http": lambda: http(rest[0], rest[1]),
         "post": lambda: post(rest[0], rest[1], rest[2]),
+        "ws": lambda: ws(*rest[:3]),
         "cmd": lambda: cmd(rest[0], rest[1]),
         "serial": lambda: serial(rest[1:], rest[0]),
         "contract": lambda: contract(rest[0]),

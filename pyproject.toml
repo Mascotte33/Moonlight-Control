@@ -9,6 +9,7 @@ dependencies = [
     "pydantic>=2.7",
     "pyzmq>=26",
     "jsonschema>=4.22",
+    "websockets>=13",
 ]
 
 [dependency-groups]
