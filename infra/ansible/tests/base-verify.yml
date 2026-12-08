@@ -117,3 +117,19 @@
         that: (verify_xorg.content | b64decode) is search('Option "' ~ item ~ '" "0"')
         quiet: true
       loop: [BlankTime, StandbyTime, SuspendTime, OffTime]
+
+    - name: Resolve each library mss looks up with find_library
+      ansible.builtin.command: >-
+        python3 -c "import ctypes.util, sys; print(ctypes.util.find_library(sys.argv[1]) or '')" {{ item }}
+      loop: "{{ base_x11_capture_libraries.keys() | list }}"
+      register: verify_capture_libs
+      changed_when: false
+
+    - name: Assert mss finds every X11 and XCB library
+      ansible.builtin.assert:
+        that: item.stdout | length > 0
+        fail_msg: "find_library('{{ item.item }}') found nothing"
+        quiet: true
+      loop: "{{ verify_capture_libs.results }}"
+      loop_control:
+        label: "{{ item.item }}={{ item.stdout }}"

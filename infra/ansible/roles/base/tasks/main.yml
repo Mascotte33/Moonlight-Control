@@ -10,3 +10,6 @@
 
 - name: Never sleep, also with the lid closed
   ansible.builtin.import_tasks: lid_sleep.yml
+
+- name: Let the agent capture the X11 screen
+  ansible.builtin.import_tasks: capture_libs.yml

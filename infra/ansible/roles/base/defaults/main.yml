@@ -11,3 +11,12 @@ base_lightdm_seat_keys:
   - autologin-user-timeout
   - autologin-session
   - user-session
+base_x11_capture_libraries:
+  X11: libx11-6
+  Xfixes: libxfixes3
+  Xrandr: libxrandr2
+  xcb: libxcb1
+  xcb-randr: libxcb-randr0
+  xcb-render: libxcb-render0
+  xcb-shm: libxcb-shm0
+  xcb-xfixes: libxcb-xfixes0
