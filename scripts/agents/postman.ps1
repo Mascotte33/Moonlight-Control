@@ -43,10 +43,7 @@ function Invoke-Action($a, $n, $pr, $facts) {
     switch ($a.do) {
         "message" { Send-Message "postman" $a.ref $a.result $a.reason $link }
         "start-builder" { & (Join-Path $PSScriptRoot "start-builder.ps1") -Issue $n -Round $a.round }
-        "merge" {
-            gh api -X PUT "repos/{owner}/{repo}/pulls/$($pr.number)/merge" -f merge_method=squash | Out-Null
-            if ($LASTEXITCODE -eq 0) { gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/$($pr.headRefName)" | Out-Null }
-        }
+        "merge" { & (Join-Path (Split-Path $PSScriptRoot) "ci/merge-pr.ps1") -Pr $pr.number -Head $pr.headRefOid | Out-Null }
         "update-branch" { gh api -X PUT "repos/{owner}/{repo}/pulls/$($pr.number)/update-branch" | Out-Null; $facts.updated = $LASTEXITCODE -eq 0 }
         "rerun-tester" { Invoke-Rerun $pr "ci.yml" }
         "rerun-ci" { Invoke-Rerun $pr "ci.yml" }

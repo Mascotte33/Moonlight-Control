@@ -58,7 +58,9 @@ PULLS_JQ = (
 
 PULL_JQ = (
     '.[] | select(.number == $n) | {mergeable: (if .mergeable == "MERGEABLE" then true '
-    'elif .mergeable == "CONFLICTING" then false else null end)}'
+    'elif .mergeable == "CONFLICTING" then false else null end), '
+    'state: (.state // "open"), draft: .isDraft, labels: [.labels[]? | {name}], '
+    "head: {ref: .headRefName, sha: .headRefOid}}"
 )
 
 
@@ -100,7 +102,7 @@ HELD_JQ = "[[.[] | {number, title, html_url: .url}]]"
 
 def build_stack(tmp_path):
     bin_dir = tmp_path / "bin"
-    scripts = tmp_path / "scripts"
+    scripts = tmp_path / "agents"
     data = tmp_path / "data"
     state = tmp_path / "state"
     for d in (bin_dir, scripts, data, state):
@@ -125,7 +127,8 @@ def build_stack(tmp_path):
         shutil.copy(AGENTS / name, scripts / name)
     shutil.copy(AGENTS / "read-exits.sh", scripts / "read-exits.sh")
     (tmp_path / "ci").mkdir()
-    shutil.copy(ROOT / "scripts" / "ci" / "verdict.py", tmp_path / "ci" / "verdict.py")
+    for name in ("verdict.py", "merge-pr.ps1"):
+        shutil.copy(ROOT / "scripts" / "ci" / name, tmp_path / "ci" / name)
     (scripts / "start-builder.ps1").write_text(
         f'param($Issue, $Round = 0)\nAdd-Content "{data}/started.txt" "$Issue $Round"\n'
         f'if (Test-Path "{data}/restart-crashes") {{ Add-Content "{data}/exits.txt" "$Issue 1" }}\n'
@@ -140,7 +143,7 @@ def build_stack(tmp_path):
         'n="${a#*/pulls/}"; n="${n%%/*}"; n="${n%%\\?*}"\n'
         'case "$a" in\n'
         f'  *"-X PUT"*"/merge"*) [ -e "{data}/merge-fails" ] && exit 1; '
-        f'echo "$n" >> "{data}/merged.txt";;\n'
+        f'echo "$n" >> "{data}/merged.txt"; echo "$a" >> "{data}/merge-args.txt";;\n'
         f'  *"-X DELETE"*"/labels/in-progress"*) n="${{a#*/issues/}}"; '
         f'echo "${{n%%/*}}" >> "{data}/released.txt";;\n'
         f'  *"-X DELETE"*) echo "${{a##*/heads/}}" >> "{data}/deleted.txt";;\n'
@@ -154,7 +157,8 @@ def build_stack(tmp_path):
         f'  *"/pulls/"*) [ -e "{data}/gh-down" ] && exit 1; '
         f'if [ -s "{data}/view.json" ]; then jq "$VIEW_JQ" "{data}/view.json"; '
         f'else jq --argjson n "$n" "$PULL_JQ" "{data}/prs.json"; fi;;\n'
-        f'  *"/commits/"*"/check-runs"*) h="${{a#*/commits/}}"; '
+        f'  *"/commits/"*"/check-runs"*) [ -e "{data}/checks-down" ] && exit 1; '
+        f'h="${{a#*/commits/}}"; '
         f'jq --arg h "${{h%%/*}}" "$RUNS_JQ" "{data}/prs.json";;\n'
         f'  *"/actions/runs?head_sha="*) h="${{a#*head_sha=}}"; '
         f'jq --arg h "${{h%%&*}}" "$WORKFLOW_RUNS_JQ" "{data}/prs.json";;\n'
@@ -406,7 +410,8 @@ def _postman_checkout(tmp_path, scripts):
     for f in scripts.iterdir():
         shutil.copy(f, agents / f.name)
     (repo / "scripts" / "ci").mkdir()
-    shutil.copy(ROOT / "scripts" / "ci" / "verdict.py", repo / "scripts" / "ci" / "verdict.py")
+    for name in ("verdict.py", "merge-pr.ps1"):
+        shutil.copy(ROOT / "scripts" / "ci" / name, repo / "scripts" / "ci" / name)
     _git(repo, "init", "-q", "-b", "main")
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "add", ".")
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one")

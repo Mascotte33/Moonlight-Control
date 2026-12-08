@@ -30,12 +30,17 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   nesting depth, so a green PR with a matching APPROVE and PASS is merged in one run (Windows PowerShell 5.1 too).
 - `polling-rest` the postman and `start-builder.ps1` poll GitHub only through `gh api repos/...` (REST):
   `get-open-prs.ps1` builds the open PR list (pulls, commits, comments, check-runs), merge is
-  `PUT pulls/N/merge` then branch delete, update-branch and the needs-human issue list are REST too, so the
+  `merge-gate` (`PUT pulls/N/merge` then branch delete), update-branch and the needs-human issue list are REST too, so the
   shared GraphQL budget is spent only on `gh project` calls. A failing PR list exits the run with 1; a failed merge
   keeps the branch.
 - `board-sync-cache` `board-sync.ps1` reads issues over REST and hashes issues, PRs and running builders into
   `boardSig` in `postman.json`; unchanged state skips every `gh project` call, a failed sync clears the hash so the
   next run retries.
+- `merge-gate` `scripts/ci/merge-pr.ps1 -Pr <n> [-Head <sha>]` is the one merge path of the postman and the Lead. It
+  squash merges only an open, non-draft PR without `needs-human` whose head SHA has green CI (the `ci-colour.ps1`
+  rule), `REVIEW: APPROVE` and `FUNCTIONAL-TEST: PASS` or `SKIPPED` (the `verdict.py` rule). It sends the judged SHA
+  with the merge, so a head that moves in between is refused by GitHub, then deletes the branch. Anything else,
+  including a failed `gh` read, exits 1 with `merge-pr: PR #n not merged: <reason>`. Builders are denied running it.
 - `escalation-policy` `escalation.ps1` is the pure rule (plain data in, `set`, `actions` and `need` out; no gh,
   wsl or files) and `postman.ps1` only runs what it returns. Per PR: green with APPROVE and PASS/SKIPPED and no
   `needs-human` merges; an unknown verdict stalls once per head; a judged branch behind main is updated first
@@ -102,6 +107,9 @@ Preconditions:
 
 - **All cases.** `uv run pytest -q tests/test_functional_postman_*.py` (PowerShell 5.1 or pwsh required).
 - **Finished issues.** `uv run pytest -q tests/test_functional_postman_done_issues.py`: no `STALLED`, label released.
+- **Merge gate.** `uv run pytest -q tests/test_merge_pr.py` runs `merge-pr.ps1` against a fake `gh`: red CI, a
+  missing verdict and the passing case.
+- **By hand.** `powershell -File scripts/ci/merge-pr.ps1 -Pr <n>` from the repo checkout (Lead or owner only).
 - **Escalation policy.** `uv run pytest -q tests/test_escalation_policy.py` drives `escalation.ps1` and
   `ci-colour.ps1` with plain data and an empty `PATH`.
 - **Safety.** `mlc-verify http /state lead-inbox-state`; `live_mode` is `false`.
