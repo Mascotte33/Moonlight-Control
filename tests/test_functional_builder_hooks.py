@@ -1,11 +1,13 @@
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 LINT = ROOT / "scripts/hooks/lint-edited.sh"
@@ -253,3 +255,27 @@ def test_stop_hook_skips_in_github_actions_even_when_tests_fail(tmp_path):
     r = _run(STOP, tmp_path, env, cwd=_repo(tmp_path, True))
     assert r.returncode == 0
     assert "red" not in r.stderr
+
+
+def _ci_suite():
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    runs = [s.get("run", "") for s in ci["jobs"]["python"]["steps"]]
+    return [r for r in runs if r.startswith("uv run ")]
+
+
+def test_stop_hook_runs_exactly_the_ci_suite_commands(tmp_path):
+    log = tmp_path / "args"
+    env = _env(tmp_path, f'echo "uv $*" >> {log}\nexit 0\n')
+    udevadm = tmp_path / "bin" / "udevadm"
+    udevadm.write_text("#!/bin/sh\nexit 0\n")
+    udevadm.chmod(0o755)
+    r = _run(STOP, tmp_path, env, cwd=_repo(tmp_path, True))
+    assert r.returncode == 0
+    assert log.read_text().splitlines() == _ci_suite()
+
+
+def test_builder_prompt_names_exactly_the_ci_suite_commands():
+    script = (ROOT / "scripts/agents/start-builder.ps1").read_text()
+    line = next(x for x in script.splitlines() if x.startswith("$newest, $every, $suite ="))
+    own_repo_suite = re.findall(r'"([^"]*)"', line.split("else", 1)[1])[-1]
+    assert own_repo_suite.split(" && ") == _ci_suite()

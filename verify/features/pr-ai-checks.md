@@ -119,6 +119,10 @@ Preconditions:
 - **Reviewer test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k reviewer_prompts` pins both prompts.
 - **Parallel suite.** CI's `python` job runs `uv run pytest -q -n auto` (pytest-xdist); plain `uv run pytest -q` stays serial.
   Both print the same passed and skipped counts; `uv run pytest -q tests/test_ci_parallel_pytest.py` pins the wiring.
+- **Builder suite.** The builder stop hook (`scripts/hooks/stop-check.sh`) and the rebase-round prompt of
+  `start-builder.ps1` run the `uv run` commands of CI's `python` job; the hook only adds `-k "not udevadm_verify"`
+  where `udevadm verify` is missing. `uv run pytest -q tests/test_functional_builder_hooks.py -k ci_suite` fails if
+  they differ. By hand: `echo '{}' | bash scripts/hooks/stop-check.sh; echo $?` prints `0` on a green tree.
 - **Lint.** `uv run actionlint` passes.
 - **Safety.** `mlc-verify http /state ai-checks-state`; `live_mode` is `false`.
 
