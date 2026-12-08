@@ -48,7 +48,7 @@ def screenshot_router(capture: Capture = capture_screen) -> APIRouter:
             png = capture()
         except ScreenshotUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-        except Exception as exc:  # noqa: BLE001 - any capture failure must become a 503, never kill the agent
+        except Exception as exc:
             log.warning("screenshot capture failed: %r", exc)
             raise HTTPException(
                 status_code=503, detail=f"capture failed: {type(exc).__name__}"
