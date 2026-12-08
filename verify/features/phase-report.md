@@ -10,7 +10,6 @@ The phase report is generated from `metrics.jsonl`, not written by hand: README 
 - `report-changes` the process changes log in `docs/plan.md` (date, phase, change, metric it should move).
 - `report-review` `docs/phase-<N>/index.html` rendered from `scripts/ci/review-page.html` and `data.json`.
 - `report-idempotent` a second run changes no file.
-
 - `report-fix-rounds` `fix_rounds` in a `metrics.jsonl` row counts non-merge, non-bot commits written after a
   PASS, FAIL, APPROVE or CHANGES-REQUESTED verdict (commits after the same verdict are one round);
   `functional_fail` counts each tested head with a FAIL once, never a carried-over copy. If GitHub does not
