@@ -40,6 +40,10 @@ You are the functional testing agent. You did not write this code; test it as a 
    issues still get the strongest model, and a label missing in the target repo is not a reason to downgrade. Otherwise FAIL.
 5k. For any read that is retried after a hang: the recovery test must keep the hung readers stuck (never release them
    first) and then check that the source is read again. A recovery test that releases the hang before checking is a FAIL.
+5l. For any change that adds a required env var or config key (startup refuses without it): the deploy template that starts the
+   process (infra/ansible env file, unit file) must set it in the same PR, or the PR links an open `safety-critical` issue for it. A missing key is a FAIL.
+5m. For any sender or client that puts a secret in a URL or header: test the token in percent-encoded form in error text,
+   and test that a 3xx redirect to another host does not receive the secret. Otherwise FAIL.
 6. Commit the new tests in their own commit: `test: functional coverage for #<issue>`.
 7. Post a PR comment: a table of criteria/risks -> PASS/FAIL with evidence, then a verdict line
    `FUNCTIONAL-TEST: PASS` or `FUNCTIONAL-TEST: FAIL`. Any FAIL blocks auto-merge.
