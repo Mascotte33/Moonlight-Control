@@ -11,6 +11,21 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-09 — New required agent env var missing from the Ansible env file (PR #158)
+- What happened: `mlc-agent` now refuses to start without `MLC_TOKEN`, but the Ansible agent env file on main still writes only `MLC_BIND`, so the next worker deploy would crash-loop the agent. The first CI run also failed `test_no_secrets_and_read_only_token` because the nightly HIL token used `secrets.token_urlsafe`, which that test flags. One fix round.
+- Root cause: The startup requirement was added in code and tested there, but no check compared it with the deploy template that starts the process.
+- Prevention: check added to skill functional-test (step 5l: every new required env var must appear in the deploy template or link an open `safety-critical` issue); a test-level check is a follow-up because it would fail on main today.
+
+## 2026-12-09 — Secret-in-URL sender needed redirect and error-text checks (PR #159)
+- What happened: The Telegram sender puts the bot token in the request URL. The reviewer's non-blocking findings were that a percent-encoded token would survive `_redact`, and that urllib follows redirects, so a misconfigured API URL could send the token to another host. The metrics row logged one blocking finding, but the only CHANGES-REQUESTED verdict was the reviewer's no-verdict fallback. The functional test covered only the plain token in logs.
+- Root cause: Secret-leak tests checked one literal form of the token, and no test covered redirects for a secret carried in a URL.
+- Prevention: check added to skill functional-test (step 5m: secrets in URLs are tested in percent-encoded form in error text and across redirects); the redirect test is a follow-up because it would fail on the current sender.
+
+## 2026-12-09 — Functional tester FAILed an unfinished full-suite run; step-5g test crashed on a moved anchor (PR #150)
+- What happened: The tester ran the full suite in the foreground, hit its time limit, and posted FAIL with no result, so the PR needed a fix round to get a verdict. The reviewer also noted that the docs test splits on the step label and raises a bare IndexError if the step is renumbered.
+- Root cause: The docs tests read skill steps by splitting on the label with no readable failure, so a moved step looked like a crash rather than a lost rule.
+- Prevention: test added (tests/test_self_improvement_docs.py: test_functional_skill_step_anchors_fail_readably, which asserts each pinned step label is present with a message).
+
 ## 2026-12-08 — Recovery test released the hung readers first, so a source stuck for good stayed unreadable (PR #209)
 - What happened: After 4 hung state reads, the agent never read a restored `state.json` again, so `/health`, `/state` and the alert watcher stayed `unreadable` until restart. The builder's recovery test released the stuck readers before checking recovery, so it passed. The tester's functional test caught it in the fix round.
 - Root cause: The recovery test proved recovery only for readers that finish, not for a source that stays stuck, which is the case that matters.

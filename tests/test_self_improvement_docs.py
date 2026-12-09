@@ -240,6 +240,26 @@ def test_every_signal_handler_has_a_sigterm_test() -> None:
         assert covered, f"{path.relative_to(ROOT)} installs a signal handler with no SIGTERM test"
 
 
+def _skill_step(label: str) -> str:
+    text = _skill_text("functional-test")
+    assert f"\n{label}." in text, f"functional-test skill lost step {label}"
+    return text.split(f"\n{label}.")[1].split("\n6.")[0]
+
+
+def test_functional_skill_step_anchors_fail_readably() -> None:
+    for label in ("5g", "5h", "5k", "5l", "5m"):
+        assert _skill_step(label).strip(), f"step {label} is empty"
+
+
+def test_functional_skill_covers_required_config_and_secret_urls() -> None:
+    config = _skill_step("5l")
+    for need in ("env var", "deploy template", "safety-critical", "FAIL"):
+        assert need in config, f"step 5l lost {need!r}"
+    secrets = _skill_step("5m")
+    for need in ("percent-encoded", "redirect", "URL", "FAIL"):
+        assert need in secrets, f"step 5m lost {need!r}"
+
+
 def test_functional_skill_covers_control_layer_stop_holes() -> None:
     step = _skill_text("functional-test").split("\n5g.")[1].split("\n6.")[0]
     for need in ("raise", "`X`", "mid-tick", "new process", "held", "FAIL"):
