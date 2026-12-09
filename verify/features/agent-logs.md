@@ -12,7 +12,7 @@ shell on the machine. The file comes only from `MLC_LOG_FILE` on the agent; no r
 - `logs-utf8` replaces invalid UTF-8 with U+FFFD instead of failing.
 - `logs-missing` is 404 when the file does not exist; 503 when `MLC_LOG_FILE` is unset or the file
   cannot be read.
-- `logs-auth` needs the bearer token like every route except `/health`.
+- `logs-auth` needs the bearer token like every route except `/health` and the static `/dashboard` files.
 
 ## How to get to it (user POV)
 

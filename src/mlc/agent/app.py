@@ -17,6 +17,7 @@ from mlc.agent.bind import BindAddressError, allowed_bind_host
 from mlc.agent.bot_socket import BotSocket
 from mlc.agent.bounded_read import BoundedRead
 from mlc.agent.command import command_router
+from mlc.agent.dashboard_route import mount_dashboard
 from mlc.agent.logs import log_file_from_env, logs_router
 from mlc.agent.screenshot import Capture, capture_screen, screenshot_router
 from mlc.agent.state_ws import state_ws_router
@@ -83,6 +84,7 @@ def create_app(
     app.include_router(logs_router(log_file))
     app.include_router(screenshot_router(screenshot_capture))
     app.include_router(state_ws_router(state_payload, stream_interval_s, stream_send_timeout_s))
+    mount_dashboard(app)
 
     @app.get("/health")
     def health() -> dict:

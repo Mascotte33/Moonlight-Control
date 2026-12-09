@@ -1,0 +1,5 @@
+body { font-family: system-ui, sans-serif; margin: 2rem; color: #1b1b1b; background: #f6f6f4; }
+form, section { max-width: 28rem; display: grid; gap: 0.5rem; }
+input, button { font: inherit; padding: 0.4rem 0.6rem; }
+#error { color: #a4161a; }
+[hidden] { display: none !important; }

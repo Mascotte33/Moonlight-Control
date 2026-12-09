@@ -16,7 +16,7 @@ a shell or VNC on the machine. Capture is read-only through `mss`; no input libr
   server); the capture runs on its own daemon thread, never on the request thread pool.
 - `screenshot-busy` is `503 {"detail": "capture busy"}` at once while an earlier capture is still running;
   at most one capture runs at a time, so hung captures cannot block `/command` (estop) or agent exit.
-- `screenshot-auth` needs the bearer token like every route except `/health`.
+- `screenshot-auth` needs the bearer token like every route except `/health` and the static `/dashboard` files.
 
 ## How to get to it (user POV)
 

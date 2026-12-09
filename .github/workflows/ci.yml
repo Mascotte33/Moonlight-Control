@@ -27,6 +27,10 @@ jobs:
       - run: uv sync
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - name: Install Playwright chromium
+        run: |
+          uv run playwright install chromium
+          if sudo -n true 2>/dev/null; then uv run playwright install-deps chromium; fi
       - run: uv run pytest -q -n auto
   ansible:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
@@ -55,6 +59,11 @@ jobs:
         run: uv run ansible-galaxy collection install -r requirements.yml
       - if: steps.infra.outputs.changed == 'true'
         run: uv run ansible-lint
+      - if: steps.infra.outputs.changed == 'true'
+        name: Install Playwright chromium
+        run: |
+          uv run playwright install chromium
+          if sudo -n true 2>/dev/null; then uv run playwright install-deps chromium; fi
       - if: steps.infra.outputs.changed == 'true'
         run: uv run pytest -q tests
       - if: steps.infra.outputs.changed == 'true'

@@ -1,0 +1,117 @@
+import os
+import secrets
+import shutil
+import socket
+import subprocess
+import sysconfig
+import tempfile
+import time
+from contextlib import ExitStack
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+import pytest
+from playwright.sync_api import sync_playwright
+
+DEADLINE_S = 20.0
+
+
+@dataclass
+class Stack:
+    url: str
+    token: str
+    logs: list[Path]
+
+
+def script(name):
+    path = shutil.which(name, path=sysconfig.get_path("scripts"))
+    assert path, f"{name} is not installed; run `uv sync`"
+    return path
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def start(stack, argv, env, log):
+    sink = stack.enter_context(log.open("w"))
+    proc = subprocess.Popen(argv, env=env, stdout=sink, stderr=subprocess.STDOUT)  # noqa: S603 - fixed argv from this fixture, no shell
+
+    def stop():
+        proc.terminate()
+        try:
+            proc.wait(5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(5)
+
+    stack.callback(stop)
+    return proc
+
+
+def wait_healthy(url, procs, logs):
+    deadline = time.monotonic() + DEADLINE_S
+    while time.monotonic() < deadline:
+        for proc, log in zip(procs, logs, strict=True):
+            assert proc.poll() is None, log.read_text()
+        try:
+            if httpx.get(f"{url}/health", timeout=1).json()["bot"] == "ok":
+                return
+        except httpx.TransportError:
+            pass
+        time.sleep(0.05)
+    raise AssertionError("fake bot and agent did not become healthy")
+
+
+@pytest.fixture
+def dashboard_stack():
+    root = Path(tempfile.mkdtemp(prefix="mlc", dir="/tmp"))  # noqa: S108 - AF_UNIX socket paths are limited to 107 bytes
+    token = secrets.token_hex(32)
+    port = free_port()
+    url = f"http://127.0.0.1:{port}"
+    dropped = ("MLC_", "DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(dropped)}
+    env |= {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
+    agent_env = env | {
+        "MLC_BIND": "127.0.0.1",
+        "MLC_PORT": str(port),
+        "MLC_TOKEN": token,
+        "MLC_STATE_FILE": str(root / "state.json"),
+        "MLC_COMMAND_ENDPOINT": f"ipc://{root}/command",
+    }
+    bot = [
+        script("mlc-fake-bot"),
+        "--scenario=hunt",
+        "--rate=20",
+        f"--state-endpoint=ipc://{root}/telemetry",
+        f"--command-endpoint=ipc://{root}/command",
+        f"--state-file={root / 'state.json'}",
+    ]
+    logs = [root / "bot.out", root / "agent.out"]
+    with ExitStack() as stack:
+        stack.callback(shutil.rmtree, root, ignore_errors=True)
+        procs = [
+            start(stack, bot, env, logs[0]),
+            start(stack, [script("mlc-agent")], agent_env, logs[1]),
+        ]
+        wait_healthy(url, procs, logs)
+        yield Stack(url, token, logs)
+
+
+@pytest.fixture
+def browser_page():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        context = browser.new_context()
+        page = context.new_page()
+        console = []
+        page.on("console", lambda msg: console.append(msg.text))
+        page.console_lines = console
+        try:
+            yield page
+        finally:
+            context.close()
+            browser.close()
