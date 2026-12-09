@@ -24,13 +24,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-      - run: uv sync
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - name: Install Playwright chromium
-        run: |
+      - run: |
+          uv sync
           uv run playwright install chromium
           if sudo -n true 2>/dev/null; then uv run playwright install-deps chromium; fi
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
       - run: uv run pytest -q -n auto
   ansible:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
@@ -54,16 +53,14 @@ jobs:
       - if: steps.infra.outputs.changed == 'true'
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - if: steps.infra.outputs.changed == 'true'
-        run: uv sync
+        run: |
+          uv sync
+          uv run playwright install chromium
+          if sudo -n true 2>/dev/null; then uv run playwright install-deps chromium; fi
       - if: steps.infra.outputs.changed == 'true'
         run: uv run ansible-galaxy collection install -r requirements.yml
       - if: steps.infra.outputs.changed == 'true'
         run: uv run ansible-lint
-      - if: steps.infra.outputs.changed == 'true'
-        name: Install Playwright chromium
-        run: |
-          uv run playwright install chromium
-          if sudo -n true 2>/dev/null; then uv run playwright install-deps chromium; fi
       - if: steps.infra.outputs.changed == 'true'
         run: uv run pytest -q tests
       - if: steps.infra.outputs.changed == 'true'
