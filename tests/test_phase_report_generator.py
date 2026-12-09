@@ -129,6 +129,12 @@ def test_readme_section_replaced_in_place():
     assert report_readme.replace_section(out, section) == out
 
 
+def test_readme_section_hides_cost_when_all_zero():
+    free = [row(1, "2026-11-24", 1, 4, False), row(5, "2026-12-10", 2, 0, True)]
+    section = report_readme.render_section(report_data.build(free, CHANGES))
+    assert "Cost $" not in section and "cost.svg" not in section and "builder $" not in section
+
+
 def test_malformed_input_rows_are_skipped():
     rows = report_data.read_rows('not json\n[1]\n{"merged_at": 5}\n' + json.dumps(ROWS[0]))
     assert len(rows) == 1

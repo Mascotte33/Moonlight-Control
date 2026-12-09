@@ -17,6 +17,14 @@ flowchart LR
 pause and estop releases all inputs; `live_mode` is false in every automated run; services bind only to
 127.0.0.1 or the Tailscale IP. [`contract/`](contract/) is the only coupling to the bot repo.
 
+## Conclusions so far
+
+Can AI agents build, test and ship this while a human only decides? **For code, yes. For real hardware, not proven yet.**
+- Phase 3 meets all four quality targets (see the table below), with 129 PRs merged across phases 1 to 3.
+- The first phase was the worst: agents spent most effort fixing their own pipeline. Fix rounds fell from 2.8 to 0.2 per PR.
+- What worked: small concrete issues, fresh short sessions, a test or rule after every mistake, an independent review.
+- What is still open: a real worker (#148), a real Telegram alert, and whether the phase 3 cost fixes cut cost. Phase 4 will show it.
+
 ## Status
 
 **Phases 0 to 3 are done. Phase 4 (dashboard) is not started.** Full plan: [docs/plan.md](docs/plan.md).
@@ -108,6 +116,7 @@ The tester and reviewer workflows need the repository secret `CLAUDE_CODE_OAUTH_
 | Cost, USD | about 192 (to 1 Dec) | about 63 | about 81 | |
 
 How to read it:
+- Phase 1 cost covers the 65 PRs merged until 1 Dec; the PR count covers all 84.
 - Phase 3 fix rounds and FAILs are counted more strictly since #195, so they are **not comparable** with phases 1 and 2.
 - Cost is the API list-price equivalent, not a subscription bill. Each phase was measured with a slightly different
   method, so compare the order of magnitude only.
@@ -212,49 +221,7 @@ pie title Cost per agent, phase 1 (USD)
 
 Not priced: about 2.0M Haiku tokens.
 
-![Cost per agent split by token type](docs/phase-1/cost.svg)
-
-![Context before the first word per agent](docs/phase-1/start.svg)
-
-**What fills the context** (estimate from character counts, without system prompt, thinking and images).
-
-![What fills the context per agent](docs/phase-1/context.svg)
-
-**10 most expensive sessions.**
-
-| Session | Cost | Requests | Peak context |
-| --- | --- | --- | --- |
-| Chats and other sessions (77ddd4b1) | $63.26 | 1242 | 169k |
-| Chats and other sessions (80ee8edd) | $30.80 | 525 | 169k |
-| Chats and other sessions (47868956) | $10.96 | 442 | 167k |
-| Builder #103 (c0e9758e) | $8.39 | 161 | 218k |
-| Builder #79 (2ce89adb) | $5.42 | 118 | 176k |
-| Chats and other sessions (2b4e7ad0) | $5.28 | 123 | 166k |
-| Chats and other sessions (3e2ea09d) | $4.70 | 182 | 167k |
-| Builder #98 (b791bbee) | $3.97 | 87 | 143k |
-| Chats and other sessions (faae9b03) | $3.63 | 193 | 166k |
-| Builder #60 (7714a8af) | $3.42 | 67 | 104k |
-
-**Repository map at the end of phase 1** (305 files, 23125 lines; 7 files removed during the phase). Dot colour: green new in phase 1, orange changed, grey unchanged. Changes are commits in the phase; reads count only the Read tool, so they are low.
-
-**[Open the interactive review](https://mascotte33.github.io/Moonlight-Control/phase-1/)**: zoom the map, collapse folders, click a file to read it.
-
-[![Repository map, top level](docs/phase-1/repo-map.svg)](https://mascotte33.github.io/Moonlight-Control/phase-1/)
-
-**Hot files** (lines times changes plus reads).
-
-| File | Lines | Changes | Reads |
-| --- | --- | --- | --- |
-| tests/test_functional_postman.py | 1960 | 17 | 25 |
-| scripts/agents/panel.html | 565 | 9 | 3 |
-| scripts/agents/postman.ps1 | 194 | 17 | 10 |
-| infra/ansible/tests/test_tailscale_role.py | 390 | 6 | 2 |
-| tests/test_pr_gate_functional.py | 383 | 6 | 2 |
-| scripts/agents/write-panel.ps1 | 285 | 7 | 0 |
-| tests/test_ai_job_triggers.py | 241 | 6 | 2 |
-| .claude/agents/lead.md | 84 | 6 | 15 |
-| .github/workflows/functional-test.yml | 102 | 14 | 3 |
-| verify/features/lead-inbox.md | 103 | 12 | 3 |
+**[Open the interactive review of phase 1](https://mascotte33.github.io/Moonlight-Control/phase-1/)**: repository map, hot files and the most expensive sessions.
 
 **Optimization strategy, biggest lever first.**
 1. Chats are 65% of the cost: start a new session after each topic and compact earlier (threshold lowered to 150k on 2 Dec).
@@ -274,7 +241,7 @@ Not priced: about 2.0M Haiku tokens.
 </details>
 
 <details>
-<summary>Generated numbers, charts and process change log</summary>
+<summary>Generated numbers and charts</summary>
 
 Written by `python scripts/ci/report-generate.py metrics.jsonl` from branch `agent-data`. The cost columns show 0
 because per-run cost is not recorded there yet; use the cost tables above.
@@ -283,56 +250,24 @@ because per-run cost is not recorded there yet; use the cost tables above.
 
 ### Generated phase report
 
-|  | PRs | First-run green | Fix rounds | Per PR | Blocking | FAIL | Cost $ |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Phase 1 | 84 | 72 of 84 | 234 | 2.8 | 278 | 36 | 0 |
-| Phase 2 | 8 | 7 of 8 | 10 | 1.2 | 2 | 1 | 0 |
-| Phase 3 | 37 | 34 of 37 | 7 | 0.2 | 5 | 4 | 0 |
-| Since 2026-11-30 | 81 | 76 of 81 | 70 | 0.9 | 22 | 9 | 0 |
+|  | PRs | First-run green | Fix rounds | Per PR | Blocking | FAIL |
+| --- | --- | --- | --- | --- | --- | --- |
+| Phase 1 | 84 | 72 of 84 | 234 | 2.8 | 278 | 36 |
+| Phase 2 | 8 | 7 of 8 | 10 | 1.2 | 2 | 1 |
+| Phase 3 | 39 | 36 of 39 | 7 | 0.2 | 5 | 4 |
+| Since 2026-11-30 | 83 | 78 of 83 | 70 | 0.8 | 22 | 9 |
 
 **Phase 2 vs phase 3**
 
 | Metric | Phase 2 | Phase 3 | Difference |
 | --- | --- | --- | --- |
-| PRs | 8 | 37 | +29 |
+| PRs | 8 | 39 | +31 |
 | First-run green % | 88 | 92 | +4 |
 | Fix rounds per PR | 1.2 | 0.2 | -1 |
 | Blocking findings | 2 | 5 | +3 |
 | Functional FAIL | 1 | 4 | +3 |
-| builder $ | 0 | 0 | +0 |
-| lead $ | 0 | 0 | +0 |
-| reviewer $ | 0 | 0 | +0 |
-| tester $ | 0 | 0 | +0 |
 
 ![Quality per day](docs/report/quality.svg)
-
-![Cost per agent per phase](docs/report/cost.svg)
-
-**Process changes**
-
-| Date | Phase | Change | Metric it should move |
-| --- | --- | --- | --- |
-| 2026-12-08 | 3 | #198 each fix round starts a fresh short session | cost per agent run |
-| 2026-12-08 | 3 | #196 PR branch updates only when about to merge | CI runner minutes |
-| 2026-12-08 | 3 | #195 metrics count only real fix rounds and non-carried FAILs | fix rounds per PR |
-| 2026-12-08 | 3 | #193 a reviewer run without a verdict is INFRA with one rerun | functional FAIL per PR |
-| 2026-12-08 | 3 | #190 builder stop hook runs the exact CI test command | first-run green rate |
-| 2026-12-08 | 3 | #184 Moonlight repo issues are dispatched to builders | cost per agent run |
-| 2026-12-08 | 3 | #182 tester cites green CI instead of re-running the suite | functional FAIL per PR |
-| 2026-12-07 | 2 | #147 postman tells the Lead when the owner answers a needs-human item | issue to merge time |
-| 2026-12-07 | 2 | #141 contract conformance check that runs against any bot | contract defects found before merge |
-| 2026-12-07 | 1 | #132 postman pauses builders at the usage limit | infra failures |
-| 2026-12-07 | 1 | #131 CI reruns on an INFRA tester verdict | fix rounds per PR |
-| 2026-12-07 | 1 | #129 shorter command output for agents | cost per agent run |
-| 2026-12-06 | 1 | #127 record human interventions, finding types, infra failures | human interventions per PR |
-| 2026-12-06 | 1 | #115 phase report generated from metrics | time to compare phases |
-| 2026-12-01 | 1 | #106 pr-metrics ignores skipped draft CI runs | first-run green rate |
-| 2026-12-01 | 1 | #103 CI runs once per PR when it turns ready | CI runner minutes |
-| 2026-12-01 | 1 | #98 escalation policy split from postman I/O | fix rounds per PR |
-| 2026-12-01 | 1 | #96 gate decides which AI step runs; `if:` predicates removed from YAML | fix rounds per PR |
-| 2026-12-01 | 1 | #99 agent scripts use REST (`gh api`) and pin `wsl -d Ubuntu-24.04` | fix rounds per PR |
-| 2026-12-01 | 1 | #97 pr-gate is the sole judge of verdict freshness | fix rounds per PR |
-| 2026-12-01 | 1 | #77 CI VM as code | fix rounds per PR |
 
 <!-- phase-report:end -->
 
