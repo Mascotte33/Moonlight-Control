@@ -19,13 +19,35 @@
     group: root
     mode: "0755"
 
+- name: Load the agent token from Ansible Vault
+  ansible.builtin.include_vars:
+    file: "{{ tailscale_vault_file }}"
+  vars:
+    tailscale_vault_file: >-
+      {{ lookup('ansible.builtin.first_found',
+      [playbook_dir ~ '/secrets/vault.yml', playbook_dir ~ '/secrets/empty.yml'],
+      skip=True) }}
+  when: tailscale_agent_token | length == 0 and tailscale_vault_file | length > 0
+  no_log: true
+
+- name: Require an agent token the agent accepts
+  ansible.builtin.assert:
+    that:
+      - tailscale_agent_token | string is regex('[!-~]{32,}', match_type='fullmatch')
+    fail_msg: >-
+      tailscale_agent_token is missing, shorter than 32 characters or not ASCII without spaces;
+      put `openssl rand -hex 32` in vault_mlc_agent_token (Ansible Vault)
+    quiet: true
+
 - name: Bind the agent to the Tailscale IP only
   ansible.builtin.copy:
     dest: "{{ tailscale_agent_env_file }}"
-    content: "MLC_BIND={{ tailscale_ip.stdout }}\n"
+    content: "MLC_BIND={{ tailscale_ip.stdout }}\nMLC_TOKEN={{ tailscale_agent_token }}\n"
     owner: root
     group: root
-    mode: "0644"
+    mode: "0600"
+  diff: false
+  no_log: true
 
 - name: Expose the Tailscale IP to later roles
   ansible.builtin.set_fact:

@@ -1,2 +1,3 @@
 ---
 tailscale_authkey: "{{ vault_tailscale_authkey | default('') }}"
+tailscale_agent_token: "{{ vault_mlc_agent_token | default('') }}"
