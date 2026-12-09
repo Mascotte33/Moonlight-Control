@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Moonlight Control</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><h1>Moonlight Control</h1></header>
+<main>
+<form id="login" autocomplete="off">
+<label for="token">Agent token</label>
+<input id="token" type="password" autocomplete="off" spellcheck="false" required>
+<button type="submit">Connect</button>
+<p id="error" role="alert" hidden></p>
+</form>
+<section id="board" hidden>
+<p>Bot: <strong id="bot-status">unknown</strong></p>
+<p>Updated: <span id="updated">never</span></p>
+<button id="logout" type="button">Forget token</button>
+</section>
+</main>
+</body>
+</html>

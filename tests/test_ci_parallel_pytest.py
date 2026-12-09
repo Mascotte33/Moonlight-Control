@@ -23,3 +23,14 @@ def test_xdist_is_a_dev_dependency():
 
 def test_plain_pytest_stays_serial():
     assert "addopts" not in _pyproject()["tool"]["pytest"]["ini_options"]
+
+
+def test_every_ci_job_that_runs_the_suite_installs_chromium_first():
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    for name, job in ci["jobs"].items():
+        runs = [s.get("run", "") for s in job["steps"]]
+        suite = [i for i, r in enumerate(runs) if r.startswith("uv run pytest")]
+        if not suite:
+            continue
+        install = [i for i, r in enumerate(runs) if "playwright install chromium" in r]
+        assert install and install[0] < suite[0], f"{name} runs tests/e2e without chromium"

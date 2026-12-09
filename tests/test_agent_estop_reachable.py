@@ -28,6 +28,7 @@ HANG_SOURCES = {
     "/docs": "none",
     "/docs/oauth2-redirect": "none",
     "/redoc": "none",
+    "/dashboard": "none",
 }
 
 

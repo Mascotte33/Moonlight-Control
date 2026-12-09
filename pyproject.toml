@@ -22,6 +22,7 @@ dev = [
     "ansible-lint>=25",
     "actionlint-py>=1.7.12.25",
     "pytest-xdist>=3.6",
+    "playwright>=1.48",
 ]
 
 [project.scripts]
