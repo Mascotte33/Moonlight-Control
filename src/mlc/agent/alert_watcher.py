@@ -4,6 +4,7 @@ import logging
 import queue
 import threading
 from collections.abc import Callable
+from urllib.parse import quote, quote_plus
 
 from mlc.agent.alert_sender import Sender
 from mlc.agent.alerts import AlertTracker
@@ -39,7 +40,16 @@ class AlertDispatcher:
         return True
 
     def _redact(self, text: str) -> str:
-        return text.replace(self._secret, "***") if self._secret else text
+        if not self._secret:
+            return text
+        for form in (
+            self._secret,
+            quote(self._secret, safe=""),
+            quote(self._secret),
+            quote_plus(self._secret),
+        ):
+            text = text.replace(form, "***")
+        return text
 
     def _run(self) -> None:
         while (text := self._queue.get()) is not None:

@@ -13,6 +13,7 @@ per snapshot, and holds a repeat of the same condition for 60 s. Alerts are off 
 - `alerts-blind` a bot that stops publishing sends `agent status stale` once.
 - `alerts-unreadable` a state read that hangs sends `agent status unreadable` once.
 - `alerts-send-failure` an unreachable or slow Telegram logs `alert send failed: <type>` without the token; `/health` still answers.
+- `alerts-no-redirect` a 3xx from the Telegram API is never followed: it logs `alert send failed: HTTPError: HTTP Error <code>`, no second request is made, and the token (plain or percent-encoded) is shown as `***`.
 
 ## How to get to it (user POV)
 
@@ -42,9 +43,18 @@ Preconditions:
   `mlc-verify http /health alerts-health-tg-down` still answers; the agent log has
   `alert send failed: URLError` and `grep -c <token>` on the log is 0.
 
+- **Redirect refused.** Run a second local server that answers every `POST` with `302`, reason
+  `Moved <percent-encoded token>` and `Location: http://127.0.0.1:<target>/bot<token>/sendMessage`, and a target
+  server that logs every request. Launch with `MLC_TELEGRAM_TOKEN='FAKE-test:tok/en+x'` and
+  `MLC_TELEGRAM_API` set to the redirector, `mlc-verify cmd estop alerts-redirect-estop`,
+  `mlc-verify http /health alerts-redirect-health` (`ok`). The agent log has
+  `alert send failed: HTTPError: HTTP Error 302: Moved ***`; the redirector got 1 request, the target 0, and
+  `grep -c` of `tok/en` and `tok%2Fen` on the log are both 0.
+
 ## Gotchas
 
 - `MLC_TELEGRAM_API` only exists to point at a local capture server; a non-http(s) value stops the agent at start.
 - The agent polls the state file every 1 s, so an alert can lag the change by up to 1 s plus the send time.
 - Safety entries seen before a `no_bot`, `invalid` or `unreadable` spell are kept, so the bot coming back with the same entry does not alert again.
+- Redaction covers the token as is and its `quote`, `quote(safe="")` and `quote_plus` forms; a server that echoes only part of the token is not redacted.
 - A full send queue (20) drops the new alert and logs `alert dropped`.

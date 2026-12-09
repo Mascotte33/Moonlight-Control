@@ -12,6 +12,14 @@ DEFAULT_API = "https://api.telegram.org"
 Sender = Callable[[str], None]
 
 
+class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_RefuseRedirects)
+
+
 class TelegramSender:
     def __init__(
         self, token: str, chat_id: str, api: str = DEFAULT_API, timeout_s: float = SEND_TIMEOUT_S
@@ -34,7 +42,7 @@ class TelegramSender:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=self._timeout_s) as resp:  # noqa: S310 - scheme checked in __init__
+        with _OPENER.open(req, timeout=self._timeout_s) as resp:
             resp.read()
 
 
