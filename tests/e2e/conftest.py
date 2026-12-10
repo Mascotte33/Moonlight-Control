@@ -28,6 +28,7 @@ class Stack:
     relaunch_agent: Callable[..., subprocess.Popen] | None = None
     bot: subprocess.Popen | None = None
     firmware_log: Path | None = None
+    log_file: Path | None = None
 
 
 def script(name):
@@ -97,6 +98,7 @@ def run_stack(firmware):
         "MLC_TOKEN": token,
         "MLC_STATE_FILE": str(root / "state.json"),
         "MLC_COMMAND_ENDPOINT": f"ipc://{root}/command",
+        "MLC_LOG_FILE": str(root / "bot.log"),
     }
     bot = [
         script("mlc-fake-bot"),
@@ -128,7 +130,15 @@ def run_stack(firmware):
             return proc
 
         yield Stack(
-            url, token, logs, procs, root / "state.json", relaunch_agent, procs[0], firmware_log
+            url,
+            token,
+            logs,
+            procs,
+            root / "state.json",
+            relaunch_agent,
+            procs[0],
+            firmware_log,
+            root / "bot.log",
         )
 
 
