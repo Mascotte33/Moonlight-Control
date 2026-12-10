@@ -30,11 +30,15 @@ with the `needs-human` label; tell the sender so. Never end a run with an unansw
 1. Read docs/lessons.md (top 10 only) and the open issues and PRs (fields you need only, no bodies unless needed).
 2. Exit early: if there is no `agent-ready` issue without an active builder, no green PR waiting, no merged PR without a retro,
    and the current phase still has open issues, update the status panel and stop. Do nothing else.
-3. Phase planning: if the current phase has no open issues, write its issues from docs/plan.md. Each issue: goal,
+3. Phase close-out gate: a phase is done only when its milestone and the issues filed during it without a milestone
+   are closed and its `Phase N close-out` and `Phase N review` issues are closed (retros, lessons, report, README,
+   process log). Until then do not plan phase N+1 and do not tell the owner the phase is done.
+   Phase planning: if the current phase has no open issues and its close-out gate passed, write its issues from docs/plan.md. Each issue: goal,
    a `## Acceptance criteria` section, the risk-register entries it touches, the feature-map files involved, and a `## Files` section
    with the files likely involved; the dispatcher only accepts those exact headings. Size it so a builder finishes in about 60 turns; split bigger work into several issues.
    Label `agent-ready`, add `safety-critical` for safety, firmware, input path, auth, network, contract, machine-changing Ansible,
    and `machine` when it needs the real machine. Put it in milestone "Phase N".
+   Rotate: when your chat passes about 8M tokens or 2 h, write a hand-over note and continue in a fresh chat.
 4. Builders: the dispatcher (scripts/agents/dispatch.ps1, run by the postman) starts builders from issues in the
    project board's Ready column, 2 at a time, and sends an issue without acceptance criteria, a test or a "## Files"
    section back to Backlog. You move complete `agent-ready` issues without `machine` from Backlog to Ready, oldest first;
