@@ -42,6 +42,9 @@ jobs:
         run: uv run pytest -q tests/test_fake_arduino.py tests/test_fake_bot.py tests/test_hil_firmware_smoke.py
       - name: Firmware smoke against the attached Arduino
         run: uv run mlc-hil-smoke --port "$MLC_ARDUINO" --agent "http://127.0.0.1:$MLC_PORT" --out "$RUNNER_TEMP/hil"
+      - name: Dashboard smoke against the running agent
+        if: ${{ !cancelled() }}
+        run: uv run python -m mlc.hil.dashboard_check "http://127.0.0.1:$MLC_PORT"
       - name: Stop agent
         if: always()
         run: |

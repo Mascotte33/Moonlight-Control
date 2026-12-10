@@ -110,12 +110,19 @@ def health_ok(m: dict) -> bool:
         return False
 
 
+def dashboard_served(m: dict) -> bool:
+    from mlc.hil.dashboard_check import dashboard_problems
+
+    return not dashboard_problems(f"http://127.0.0.1:{m['port']}")
+
+
 def doctor() -> None:
     m = meta()
     checks = {
         "processes alive": alive(m),
         "agent answers on our port, bound to 127.0.0.1": health_ok(m),
         "state file is schema v1 and fresh": state_fresh(m),
+        "dashboard served with its E-STOP button and assets": dashboard_served(m),
     }
     for name, ok in checks.items():
         print(f"{'PASS' if ok else 'FAIL'}  {name}")
@@ -175,7 +182,7 @@ def ws(path: str, name: str, count: str = "5") -> None:
     print(f"evidence: {out}")
 
 
-def dashboard(name: str) -> None:
+def dashboard(name: str) -> dict:
     from playwright.sync_api import expect, sync_playwright
 
     m = meta()
@@ -212,6 +219,7 @@ def dashboard(name: str) -> None:
     print(json.dumps({k: v for k, v in record.items() if k != "urls"}, indent=2))
     print(f"evidence: {folder / name}.json {folder / name}.png {folder / name}-wrong.png")
 
+    return record
 
 def respawn_agent(m: dict) -> None:
     rd = Path(m["dir"])
@@ -262,7 +270,7 @@ def dashboard_freshness(name: str) -> None:
     print(f"evidence: {out}")
 
 
-def estop(name: str) -> None:
+def estop(name: str) -> dict:
     from playwright.sync_api import expect, sync_playwright
 
     m = meta()
@@ -296,8 +304,9 @@ def estop(name: str) -> None:
     print(json.dumps(record, indent=2))
     print(f"evidence: {folder / name}.json {folder / name}.png")
 
+    return record
 
-def controls(name: str) -> None:
+def controls(name: str) -> dict:
     from playwright.sync_api import expect, sync_playwright
 
     m = meta()
@@ -331,8 +340,9 @@ def controls(name: str) -> None:
     print(json.dumps(record, indent=2))
     print(f"evidence: {folder / name}.json")
 
+    return record
 
-def panels(name: str) -> None:
+def panels(name: str) -> dict:
     from playwright.sync_api import expect, sync_playwright
 
     m = meta()
@@ -359,6 +369,37 @@ def panels(name: str) -> None:
     (folder / f"{name}.json").write_text(json.dumps(record, indent=2))
     print(json.dumps(record, indent=2))
     print(f"evidence: {folder / name}.json {folder / name}.png")
+
+    return record
+
+def dashboard_all(name: str) -> None:
+    m = meta()
+    folder = EVIDENCE / m["run_id"]
+    login = dashboard(f"{name}-login")
+    clicks = controls(f"{name}-controls")
+    stop = estop(f"{name}-estop")
+    shown = panels(f"{name}-panels")
+    dashboard_freshness(f"{name}-freshness")
+    checks = {
+        "wrong token refused, run token accepted": bool(login["wrong_token_error"]) and login["bot_status"] == "ok",
+        "token only in sessionStorage": login["session_storage_has_token"] and not (
+            login["local_storage_items"] or login["cookies"] or login["token_in_urls"]
+            or login["token_in_console"] or login["token_in_agent_log"]),
+        "pause, resume, stop confirmed with their bot state": [(s["outcome"], s["bot_state"]) for s in clicks["steps"]]
+        == [("confirmed", "paused"), ("confirmed", "running"), ("confirmed", "stopped")],
+        "pause and stop release all inputs": all(
+            "X -> OK" in s["firmware_lines_after_click"] for s in clicks["steps"] if s["button"] != "resume"),
+        "E-STOP confirmed and releases all inputs": stop["outcome"] == "confirmed"
+        and "X -> OK" in stop["firmware_lines_after_click"],
+        "log panel loaded": shown["logs"]["outcome"] == "ok",
+        "freshness walk finished": True,
+    }
+    out = folder / f"{name}.json"
+    out.write_text(json.dumps({"request": "BROWSER /dashboard/ full pass", "at": time.time(), "checks": checks}, indent=2))
+    for check, ok in checks.items():
+        print(f"{'PASS' if ok else 'FAIL'}  {check}")
+    print(f"evidence: {out}")
+    sys.exit(0 if all(checks.values()) else 1)
 
 
 def cmd(name: str, evidence: str) -> None:
@@ -498,6 +539,7 @@ mlc-verify dashboard-freshness <name> walk LIVE, STALE (bot SIGSTOP), LIVE, DISC
 mlc-verify estop <name>            log in to /dashboard, click E-STOP; save outcome, POSTs and firmware lines + PNG
 mlc-verify controls <name>         log in to /dashboard, click Pause, Resume, Stop; save outcomes, POSTs, firmware lines + PNGs
 mlc-verify panels <name>           log in to /dashboard, refresh the screenshot and log panels; save outcomes + PNG
+mlc-verify dashboard-all <name>    login, controls, E-STOP, panels, freshness walk; exit 1 on a wrong outcome
 mlc-verify cmd <command> <name>    send a command.v1 to the bot, save evidence
 mlc-verify serial <name> <line>... talk to a fresh firmware emulator, save transcript
 mlc-verify contract <name>         run mlc-contract-check against this run's bot, save evidence
@@ -523,6 +565,7 @@ def main(argv: list[str]) -> None:
         "estop": lambda: estop(rest[0]),
         "controls": lambda: controls(rest[0]),
         "panels": lambda: panels(rest[0]),
+        "dashboard-all": lambda: dashboard_all(rest[0]),
         "cmd": lambda: cmd(rest[0], rest[1]),
         "serial": lambda: serial(rest[1:], rest[0]),
         "contract": lambda: contract(rest[0]),
