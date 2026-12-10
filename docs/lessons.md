@@ -11,6 +11,21 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-10 — Parity test checked a fixed key list, so a new key on one side passed (PR #236)
+- What happened: The env-parity test compared only six hard-coded `AGENT_KEYS` between launch and respawn. The reviewer showed that a new `MLC_*` key added to `launch` but not to respawn would pass. Fixed in a fix round by comparing every `MLC_*` key from both sides.
+- Root cause: A hand-written key list is a second copy of the thing being checked, so it misses exactly the keys that were added later.
+- Prevention: check added to skill functional-test (step 5p: parity tests compare the full derived set, never a fixed list); pinned in tests/test_self_improvement_docs.py: test_functional_skill_covers_parity_and_socket_waits.
+
+## 2026-12-10 — Dashboard e2e asserted rendered state before the WebSocket opened (PR #231)
+- What happened: `test_right_token_streams_state_over_the_websocket` checked `#bot-status` and `#updated`, which the HTTP `/state` reply already fills, so it could pass before the socket existed. It failed in CI on the merge with main. The fix waits on `expect_websocket`, and the builder confirmed the old test fails when `stream()` is delayed. The same PR also needed a fix to a random-octet subnet flake that main already had (octet 77 collided with a template placeholder).
+- Root cause: The test waited on a side effect that a different request could produce, not on the event it claimed to test.
+- Prevention: check added to skill functional-test (step 5o: wait on the stream event before asserting streamed state); pinned in tests/test_self_improvement_docs.py: test_functional_skill_covers_parity_and_socket_waits.
+
+## 2026-12-10 — Percent-encoded token with lowercase hex leaked into the log (PR #230)
+- What happened: The tester FAILed the alert sender because `_redact` only matched the uppercase output of `quote`. A server that echoed `%3a` put the whole Telegram token into the log. The fix round made redaction match both hex cases. The regression test `test_lowercase_hex_encoded_real_format_token_is_redacted` now covers it.
+- Root cause: Step 5m asked for "percent-encoded form" without naming the hex case, so the tests checked only the form that `quote` produces.
+- Prevention: test added (tests/test_functional_alert_redirects_224.py: test_lowercase_hex_encoded_real_format_token_is_redacted); check added to skill functional-test (step 5m now requires both hex cases); pinned in tests/test_self_improvement_docs.py: test_functional_skill_covers_parity_and_socket_waits.
+
 ## 2026-12-10 — Rebase onto main silently broke two E-STOP test premises (PR #233)
 - What happened: After the rebase onto main, the stream-down E-STOP test still closed the WS and expected a stale board, but main now retries `/state` on WS close, so the board stayed live. The "no controls" check also forbade the new E-STOP buttons. Both were fixed in a fix round (3b52a6d) after the rebased head had already been reviewed.
 - Root cause: The tests set up the state by assuming old behaviour that main had changed. Nothing re-checked that the setup still reached the state the test claimed to prove.
