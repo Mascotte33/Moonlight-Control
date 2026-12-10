@@ -202,6 +202,55 @@ def dashboard(name: str) -> None:
     print(f"evidence: {folder / name}.json {folder / name}.png {folder / name}-wrong.png")
 
 
+def respawn_agent(m: dict) -> None:
+    rd = Path(m["dir"])
+    env = {**os.environ, "MLC_STATE_FILE": str(rd / "state.json"), "MLC_PORT": str(m["port"]), "MLC_BIND": "127.0.0.1",
+           "MLC_COMMAND_ENDPOINT": f"ipc://{rd}/command", "MLC_LOG_FILE": str(rd / "bot.log"), "MLC_TOKEN": token(m)}
+    m["pids"]["agent"] = spawn(["uv", "run", "--quiet", "mlc-agent"], rd / "agent-respawn.log", env)
+    (rd / "run.json").write_text(json.dumps(m))
+
+
+def dashboard_freshness(name: str) -> None:
+    from playwright.sync_api import expect, sync_playwright
+
+    m = meta()
+    folder = EVIDENCE / m["run_id"]
+    steps = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+
+        def capture(step: str, level: str, timeout: int = 15_000) -> None:
+            expect(page.locator("#freshness")).to_have_text(level, timeout=timeout)
+            shot = folder / f"{name}-{step}.png"
+            page.screenshot(path=shot)
+            fields = {k: page.text_content(f"#{k}") for k in
+                      ("freshness", "freshness-reason", "age", "bot-status", "bot-state", "uptime", "live-mode", "version")}
+            steps.append({"step": step, "at": time.time(), "board": page.get_attribute("#board", "data-freshness"),
+                          **fields, "screenshot": shot.name})
+
+        page.goto(f"http://127.0.0.1:{m['port']}/dashboard/")
+        page.fill("#token", token(m))
+        page.click("button[type=submit]")
+        capture("fresh", "LIVE")
+        os.killpg(m["pids"]["bot"], signal.SIGSTOP)
+        try:
+            capture("bot-paused", "STALE")
+        finally:
+            os.killpg(m["pids"]["bot"], signal.SIGCONT)
+        capture("bot-resumed", "LIVE")
+        os.killpg(m["pids"]["agent"], signal.SIGTERM)
+        capture("agent-down", "DISCONNECTED")
+        respawn_agent(m)
+        capture("reconnected", "LIVE", 60_000)
+        browser.close()
+    out = folder / f"{name}.json"
+    out.write_text(json.dumps({"request": "BROWSER /dashboard/ freshness walk", "steps": steps}, indent=2))
+    for s in steps:
+        print(f"{s['step']:<12} {s['freshness']:<12} {s['freshness-reason']:<18} age={s['age']:<8} state={s['bot-state']}")
+    print(f"evidence: {out}")
+
+
 def cmd(name: str, evidence: str) -> None:
     import zmq
 
@@ -335,6 +384,7 @@ mlc-verify http <path> <name>      GET from the agent, save evidence <name>.json
 mlc-verify post <path> <json> <name> POST JSON to the agent, save status and body as evidence <name>.json
 mlc-verify ws <path> <name> [count] read [count] WebSocket messages with the token, then try without; save evidence
 mlc-verify dashboard <name>        log in to /dashboard in headless chromium (wrong token, then the run token); save JSON + PNGs
+mlc-verify dashboard-freshness <name> walk LIVE, STALE (bot SIGSTOP), LIVE, DISCONNECTED (agent stopped), LIVE (agent respawned)
 mlc-verify cmd <command> <name>    send a command.v1 to the bot, save evidence
 mlc-verify serial <name> <line>... talk to a fresh firmware emulator, save transcript
 mlc-verify contract <name>         run mlc-contract-check against this run's bot, save evidence
@@ -356,6 +406,7 @@ def main(argv: list[str]) -> None:
         "post": lambda: post(rest[0], rest[1], rest[2]),
         "ws": lambda: ws(*rest[:3]),
         "dashboard": lambda: dashboard(rest[0]),
+        "dashboard-freshness": lambda: dashboard_freshness(rest[0]),
         "cmd": lambda: cmd(rest[0], rest[1]),
         "serial": lambda: serial(rest[1:], rest[0]),
         "contract": lambda: contract(rest[0]),

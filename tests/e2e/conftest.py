@@ -6,8 +6,9 @@ import subprocess
 import sysconfig
 import tempfile
 import time
+from collections.abc import Callable
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
@@ -22,6 +23,9 @@ class Stack:
     url: str
     token: str
     logs: list[Path]
+    procs: list[subprocess.Popen] = field(default_factory=list)
+    state_file: Path | None = None
+    relaunch_agent: Callable[..., subprocess.Popen] | None = None
 
 
 def script(name):
@@ -98,7 +102,15 @@ def dashboard_stack():
             start(stack, [script("mlc-agent")], agent_env, logs[1]),
         ]
         wait_healthy(url, procs, logs)
-        yield Stack(url, token, logs)
+
+        def relaunch_agent(new_token=token):
+            log = root / f"agent{len(logs)}.out"
+            logs.append(log)
+            proc = start(stack, [script("mlc-agent")], agent_env | {"MLC_TOKEN": new_token}, log)
+            procs.append(proc)
+            return proc
+
+        yield Stack(url, token, logs, procs, root / "state.json", relaunch_agent)
 
 
 @pytest.fixture
