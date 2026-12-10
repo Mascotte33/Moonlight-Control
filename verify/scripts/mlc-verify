@@ -218,8 +218,8 @@ def dashboard(name: str) -> dict:
     (folder / f"{name}.json").write_text(json.dumps(record, indent=2))
     print(json.dumps({k: v for k, v in record.items() if k != "urls"}, indent=2))
     print(f"evidence: {folder / name}.json {folder / name}.png {folder / name}-wrong.png")
-
     return record
+
 
 def respawn_agent(m: dict) -> None:
     rd = Path(m["dir"])
@@ -303,8 +303,8 @@ def estop(name: str) -> dict:
     (folder / f"{name}.json").write_text(json.dumps(record, indent=2))
     print(json.dumps(record, indent=2))
     print(f"evidence: {folder / name}.json {folder / name}.png")
-
     return record
+
 
 def controls(name: str) -> dict:
     from playwright.sync_api import expect, sync_playwright
@@ -339,8 +339,8 @@ def controls(name: str) -> dict:
     (folder / f"{name}.json").write_text(json.dumps(record, indent=2))
     print(json.dumps(record, indent=2))
     print(f"evidence: {folder / name}.json")
-
     return record
+
 
 def panels(name: str) -> dict:
     from playwright.sync_api import expect, sync_playwright
@@ -369,8 +369,8 @@ def panels(name: str) -> dict:
     (folder / f"{name}.json").write_text(json.dumps(record, indent=2))
     print(json.dumps(record, indent=2))
     print(f"evidence: {folder / name}.json {folder / name}.png")
-
     return record
+
 
 def dashboard_all(name: str) -> None:
     m = meta()
@@ -392,7 +392,6 @@ def dashboard_all(name: str) -> None:
         "E-STOP confirmed and releases all inputs": stop["outcome"] == "confirmed"
         and "X -> OK" in stop["firmware_lines_after_click"],
         "log panel loaded": shown["logs"]["outcome"] == "ok",
-        "freshness walk finished": True,
     }
     out = folder / f"{name}.json"
     out.write_text(json.dumps({"request": "BROWSER /dashboard/ full pass", "at": time.time(), "checks": checks}, indent=2))

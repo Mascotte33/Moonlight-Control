@@ -84,3 +84,7 @@ def test_dashboard_all_exit_code_follows_the_outcomes(monkeypatch, tmp_path, out
         mv.dashboard_all("release")
     assert exit_info.value.code == code
     assert (tmp_path / "run" / "release.json").exists()
+
+
+def test_dashboard_served_is_false_when_nothing_answers():
+    assert load_mlc_verify().dashboard_served({"port": 1}) is False

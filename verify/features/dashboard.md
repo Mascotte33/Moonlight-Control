@@ -78,7 +78,8 @@ Preconditions:
   (`uv run playwright install chromium`).
 
 - **Release check (all in one).** `mlc-verify dashboard-all dashboard-release` runs login, controls,
-  E-STOP, panels and the freshness walk below and exits 1 on a wrong outcome; the checks are in
+  E-STOP, panels and the freshness walk below and exits 1 on a wrong outcome (a stuck freshness step
+  raises); the checks are in
   `dashboard-release.json`, one JSON and PNG set per part beside it. It replaces the agent process, so
   run it last before cleanup. The screenshot panel is recorded but not judged (it depends on X11).
 - **Smoke.** `mlc-verify doctor` includes it; against any agent:
