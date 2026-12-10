@@ -37,6 +37,13 @@ def released(stack):
     return [line for line in stack.firmware_log.read_text().splitlines() if line == "X -> OK"]
 
 
+def wait_held(page, held):
+    deadline = time.monotonic() + LIVE_S / 1000
+    while not held:
+        assert time.monotonic() < deadline, "the first /command request was never held"
+        page.wait_for_timeout(50)
+
+
 def wait_released(stack, count):
     deadline = time.monotonic() + LIVE_S / 1000
     while time.monotonic() < deadline:
@@ -200,11 +207,23 @@ def test_estop_without_a_token_says_so_loudly(firmware_stack, browser_page):
 
 def test_a_late_failure_does_not_hide_a_newer_confirmation(firmware_stack, browser_page):
     page = browser_page
+    page.add_init_script(
+        """
+        const send = window.fetch.bind(window);
+        let delayed = false;
+        window.fetch = (input, init) => {
+          if (delayed || input !== "/command") return send(input, init);
+          delayed = true;
+          return new Promise(r => setTimeout(r, 500)).then(() => send(input, init));
+        };
+        """
+    )
     login(page, firmware_stack)
     held = []
     page.route("**/command", lambda route: route.continue_() if held else held.append(route))
     page.click("#estop")
     expect(page.locator("#estop-status")).to_contain_text("E-STOP sent")
+    wait_held(page, held)
     assert len(held) == 1
     page.click("#estop")
     expect_confirmed(page)
