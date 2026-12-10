@@ -249,7 +249,7 @@ def _skill_step(label: str) -> str:
 
 
 def test_functional_skill_step_anchors_fail_readably() -> None:
-    for label in ("5g", "5h", "5k", "5l", "5m"):
+    for label in ("5g", "5h", "5k", "5l", "5m", "5n"):
         assert _skill_step(label).strip(), f"step {label} is empty"
 
 

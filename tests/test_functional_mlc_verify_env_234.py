@@ -1,19 +1,12 @@
 """Functional coverage for PR #234: mlc-verify gives a respawned agent the same env as launch."""
 
 import importlib.util
+import os
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "verify" / "scripts" / "mlc-verify"
-AGENT_KEYS = (
-    "MLC_STATE_FILE",
-    "MLC_PORT",
-    "MLC_BIND",
-    "MLC_COMMAND_ENDPOINT",
-    "MLC_LOG_FILE",
-    "MLC_TOKEN",
-)
 
 
 class _NoCurrentLink:
@@ -36,6 +29,8 @@ def _load_mlc_verify():
 
 
 def test_respawned_agent_gets_the_same_env_as_launch(tmp_path, monkeypatch) -> None:
+    for key in [k for k in os.environ if k.startswith("MLC_")]:
+        monkeypatch.delenv(key, raising=False)
     mv = _load_mlc_verify()
     spawned: list[tuple[list[str], dict]] = []
 
@@ -56,5 +51,7 @@ def test_respawned_agent_gets_the_same_env_as_launch(tmp_path, monkeypatch) -> N
     mv.respawn_agent(m)
     respawn_cmd, respawn_env = spawned[-1]
     assert respawn_cmd[-1] == "mlc-agent"
-    for key in AGENT_KEYS:
-        assert respawn_env[key] == launch_env[key], f"respawn changed {key} from launch"
+    launch_mlc = {k: v for k, v in launch_env.items() if k.startswith("MLC_")}
+    respawn_mlc = {k: v for k, v in respawn_env.items() if k.startswith("MLC_")}
+    assert "MLC_TOKEN" in launch_mlc
+    assert respawn_mlc == launch_mlc
