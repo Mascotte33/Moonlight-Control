@@ -400,3 +400,108 @@ def test_functional_role_prefixed_edge_bodies():
     assert not pr_metrics.is_human(comment("[mlc:builder] x\nmore", "Bot"))
     assert pr_metrics.is_human(comment("[MLC:builder] x", "User"))
     assert pr_metrics.is_human(comment("see [mlc:builder]", "User"))
+
+
+HEAD, OLD, OTHER = "a" * 40, "b" * 40, "c" * 40
+
+
+def triggered(sha, name="Independent review", conclusion="success", title=None):
+    return {
+        **run(name, conclusion, "2"),
+        "event": "workflow_run",
+        "head_branch": "main",
+        "head_sha": sha,
+        "display_title": title or name,
+        "pull_requests": [],
+    }
+
+
+def agent_runs(runs, commits=None):
+    return pr_metrics.summarize(INFO, runs, [], commits=commits)["agent_runs"]
+
+
+def test_workflow_run_review_on_main_counts_only_for_a_pr_sha():
+    commits = [{**commit("2026-12-08T10:00:00Z"), "sha": HEAD}]
+    assert agent_runs([triggered(HEAD)], commits) == 1
+    assert agent_runs([triggered(OTHER)], commits) == 0
+
+
+def test_run_name_sha_counts_when_head_sha_is_mains():
+    ci = {**run("CI", "success", "1"), "head_sha": OLD}
+    review = triggered(OTHER, title=f"Independent review {OLD}")
+    name = "Functional testing agent"
+    tester = triggered(OTHER, name, title=f"{name} {OLD}")
+    foreign = triggered(OTHER, title=f"Independent review {HEAD}")
+    assert agent_runs([ci, review, tester, foreign]) == 2
+    assert agent_runs([ci, {**review, "name": review["display_title"]}]) == 1
+
+
+def test_skipped_workflow_run_and_other_workflows_are_not_agent_runs():
+    commits = [{**commit("2026-12-08T10:00:00Z"), "sha": HEAD}]
+    runs = [triggered(HEAD, conclusion="skipped"), triggered(HEAD, "Nightly HIL")]
+    assert agent_runs(runs, commits) == 0
+
+
+def test_a_token_row_does_not_hide_counted_workflow_runs():
+    commits = [{**commit("2026-12-08T10:00:00Z"), "sha": HEAD}]
+    row = pr_metrics.summarize(
+        ISSUE_INFO,
+        [triggered(HEAD), triggered(HEAD, "Functional testing agent")],
+        [],
+        token_rows=TOKENS[:1],
+        commits=commits,
+    )
+    assert row["agent_runs"] == 2
+
+
+def printed_agent_runs(monkeypatch, capsys, listing_fails):
+    info = {**INFO, "created_at": "2026-11-22T09:00:00Z", "head": {"ref": "x", "sha": HEAD}}
+    asked = []
+
+    def gh(path):
+        if path.endswith("/pulls/7"):
+            return [info]
+        if "event=workflow_run" in path:
+            asked.append(path)
+            if listing_fails:
+                raise subprocess.CalledProcessError(1, "gh")
+            return [{"workflow_runs": [triggered(OTHER, title=f"Independent review {HEAD}")]}]
+        if "branch=" in path:
+            return [{"workflow_runs": []}]
+        return [[]]
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(pr_metrics, "gh", gh)
+    pr_metrics.main("7")
+    since = "created=%3E%3D2026-11-22T09:00:00Z"
+    assert asked == [f"repos/o/r/actions/runs?event=workflow_run&{since}"]
+    return json.loads(capsys.readouterr().out)["agent_runs"]
+
+
+def test_main_lists_the_workflow_run_runs_since_the_pr_opened(monkeypatch, capsys):
+    assert printed_agent_runs(monkeypatch, capsys, listing_fails=False) == 1
+
+
+def test_a_failed_workflow_run_listing_keeps_the_row(monkeypatch, capsys):
+    assert printed_agent_runs(monkeypatch, capsys, listing_fails=True) == 0
+
+
+def test_rows_missing_keys_or_junk_commits_do_not_stop_the_count():
+    commits = [None, "junk", {}, {"sha": HEAD}]
+    runs = [{"event": "workflow_run"}, {**triggered(OTHER), "name": None}, triggered(HEAD)]
+    bare = {"name": "Independent review", "event": "workflow_run"}
+    assert pr_metrics.agent_runs.count(INFO, [*runs, bare], commits) == 1
+
+
+def test_functional_mixed_batch_counts_each_pr_run_once():
+    ci = {**run("CI", "success", "1"), "head_sha": OLD}
+    mine = [triggered(OTHER, title=f"Independent review {OLD}"), triggered(OLD)]
+    other_pr = triggered(OTHER, "Functional testing agent", title=f"x {HEAD}")
+    skipped = triggered(OLD, conclusion="skipped")
+    no_title = {**triggered(OTHER), "display_title": None}
+    assert agent_runs([ci, *mine, other_pr, skipped, no_title]) == 2
+
+
+def test_functional_non_workflow_run_events_on_the_branch_still_count():
+    own = {**run("Independent review", "success", "2"), "event": "pull_request"}
+    assert agent_runs([own]) == 1

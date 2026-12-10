@@ -26,8 +26,8 @@ escalation = load_sibling("pr-escalation")
 costs = load_sibling("agent-costs")
 rounds = load_sibling("pr-fix-rounds")
 classify = load_sibling("finding-class").classify
+agent_runs = load_sibling("pr-agent-runs")
 
-AGENT_WORKFLOWS = ("Independent review", "Functional testing agent")
 BLOCKING_HEADER = re.compile(r"^\s*(?:#+\s*)?\**BLOCKING\b")
 INLINE_ITEM = re.compile(
     r"^\s*(?:(?:\d+\.|[-*])\s+)?\**BLOCKING\**:\**\s*(?!\**none\b)[^\s*]", re.I
@@ -62,6 +62,15 @@ def fetch_commits(repo: str, pr: str) -> list | None:
         return flatten(gh(f"repos/{repo}/pulls/{pr}/commits"))
     except subprocess.CalledProcessError:
         return None
+
+
+def fetch_workflow_runs(repo: str, since: str | None) -> list:
+    query = "event=workflow_run" + (f"&created=%3E%3D{since}" if since else "")
+    try:
+        runs = flatten(gh(f"repos/{repo}/actions/runs?{query}"), "workflow_runs")
+    except subprocess.CalledProcessError:
+        return []
+    return [r for r in runs if r.get("event") == "workflow_run"]
 
 
 def flatten(pages: list, key: str | None = None) -> list:
@@ -136,11 +145,11 @@ def summarize(
         "finding_types": finding_types(bodies),
         "functional_fail": rounds.functional_fails(comments),
         "human_comments": sum(is_human(c) for c in comments),
-        "agent_runs": sum(r["name"] in AGENT_WORKFLOWS for r in runs),
+        "agent_runs": agent_runs.count(info, runs, commits),
     }
     agents = costs.agent_costs(token_rows or [], info["number"], row["issue"])
     if agents:
-        row["agent_runs"] = sum(a["runs"] for a in agents.values())
+        row["agent_runs"] = max(row["agent_runs"], sum(a["runs"] for a in agents.values()))
     row["agents"] = agents
     row.update(timing.timing(info, issue, ci, comments))
     row.update(size.size(info, issue))
@@ -158,6 +167,7 @@ def main(pr: str, tokens_path: str | None = None) -> None:
     repo = os.environ["GITHUB_REPOSITORY"]
     info = gh(f"repos/{repo}/pulls/{pr}")[0]
     runs = flatten(gh(f"repos/{repo}/actions/runs?branch={info['head']['ref']}"), "workflow_runs")
+    runs += fetch_workflow_runs(repo, info.get("created_at"))
     comments = flatten(gh(f"repos/{repo}/issues/{pr}/comments"))
     number = link.issue_number(info)
     issue = fetch_issue(repo, number)

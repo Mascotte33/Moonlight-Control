@@ -15,6 +15,9 @@ The phase report is generated from `metrics.jsonl`, not written by hand: README 
   `functional_fail` counts each tested head with a FAIL once, never a carried-over copy. If GitHub does not
   return the PR's commits, `fix_rounds` falls back to the CI run count (#195). Only verdicts posted by
   `claude[bot]` or `github-actions[bot]` count.
+- `report-agent-runs` `agent_runs` counts the PR's review and functional test runs. Those are `workflow_run` runs on
+  `main`, matched by the CI head SHA in their run name; skipped ones do not count. A higher count from exported
+  token rows wins (#251).
 
 ## How to get to it (user POV)
 
@@ -33,6 +36,8 @@ Preconditions:
   `fix_rounds: 1`, `functional_fail: 1`; PR 172 prints `0` and `0`. Read-only calls to GitHub.
 - **Status comments.** `GITHUB_REPOSITORY=<owner>/<repo> uv run python scripts/ci/pr-metrics.py 240` prints
   `human_comments: 0`: a comment starting with `[mlc:` is an agent's, even from the owner's account. Read-only.
+- **Agent runs.** `GITHUB_REPOSITORY=<owner>/<repo> uv run python scripts/ci/pr-metrics.py <PR>` for a PR reviewed
+  after #251 merged prints `agent_runs` of at least 2; older runs carry no SHA in their name. Read-only.
 - **Phase labels.** `uv run python -c "import sys; sys.path.insert(0, 'scripts/ci'); from phase import phase_of; print(phase_of('2026-12-10T14:33:53Z'), phase_of('2026-12-10T14:33:54Z'))"` prints `3 4`; the generated table has a
   row per phase, and the PRs of its Phase 4 row equal the rows with `"phase": 4` in `metrics.jsonl`. A new
   phase start does not relabel rows already written: relabel them on `agent-data`.
