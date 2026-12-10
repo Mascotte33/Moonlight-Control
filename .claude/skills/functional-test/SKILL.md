@@ -42,8 +42,12 @@ You are the functional testing agent. You did not write this code; test it as a 
    first) and then check that the source is read again. A recovery test that releases the hang before checking is a FAIL.
 5l. For any change that adds a required env var or config key (startup refuses without it): the deploy template that starts the
    process (infra/ansible env file, unit file) must set it in the same PR, or the PR links an open `safety-critical` issue for it. A missing key is a FAIL.
-5m. For any sender or client that puts a secret in a URL or header: test the token in percent-encoded form in error text,
-   and test that a 3xx redirect to another host does not receive the secret. Otherwise FAIL.
+5m. For any sender or client that puts a secret in a URL or header: test the token in percent-encoded form in error text
+   in both hex cases (`%3a` and `%3A` are the same byte, RFC 3986 2.1), and test that a 3xx redirect to another host does not receive the secret. Otherwise FAIL.
+5o. For any e2e test that asserts on content streamed over a WebSocket or SSE: wait for the stream event (for example `expect_websocket`)
+   before asserting on state that an HTTP call may already have rendered. Asserting only the rendered state lets the test pass with no socket open. Otherwise FAIL.
+5p. For any test that claims two copies of a construction (env, config, payload) agree: compare the full derived set from both sides,
+   never a hard-coded list of keys, so a new key on one side fails the test. Otherwise FAIL.
 5n. For any PR rebased onto main: every e2e test whose setup depends on behaviour that main changed must first assert the
    precondition is reached (for example `DISCONNECTED` and an unchanged `#updated` before the action), and the rebased
    test is re-run on the new head. A test whose premise silently stopped holding is a FAIL until it asserts its premise.

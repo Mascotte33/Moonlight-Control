@@ -249,7 +249,7 @@ def _skill_step(label: str) -> str:
 
 
 def test_functional_skill_step_anchors_fail_readably() -> None:
-    for label in ("5g", "5h", "5k", "5l", "5m", "5n"):
+    for label in ("5g", "5h", "5k", "5l", "5m", "5n", "5o", "5p"):
         assert _skill_step(label).strip(), f"step {label} is empty"
 
 
@@ -258,7 +258,7 @@ def test_functional_skill_covers_required_config_and_secret_urls() -> None:
     for need in ("env var", "deploy template", "safety-critical", "FAIL"):
         assert need in config, f"step 5l lost {need!r}"
     secrets = _skill_step("5m")
-    for need in ("percent-encoded", "redirect", "URL", "FAIL"):
+    for need in ("percent-encoded", "redirect", "URL", "both hex cases", "FAIL"):
         assert need in secrets, f"step 5m lost {need!r}"
 
 
@@ -266,6 +266,15 @@ def test_functional_skill_covers_rebased_test_preconditions() -> None:
     step = _skill_step("5n")
     for need in ("rebased", "precondition", "main changed", "FAIL"):
         assert need in step, f"step 5n lost {need!r}"
+
+
+def test_functional_skill_covers_parity_and_socket_waits() -> None:
+    socket = _skill_step("5o")
+    for need in ("WebSocket", "expect_websocket", "FAIL"):
+        assert need in socket, f"step 5o lost {need!r}"
+    parity = _skill_step("5p")
+    for need in ("full derived set", "hard-coded", "FAIL"):
+        assert need in parity, f"step 5p lost {need!r}"
 
 
 def test_functional_skill_covers_control_layer_stop_holes() -> None:
