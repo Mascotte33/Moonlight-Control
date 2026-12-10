@@ -1,0 +1,164 @@
+import argparse
+import importlib.util
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+FIRST_PHASE = 4
+MILESTONE = re.compile(r"Phase (\d+)")
+LESSON_PRS = re.compile(r"\(PRs? #[^)]*\)")
+
+
+def read_rows(text):
+    path = Path(__file__).with_name("phase-report.py")
+    spec = importlib.util.spec_from_file_location("phase_report", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.read_rows(text)
+
+
+def gh(*args):
+    done = subprocess.run(  # noqa: S603 - fixed gh argv
+        ["gh", *args],  # noqa: S607 - gh from PATH
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+    )
+    return done.stdout
+
+
+def fetch(path):
+    pages = json.loads(gh("api", "--paginate", "--slurp", path))
+    return [item for page in pages for item in page]
+
+
+def phases(items):
+    found = {}
+    for item in items:
+        match = MILESTONE.fullmatch((item.get("milestone") or {}).get("title") or "")
+        if match and int(match[1]) >= FIRST_PHASE:
+            found.setdefault(int(match[1]), []).append(item)
+    return dict(sorted(found.items()))
+
+
+def references(pr, repo):
+    text = f"{pr.get('title') or ''}\n{pr.get('body') or ''}"
+    name = re.escape(repo)
+    pattern = rf"(?:(?<![\w/-])#|(?<![\w-]){name}(?:#|/(?:issues|pull)/))(\d+)"
+    found = {int(n) for n in re.findall(pattern, text, re.I)}
+    branch = re.search(r"issue-(\d+)", (pr.get("head") or {}).get("ref") or "")
+    if branch:
+        found.add(int(branch[1]))
+    return found
+
+
+def is_done(members, open_prs, repo):
+    if any(item["state"] == "open" for item in members):
+        return False
+    issues = {item["number"] for item in members if "pull_request" not in item}
+    return not any(references(pr, repo) & issues for pr in open_prs)
+
+
+def exists(number, items):
+    title = re.compile(rf"Phase {number} close-out\b", re.I)
+    return any("pull_request" not in i and title.match(i["title"]) for i in items)
+
+
+def lesson_prs(lessons):
+    done = set()
+    for line in lessons.splitlines():
+        if line.startswith("## ") and "Moonlight repo" not in line:
+            for group in LESSON_PRS.findall(line):
+                done.update(int(n) for n in re.findall(r"#(\d+)", group))
+    return done
+
+
+def merged_prs(number, members, items, repo):
+    issues = {i["number"] for i in members if "pull_request" not in i}
+    own = {i["number"] for i in members if "pull_request" in i}
+    return {
+        i["number"]
+        for i in items
+        if (i.get("pull_request") or {}).get("merged_at")
+        and (i["number"] in own or references(i, repo) & issues)
+    }
+
+
+def retros(number, members, rows, lessons):
+    numbers = {item["number"] for item in members}
+    wanted = {
+        row["pr"]
+        for row in rows
+        if row.get("needs_retro") is True
+        and isinstance(row.get("pr"), int)
+        and (row.get("phase") == number or {row["pr"], row.get("issue")} & numbers)
+    }
+    return sorted(wanted - lesson_prs(lessons))
+
+
+def listed(numbers):
+    return ", ".join(f"#{n}" for n in numbers) if numbers else "none"
+
+
+def body(number, retro, unmeasured):
+    retro_list = listed(retro)
+    missing = (
+        f"\n  Merged PRs with no metrics row yet, check them too: {listed(unmeasured)}."
+        if unmeasured
+        else ""
+    )
+    return f"""Phase {number} has no open issue or PR left. Close it out.
+
+## Acceptance criteria
+- [ ] A retro for each `needs_retro` PR without a lesson in docs/lessons.md: {retro_list}.{missing}
+- [ ] The Phase {number} label is in `scripts/ci/phase.py`, with a test.
+- [ ] The report is regenerated with `scripts/ci/phase-report.py`.
+- [ ] README.md has a Phase {number} section with cost and quality.
+- [ ] The process changes log in `docs/plan.md` has the Phase {number} rows.
+- [ ] A `Phase {number} review` issue exists (Lead step 6a).
+
+## Files
+- docs/lessons.md
+- scripts/ci/phase.py
+- scripts/ci/phase-report.py
+- README.md
+- docs/plan.md
+- tests/test_phase_metrics.py
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("metrics")
+    parser.add_argument("--lessons", default="docs/lessons.md")
+    args = parser.parse_args()
+    repo = os.environ["GITHUB_REPOSITORY"]
+    rows = read_rows(Path(args.metrics).read_text(encoding="utf-8"))
+    lessons = Path(args.lessons).read_text(encoding="utf-8")
+    items = fetch(f"repos/{repo}/issues?state=all&per_page=100")
+    open_prs = fetch(f"repos/{repo}/pulls?state=open&per_page=100")
+    for number, members in phases(items).items():
+        if exists(number, items) or not is_done(members, open_prs, repo):
+            continue
+        measured = {row.get("pr") for row in rows}
+        unmeasured = sorted(merged_prs(number, members, items, repo) - measured)
+        text = body(number, retros(number, members, rows, lessons), unmeasured)
+        url = gh(
+            "issue",
+            "create",
+            "--repo",
+            repo,
+            "--title",
+            f"Phase {number} close-out",
+            "--label",
+            "agent-ready",
+            "--body",
+            text,
+        )
+        print(url.strip())
+
+
+if __name__ == "__main__":
+    main()

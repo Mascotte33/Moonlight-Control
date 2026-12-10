@@ -1,0 +1,27 @@
+name: Phase close-out
+on:
+  issues:
+    types: [closed]
+  pull_request:
+    types: [closed]
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+concurrency:
+  group: phase-close
+  cancel-in-progress: false
+jobs:
+  close:
+    if: github.event.pull_request.head.repo.fork != true
+    runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - run: |
+          git fetch origin agent-data
+          git show origin/agent-data:metrics.jsonl > /tmp/metrics.jsonl
+      - run: python3 scripts/ci/phase-close.py /tmp/metrics.jsonl

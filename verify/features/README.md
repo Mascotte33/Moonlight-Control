@@ -56,3 +56,4 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [PR review and functional test triggers](./pr-ai-checks.md): AI checks run once per head SHA for any actor.
 - [Lead inbox watchdog](./lead-inbox.md): READY, STALLED and HEARTBEAT messages so stalled work reaches the Lead.
 - [Phase report generator](./phase-report.md): README phase section, charts, experiment data and review pages generated from `metrics.jsonl`.
+- [Phase close-out issue](./phase-close.md): one `Phase N close-out` issue when a phase's issues and PRs are done.
