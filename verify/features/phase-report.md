@@ -31,6 +31,8 @@ Preconditions:
 - **Second phase.** Append a row with `"phase": 2` to a copy of `metrics.jsonl` and run on the copy; the README table gains a Phase 2 row and a comparison table.
 - **Row counts.** `GITHUB_REPOSITORY=<owner>/<repo> uv run python scripts/ci/pr-metrics.py 150` prints
   `fix_rounds: 1`, `functional_fail: 1`; PR 172 prints `0` and `0`. Read-only calls to GitHub.
+- **Status comments.** `GITHUB_REPOSITORY=<owner>/<repo> uv run python scripts/ci/pr-metrics.py 240` prints
+  `human_comments: 0`: a comment starting with `[mlc:` is an agent's, even from the owner's account. Read-only.
 - Record each with `mlc-verify http /health health-ok` as the agent baseline; the generator never touches `live_mode`.
 
 ## Gotchas

@@ -53,6 +53,22 @@ def test_agent_comments_posted_as_user_are_not_human():
     assert pr_metrics.summarize(INFO, [], [agent, human])["human_comments"] == 1
 
 
+def test_role_prefixed_status_comments_are_not_human():
+    status = comment(
+        "[mlc:builder] Ready. Evidence folder: "
+        "`.verify-evidence/ansible-20261210-200506/wd239` (mlc-verify bot-service, 13/13 PASS).",
+        "User",
+    )
+    others = [comment(f"[mlc:{role}] done", "User") for role in ("lead", "machine-operator")]
+    row = pr_metrics.summarize(INFO, [], [status, *others])
+    assert row["human_comments"] == 0
+    assert row["needs_retro"] is False
+    owner = comment("Please keep the [mlc:builder] evidence folder name", "User")
+    row = pr_metrics.summarize(INFO, [], [status, owner])
+    assert row["human_comments"] == 1
+    assert row["needs_retro"] is True
+
+
 def test_safety_critical_label_is_high_risk():
     info = {**INFO, "labels": [{"name": "safety-critical"}]}
     assert pr_metrics.summarize(info, [], [])["risk"] == "high"
@@ -375,3 +391,12 @@ def test_unreadable_timestamps_are_skipped():
     bad = [commit("soon"), commit(None), commit(5), commit("2026-12-08T10:30:00")]
     assert counted([], comments, bad) == (0, 0)
     assert counted([], comments, [*bad, commit("2026-12-08T10:10:00Z")]) == (1, 0)
+
+
+def test_functional_role_prefixed_edge_bodies():
+    null_body = {"body": None, "user": {"type": "User", "login": "o"}}
+    assert pr_metrics.is_human(null_body)
+    assert not pr_metrics.is_human(comment("[mlc:tester]", "User"))
+    assert not pr_metrics.is_human(comment("[mlc:builder] x\nmore", "Bot"))
+    assert pr_metrics.is_human(comment("[MLC:builder] x", "User"))
+    assert pr_metrics.is_human(comment("see [mlc:builder]", "User"))
