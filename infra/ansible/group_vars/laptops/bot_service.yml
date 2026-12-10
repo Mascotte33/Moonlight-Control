@@ -1,0 +1,4 @@
+---
+bot_service_exec_start: >-
+  /home/{{ bot_service_user }}/Moonlight/.venv/bin/python -m moonlight.gui
+  --control --minimized --pc-silent-after 10 --hp-critical-below 30
