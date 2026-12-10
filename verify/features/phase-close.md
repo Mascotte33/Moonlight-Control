@@ -1,12 +1,16 @@
 # Phase close-out
 
 When every issue and PR of a milestone "Phase N" (4 or later) is closed and no open PR references one of its
-issues, the `Phase close-out` workflow opens one `Phase N close-out` issue and the report PR, with no builder.
+issues, and no open milestone-less issue was filed since the phase started, the `Phase close-out` workflow opens
+one `Phase N close-out` issue and the report PR, with no builder.
 
 ## Sub-features
 
 - `close-gate` nothing is created while a milestone item is open or an open PR references a phase issue
   (title, body or `claude/issue-<n>` branch).
+- `close-strays` an open issue with no milestone, created at or after the phase start (`PHASE_STARTS`, else the
+  creation time of the phase's first issue), also holds the close-out; closing it or giving it a later milestone
+  lets the next run proceed.
 - `close-once` any issue titled `Phase N close-out...`, open or closed, blocks a second one.
 - `close-body` lists the `needs_retro` PRs without a lesson, and merged PRs that had no metrics row yet.
 - `close-report` the generated report files and README block go to branch `claude/issue-<n>` in a draft PR

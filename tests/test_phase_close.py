@@ -25,7 +25,8 @@ elif args[:2] == ["issue", "create"]:
     opts = dict(zip(args[2::2], args[3::2]))
     number = 900 + len(items)
     items.append({{"number": number, "title": opts["--title"], "state": "open",
-                  "body": opts["--body"], "milestone": None}})
+                  "body": opts["--body"], "milestone": None,
+                  "created_at": "2026-12-14T00:00:00Z"}})
     (data / "items.json").write_text(json.dumps(items))
     with (data / "created.jsonl").open("a") as out:
         out.write(json.dumps(opts) + "\\n")
@@ -134,6 +135,30 @@ def test_complete_phase_creates_exactly_one_issue(tmp_path):
         "`Phase 5 review` issue",
     ):
         assert need in text
+
+
+@pytest.mark.parametrize(
+    ("phase", "created", "blocks"),
+    [
+        (5, "2026-12-13T00:00:00Z", True),
+        (5, "2026-12-12T08:00:00Z", True),
+        (5, "2026-12-11T00:00:00Z", False),
+        (4, "2026-12-10T21:37:33Z", True),
+        (4, "2026-12-10T14:00:00Z", False),
+    ],
+)
+def test_open_issue_without_a_milestone_blocks_only_if_filed_during_the_phase(
+    tmp_path, phase, created, blocks
+):
+    stray = member(11, created, state="open", phase=None)
+    done = item(10, phase=phase)
+    assert len(run(tmp_path, [done, stray])) == (0 if blocks else 1)
+
+
+@pytest.mark.parametrize("extra", [{"state": "closed"}, {"pr": True, "state": "open"}])
+def test_closed_issues_and_prs_without_a_milestone_do_not_block(tmp_path, extra):
+    other = member(11, "2026-12-13T00:00:00Z", phase=None, **extra)
+    assert len(run(tmp_path, [item(10), other])) == 1
 
 
 def test_second_run_opens_no_duplicate(tmp_path):
