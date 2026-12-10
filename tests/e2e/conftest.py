@@ -127,7 +127,9 @@ def run_stack(firmware):
             procs.append(proc)
             return proc
 
-        yield Stack(url, token, logs, procs, root / "state.json", relaunch_agent, procs[0], firmware_log)
+        yield Stack(
+            url, token, logs, procs, root / "state.json", relaunch_agent, procs[0], firmware_log
+        )
 
 
 @pytest.fixture
