@@ -484,3 +484,10 @@ def test_main_lists_the_workflow_run_runs_since_the_pr_opened(monkeypatch, capsy
 
 def test_a_failed_workflow_run_listing_keeps_the_row(monkeypatch, capsys):
     assert printed_agent_runs(monkeypatch, capsys, listing_fails=True) == 0
+
+
+def test_rows_missing_keys_or_junk_commits_do_not_stop_the_count():
+    commits = [None, "junk", {}, {"sha": HEAD}]
+    runs = [{"event": "workflow_run"}, {**triggered(OTHER), "name": None}, triggered(HEAD)]
+    bare = {"name": "Independent review", "event": "workflow_run"}
+    assert pr_metrics.agent_runs.count(INFO, [*runs, bare], commits) == 1
