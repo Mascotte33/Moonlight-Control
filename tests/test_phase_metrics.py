@@ -52,7 +52,15 @@ def test_phase_of_dates():
     assert phase.phase_of("2026-12-07T14:12:35Z") == 1
     assert phase.phase_of("2026-12-07T14:12:36Z") == 2
     assert phase.phase_of("2026-12-07T22:57:21Z") == 3
-    assert phase.phase_of("2026-12-30T00:00:00Z") == 3
+    assert phase.phase_of("2026-12-30T00:00:00Z") == 4
+
+
+def test_pr_merged_around_milestone_4_creation_is_phase_3_before_and_4_after():
+    before = dict(INFO, merged_at="2026-12-10T14:33:53Z")
+    after = dict(INFO, merged_at="2026-12-10T14:33:55Z")
+    assert metrics.summarize(before, [], [])["phase"] == 3
+    assert metrics.summarize(after, [], [])["phase"] == 4
+    assert phase.phase_of("2026-12-10T14:33:54Z") == 4
 
 
 def test_row_carries_phase():
@@ -251,3 +259,15 @@ def test_report_skips_rows_without_a_date():
     rows = [pr_row("2026-11-24", True, 1), {"pr": 1}]
     days = report.aggregate(rows, [{"role": "lead", "cost_usd": 1}], "day")
     assert [d["prs"] for d in days] == [1]
+
+
+def test_committed_report_and_readme_close_out_phase_4():
+    root = Path(__file__).parents[1]
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    data = json.loads((root / "docs/experiment.json").read_text(encoding="utf-8"))
+    assert data["phases"]["4"]["prs"] >= 8
+    assert any(c["change"].startswith("#242 ") and c["phase"] == "4" for c in data["changes"])
+    assert "Phases 0 to 4 are done" in readme
+    assert "### Phase 4: Dashboard MVP" in readme
+    assert "| Phase 4 | " in readme
+    assert "not built" not in readme

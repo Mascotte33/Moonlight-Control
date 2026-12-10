@@ -33,6 +33,9 @@ Preconditions:
   `fix_rounds: 1`, `functional_fail: 1`; PR 172 prints `0` and `0`. Read-only calls to GitHub.
 - **Status comments.** `GITHUB_REPOSITORY=<owner>/<repo> uv run python scripts/ci/pr-metrics.py 240` prints
   `human_comments: 0`: a comment starting with `[mlc:` is an agent's, even from the owner's account. Read-only.
+- **Phase labels.** `uv run python -c "import sys; sys.path.insert(0, 'scripts/ci'); from phase import phase_of; print(phase_of('2026-12-10T14:33:53Z'), phase_of('2026-12-10T14:33:54Z'))"` prints `3 4`; the generated table has a
+  row per phase, and the PRs of its Phase 4 row equal the rows with `"phase": 4` in `metrics.jsonl`. A new
+  phase start does not relabel rows already written: relabel them on `agent-data`.
 - Record each with `mlc-verify http /health health-ok` as the agent baseline; the generator never touches `live_mode`.
 
 ## Gotchas
