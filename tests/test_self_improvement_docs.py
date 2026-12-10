@@ -43,7 +43,7 @@ def _frontmatter(text: str) -> dict[str, str]:
 def _skill_text(name: str) -> str:
     path = SKILLS / name / "SKILL.md"
     assert path.is_file(), f"missing skill {path.relative_to(ROOT)}"
-    return path.read_text()
+    return path.read_text(encoding="utf-8")
 
 
 # --- Files exist ---------------------------------------------------------------
@@ -73,14 +73,14 @@ def test_skill_forbids_weakening_safety(name: str) -> None:
 
 
 def test_claude_md_forbids_weakening_and_keeps_hard_rules() -> None:
-    text = CLAUDE_MD.read_text()
+    text = CLAUDE_MD.read_text(encoding="utf-8")
     assert "may never weaken a test, a hard rule or a safety check" in text
     for rule in HARD_RULES:
         assert rule in text, f"hard rule missing from CLAUDE.md: {rule}"
 
 
 def test_claude_md_stays_short() -> None:
-    assert len(CLAUDE_MD.read_text().splitlines()) <= 80
+    assert len(CLAUDE_MD.read_text(encoding="utf-8").splitlines()) <= 80
 
 
 GATE_ITEMS = [
@@ -95,7 +95,7 @@ GATE_ITEMS = [
 
 
 def test_claude_md_keeps_every_testing_gate() -> None:
-    text = " ".join(CLAUDE_MD.read_text().split())
+    text = " ".join(CLAUDE_MD.read_text(encoding="utf-8").split())
     for item in GATE_ITEMS:
         assert item in text, f"testing gate missing from CLAUDE.md: {item}"
 
@@ -104,7 +104,7 @@ def test_claude_md_keeps_every_testing_gate() -> None:
 
 
 def test_claude_md_wires_the_loop() -> None:
-    text = CLAUDE_MD.read_text()
+    text = CLAUDE_MD.read_text(encoding="utf-8")
     assert "docs/lessons.md" in text
     for name in NEW_SKILLS:
         assert f"`{name}`" in text, f"CLAUDE.md does not mention the {name} skill"
@@ -121,7 +121,9 @@ def test_skill_referenced_paths_exist(name: str) -> None:
 
 
 def test_skills_mentioned_anywhere_exist() -> None:
-    corpus = CLAUDE_MD.read_text() + "".join(p.read_text() for p in SKILLS.glob("*/SKILL.md"))
+    corpus = CLAUDE_MD.read_text(encoding="utf-8") + "".join(
+        p.read_text(encoding="utf-8") for p in SKILLS.glob("*/SKILL.md")
+    )
     for name in re.findall(r"skill(?:: |\s+)`([a-z][a-z-]+)`\)", corpus):
         assert (SKILLS / name / "SKILL.md").is_file(), f"unknown skill {name}"
     for name in re.findall(r"`([a-z-]+)` skill", corpus):
@@ -148,7 +150,7 @@ def test_retro_writes_to_both_docs() -> None:
 
 
 def test_lessons_format_block() -> None:
-    text = LESSONS.read_text()
+    text = LESSONS.read_text(encoding="utf-8")
     assert "Newest first" in text
     for field in ("What happened:", "Root cause:", "Prevention:"):
         assert field in text
@@ -156,7 +158,7 @@ def test_lessons_format_block() -> None:
 
 
 def test_recorded_lessons_follow_format() -> None:
-    text = LESSONS.read_text().split("```", 2)[-1]  # skip the format example
+    text = LESSONS.read_text(encoding="utf-8").split("```", 2)[-1]  # skip the format example
     for block in re.split(r"\n(?=## )", text):
         if not block.startswith("## "):
             continue
@@ -184,7 +186,7 @@ def _tables(text: str) -> list[list[list[str]]]:
 
 
 def test_metrics_table_has_targets() -> None:
-    header, *rows = _tables(METRICS.read_text())[0]
+    header, *rows = _tables(METRICS.read_text(encoding="utf-8"))[0]
     assert header == ["Metric", "How it is counted", "Target"]
     names = {r[0] for r in rows}
     for expected in (
@@ -202,7 +204,7 @@ def test_metrics_table_has_targets() -> None:
 
 
 def test_metrics_rows_are_collected_by_script() -> None:
-    text = METRICS.read_text()
+    text = METRICS.read_text(encoding="utf-8")
     assert "metrics.jsonl" in text
     assert "agent-data" in text
     assert (ROOT / "scripts" / "ci" / "pr-metrics.py").is_file()
@@ -210,7 +212,7 @@ def test_metrics_rows_are_collected_by_script() -> None:
 
 def test_verdict_strings_consistent() -> None:
     # metrics counts "FUNCTIONAL-TEST: FAIL"; the functional-test skill must emit exactly that.
-    assert "FUNCTIONAL-TEST: FAIL" in METRICS.read_text()
+    assert "FUNCTIONAL-TEST: FAIL" in METRICS.read_text(encoding="utf-8")
     assert "FUNCTIONAL-TEST: FAIL" in _skill_text("functional-test")
 
 
@@ -258,6 +260,12 @@ def test_functional_skill_covers_required_config_and_secret_urls() -> None:
     secrets = _skill_step("5m")
     for need in ("percent-encoded", "redirect", "URL", "FAIL"):
         assert need in secrets, f"step 5m lost {need!r}"
+
+
+def test_functional_skill_covers_rebased_test_preconditions() -> None:
+    step = _skill_step("5n")
+    for need in ("rebased", "precondition", "main changed", "FAIL"):
+        assert need in step, f"step 5n lost {need!r}"
 
 
 def test_functional_skill_covers_control_layer_stop_holes() -> None:
@@ -329,7 +337,9 @@ def test_reviewer_prompts_cite_green_ci_and_forbid_tests_and_linters() -> None:
 
 
 def _agent_text(name: str) -> str:
-    return " ".join((ROOT / ".claude" / "agents" / f"{name}.md").read_text().split())
+    return " ".join(
+        (ROOT / ".claude" / "agents" / f"{name}.md").read_text(encoding="utf-8").split()
+    )
 
 
 def test_builder_runs_functional_step_5_before_ready() -> None:
