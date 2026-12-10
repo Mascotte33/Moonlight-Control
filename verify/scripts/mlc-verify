@@ -297,6 +297,70 @@ def estop(name: str) -> None:
     print(f"evidence: {folder / name}.json {folder / name}.png")
 
 
+def controls(name: str) -> None:
+    from playwright.sync_api import expect, sync_playwright
+
+    m = meta()
+    base = f"http://127.0.0.1:{m['port']}"
+    folder = EVIDENCE / m["run_id"]
+    firmware = Path(m["dir"]) / "firmware.log"
+    steps = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        posts = []
+        page.on("request", lambda r: posts.append(r.post_data) if r.method != "GET" else None)
+        page.goto(f"{base}/dashboard/")
+        page.fill("#token", token(m))
+        page.click("button[type=submit]")
+        expect(page.locator("#updated")).not_to_have_text("never", timeout=10_000)
+        for button in ("pause", "resume", "stop"):
+            before = firmware.read_text().splitlines() if firmware.exists() else []
+            page.click(f"#{button}")
+            expect(page.locator("#control-bar")).not_to_have_attribute("data-outcome", "sending", timeout=15_000)
+            time.sleep(0.5)
+            after = firmware.read_text().splitlines() if firmware.exists() else []
+            page.screenshot(path=folder / f"{name}-{button}.png")
+            steps.append({"button": button, "outcome": page.get_attribute("#control-bar", "data-outcome"),
+                          "status_text": page.text_content("#control-status"), "bot_state": get(m, "/state")["snapshot"]["bot"]["state"],
+                          "firmware_lines_after_click": after[len(before):], "screenshot": f"{name}-{button}.png"})
+        browser.close()
+    record = {"request": f"BROWSER click #pause, #resume, #stop on {base}/dashboard/", "at": time.time(), "steps": steps,
+              "posts": posts}
+    (folder / f"{name}.json").write_text(json.dumps(record, indent=2))
+    print(json.dumps(record, indent=2))
+    print(f"evidence: {folder / name}.json")
+
+
+def panels(name: str) -> None:
+    from playwright.sync_api import expect, sync_playwright
+
+    m = meta()
+    base = f"http://127.0.0.1:{m['port']}"
+    folder = EVIDENCE / m["run_id"]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        page.goto(f"{base}/dashboard/")
+        page.fill("#token", token(m))
+        page.click("button[type=submit]")
+        expect(page.locator("#updated")).not_to_have_text("never", timeout=10_000)
+        record = {"request": f"BROWSER click #screenshot-refresh, #logs-refresh on {base}/dashboard/", "at": time.time()}
+        for panel in ("screenshot", "logs"):
+            page.click(f"#{panel}-refresh")
+            expect(page.locator(f"#{panel}-panel")).not_to_have_attribute("data-outcome", "loading", timeout=20_000)
+            record[panel] = {"outcome": page.get_attribute(f"#{panel}-panel", "data-outcome"),
+                             "status_text": page.text_content(f"#{panel}-status")}
+        record["screenshot"]["image_visible"] = page.is_visible("#screenshot-img")
+        lines = page.text_content("#log-lines").splitlines()
+        record["logs"] |= {"lines_shown": len(lines), "last_lines": lines[-3:]}
+        page.screenshot(path=folder / f"{name}.png", full_page=True)
+        browser.close()
+    (folder / f"{name}.json").write_text(json.dumps(record, indent=2))
+    print(json.dumps(record, indent=2))
+    print(f"evidence: {folder / name}.json {folder / name}.png")
+
+
 def cmd(name: str, evidence: str) -> None:
     import zmq
 
@@ -432,6 +496,8 @@ mlc-verify ws <path> <name> [count] read [count] WebSocket messages with the tok
 mlc-verify dashboard <name>        log in to /dashboard in headless chromium (wrong token, then the run token); save JSON + PNGs
 mlc-verify dashboard-freshness <name> walk LIVE, STALE (bot SIGSTOP), LIVE, DISCONNECTED (agent stopped), LIVE (agent respawned)
 mlc-verify estop <name>            log in to /dashboard, click E-STOP; save outcome, POSTs and firmware lines + PNG
+mlc-verify controls <name>         log in to /dashboard, click Pause, Resume, Stop; save outcomes, POSTs, firmware lines + PNGs
+mlc-verify panels <name>           log in to /dashboard, refresh the screenshot and log panels; save outcomes + PNG
 mlc-verify cmd <command> <name>    send a command.v1 to the bot, save evidence
 mlc-verify serial <name> <line>... talk to a fresh firmware emulator, save transcript
 mlc-verify contract <name>         run mlc-contract-check against this run's bot, save evidence
@@ -455,6 +521,8 @@ def main(argv: list[str]) -> None:
         "dashboard": lambda: dashboard(rest[0]),
         "dashboard-freshness": lambda: dashboard_freshness(rest[0]),
         "estop": lambda: estop(rest[0]),
+        "controls": lambda: controls(rest[0]),
+        "panels": lambda: panels(rest[0]),
         "cmd": lambda: cmd(rest[0], rest[1]),
         "serial": lambda: serial(rest[1:], rest[0]),
         "contract": lambda: contract(rest[0]),

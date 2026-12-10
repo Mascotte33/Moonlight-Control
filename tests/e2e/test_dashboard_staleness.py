@@ -37,7 +37,9 @@ def test_fresh_state_shows_live_with_bot_fields(dashboard_stack, browser_page):
     expect(page.locator("#age")).to_have_text(re.compile(r"^[0-4] s$"))
     expect(page.locator("#fields")).to_have_css("opacity", "1")
     controls = "input:not(#token), button:not([type=submit]):not(#logout)"
-    assert page.locator(f"{controls}:not(#estop):not(#estop-retry)").count() == 0
+    allowed = ("estop", "estop-retry", "pause", "resume", "stop", "control-retry")
+    allowed += ("screenshot-refresh", "logs-refresh")
+    assert page.locator(controls + "".join(f":not(#{a})" for a in allowed)).count() == 0
 
 
 def test_paused_bot_goes_stale_then_live_again(dashboard_stack, browser_page):

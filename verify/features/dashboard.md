@@ -37,6 +37,22 @@ read-only and is never changeable here.
   answer), 502 (bad reply), 401 (no token), other statuses, agent unreachable, or no answer within
   5 s, and red "E-STOP REFUSED" for 200 with `ok: false`. Every red state shows "Retry E-STOP", which
   stays offered until an E-STOP is confirmed. Only the newest click's answer is shown.
+- `dashboard-controls`: Pause, Resume and Stop buttons on the board send `POST /command` with
+  `{"cmd":"pause"|"resume"|"stop"}` and the token, through the same code as E-STOP
+  (`dashboard/command.js`), and show the outcome the same way in their own bar (`#control-bar`): amber
+  "<CMD> sent", green "<CMD> confirmed", red "<CMD> FAILED" (504, 502, 401, other, unreachable, 5 s
+  timeout) or "<CMD> REFUSED", with "Retry <CMD>" on every red state. Only the newest click's answer
+  is shown. Stop and pause make the bot release all inputs (firmware `X`). The E-STOP bar is separate
+  and unaffected. There is no `live_mode` control.
+- `dashboard-screenshot`: "Refresh screenshot" fetches `/screenshot` on demand only (never on a
+  timer). The reply must be `image/png` and at most 8 MiB (checked on `Content-Length` and while
+  streaming); it is shown from a `blob:` URL (CSP `img-src 'self' blob:`), scaled to the panel width
+  and at most 70% of the viewport height. Any failure (401, the agent's 503 with its reason, 502, 504,
+  not a PNG, too large, 15 s timeout) is shown in red and hides the old image.
+- `dashboard-logs`: "Refresh logs" fetches `/logs?lines=200` on demand and shows the lines as plain
+  text (`textContent`, never HTML) in a scrolling box, with "older lines cut" when the agent says
+  `truncated`. Errors (401, 404 no file, 503 not configured, 502, 504, timeout, malformed reply) are
+  shown in red and clear the old lines.
 - `fake-bot-serial`: `mlc-fake-bot --serial <pty>` sends `X` to the firmware on every release (pause,
   stop, estop, tripped safety rule); a missing `OK` makes the reply `ok: false`. `mlc-fake-arduino
   --log <file>` appends `<line> -> <reply>` for each line it handles. `mlc-verify launch` wires both.
@@ -47,7 +63,8 @@ read-only and is never changeable here.
 ## How to get to it (user POV)
 
 - Open `http://<agent ip>:8787/dashboard/` in a browser, paste `MLC_TOKEN`, press Connect.
-- Every API call the page makes (`/state`, `/ws/state`) carries the token; the static files do not.
+- Pause, Resume, Stop, "Refresh screenshot" and "Refresh logs" are on the board below the fields.
+- Every API call the page makes (`/state`, `/ws/state`, `/command`, `/screenshot`, `/logs`) carries the token; the static files do not.
 
 ## Driving it with mlc-verify
 
@@ -70,6 +87,14 @@ Preconditions:
 - **E-STOP with the bot down.** Kill the bot pid from `run.json`, then
   `mlc-verify estop dashboard-estop-bot-down`: `outcome: failed`, status text starts
   `E-STOP FAILED (504 timeout)`, `retry_offered: true`, no firmware lines. The PNG shows the red bar.
+- **Controls.** `mlc-verify controls dashboard-controls`: clicks Pause, Resume, Stop. Each step must
+  show `outcome: confirmed`; `bot_state` `paused`, `running`, `stopped`; `firmware_lines_after_click`
+  `["X -> OK"]` for pause and stop and `[]` for resume; `posts` exactly the three command bodies.
+- **Panels.** `mlc-verify panels dashboard-panels`: without X11 the screenshot shows `failed` with the
+  agent's 503 reason; the log panel shows `ok` and the last lines of the run's `bot.log` (the fake bot
+  is quiet, so append a line to `bot.log` to see one). For a real capture run `Xvfb :97 &` and launch
+  with `env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 DISPLAY=:97 mlc-verify launch`; then the screenshot
+  step is `ok` with `image_visible: true`.
 - **Header WS still works.** `mlc-verify ws /ws/state ws-header 3`: 3 messages, `without_token=403`.
 - **Tests.** `uv run pytest -q tests/e2e tests/test_agent_dashboard.py tests/test_dashboard_freshness_function.py
   tests/test_fake_bot_serial.py`.
@@ -90,4 +115,7 @@ Preconditions:
   otherwise the emulator reads its own `OK` back as a command.
 - E-STOP before login has no token, so the agent answers 401 and the bar says so in red; it still
   never sends anything but `POST /command`.
+- Under WSLg the agent sees a Wayland session and `/screenshot` answers 503; use Xvfb as above.
+- The e2e stack sets `MLC_LOG_FILE` to `<run>/bot.log`, which nothing writes; tests write the lines
+  they expect.
 - CI installs Playwright chromium before the suite in every job that runs `tests/`.

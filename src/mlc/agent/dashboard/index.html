@@ -3,12 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Moonlight Control</title>
 <link rel="stylesheet" href="style.css">
 <script src="staleness.js" defer></script>
+<script src="agent_request.js" defer></script>
+<script src="command.js" defer></script>
 <script src="estop.js" defer></script>
+<script src="controls.js" defer></script>
+<script src="screenshot.js" defer></script>
+<script src="logs.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -35,6 +40,27 @@
 <dt>Version</dt><dd id="version">-</dd>
 </dl>
 <p>Last message: <span id="updated">never</span></p>
+<div id="controls" role="group" aria-label="Bot controls">
+<button id="pause" type="button">Pause</button>
+<button id="resume" type="button">Resume</button>
+<button id="stop" type="button">Stop</button>
+</div>
+<div id="control-bar" data-outcome="idle">
+<p id="control-status" role="status" aria-live="polite">No command sent</p>
+<button id="control-retry" type="button" hidden>Retry</button>
+</div>
+<div id="screenshot-panel" data-outcome="idle">
+<h2>Screenshot</h2>
+<button id="screenshot-refresh" type="button">Refresh screenshot</button>
+<p id="screenshot-status" role="status">Not loaded</p>
+<img id="screenshot-img" alt="Latest screenshot of the bot machine" hidden>
+</div>
+<div id="logs-panel" data-outcome="idle">
+<h2>Log tail</h2>
+<button id="logs-refresh" type="button">Refresh logs</button>
+<p id="logs-status" role="status">Not loaded</p>
+<pre id="log-lines"></pre>
+</div>
 <button id="logout" type="button">Forget token</button>
 </section>
 </main>

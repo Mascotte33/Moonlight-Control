@@ -1,5 +1,6 @@
 body { font-family: system-ui, sans-serif; margin: 2rem; padding-top: 4.5rem; color: #1b1b1b; background: #f6f6f4; }
-form, section { max-width: 28rem; display: grid; gap: 0.5rem; }
+form { max-width: 28rem; display: grid; gap: 0.5rem; }
+section { max-width: 60rem; display: grid; gap: 0.5rem; }
 input, button { font: inherit; padding: 0.4rem 0.6rem; }
 #error { color: #a4161a; }
 [hidden] { display: none !important; }
@@ -18,4 +19,16 @@ dd { margin: 0; font-weight: 600; }
 #estop-bar[data-outcome="confirmed"] { background: #2b9348; color: #fff; }
 #estop-bar[data-outcome="failed"] { background: #a4161a; color: #fff; }
 #estop-bar[data-outcome="failed"] #estop { border-color: #fff; }
+#controls { display: flex; gap: 0.5rem; }
+#control-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem; border-radius: 4px; }
+#control-bar p, #screenshot-panel p, #logs-panel p, h2 { margin: 0; }
+h2 { font-size: 1.1rem; }
+#control-bar[data-outcome="sending"] { background: #ffb703; }
+#control-bar[data-outcome="confirmed"] { background: #2b9348; color: #fff; }
+#control-bar[data-outcome="failed"] { background: #a4161a; color: #fff; }
+#control-retry { background: #fff; color: #a4161a; font-weight: 800; cursor: pointer; }
+#screenshot-panel, #logs-panel { display: grid; gap: 0.5rem; justify-items: start; }
+[data-outcome="failed"] > #screenshot-status, [data-outcome="failed"] > #logs-status { color: #a4161a; font-weight: 700; }
+#screenshot-img { max-width: 100%; max-height: 70vh; height: auto; border: 1px solid #1b1b1b; }
+#log-lines { width: 100%; box-sizing: border-box; max-height: 24rem; overflow: auto; margin: 0; padding: 0.5rem; background: #1b1b1b; color: #f6f6f4; font-size: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 40rem) { body { margin: 1rem; padding-top: 8rem; } #estop-bar { justify-content: flex-start; } }
