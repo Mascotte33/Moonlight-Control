@@ -3,3 +3,9 @@ form, section { max-width: 28rem; display: grid; gap: 0.5rem; }
 input, button { font: inherit; padding: 0.4rem 0.6rem; }
 #error { color: #a4161a; }
 [hidden] { display: none !important; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0; }
+dd { margin: 0; font-weight: 600; }
+#freshness-banner { padding: 0.4rem 0.6rem; border-radius: 4px; color: #fff; background: #a4161a; }
+[data-freshness="live"] #freshness-banner { background: #2b7a0b; }
+[data-freshness="stale"] #freshness-banner { background: #b26b00; }
+[data-freshness="stale"] #fields, [data-freshness="disconnected"] #fields { opacity: 0.45; text-decoration: line-through; }

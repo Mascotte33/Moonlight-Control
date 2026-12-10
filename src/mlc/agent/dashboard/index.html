@@ -7,6 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Moonlight Control</title>
 <link rel="stylesheet" href="style.css">
+<script src="staleness.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -18,9 +19,16 @@
 <button type="submit">Connect</button>
 <p id="error" role="alert" hidden></p>
 </form>
-<section id="board" hidden>
-<p>Bot: <strong id="bot-status">unknown</strong></p>
-<p>Updated: <span id="updated">never</span></p>
+<section id="board" data-freshness="disconnected" hidden>
+<p id="freshness-banner" role="status"><strong id="freshness">DISCONNECTED</strong> <span id="freshness-reason"></span> &middot; snapshot age <span id="age">no data</span></p>
+<dl id="fields">
+<dt>Agent says</dt><dd id="bot-status">unknown</dd>
+<dt>State</dt><dd id="bot-state">-</dd>
+<dt>Uptime</dt><dd id="uptime">-</dd>
+<dt>live_mode</dt><dd id="live-mode">-</dd>
+<dt>Version</dt><dd id="version">-</dd>
+</dl>
+<p>Last message: <span id="updated">never</span></p>
 <button id="logout" type="button">Forget token</button>
 </section>
 </main>
