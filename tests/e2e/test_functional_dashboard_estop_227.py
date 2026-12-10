@@ -99,6 +99,7 @@ def test_estop_without_token_then_login_and_retry_releases(firmware_stack, brows
     expect_failed(page)
     page.fill("#token", firmware_stack.token)
     page.click("button[type=submit]")
+    expect(page.locator("#bot-status")).to_have_text("ok", timeout=LIVE_S)
     expect(page.locator("#estop-retry")).to_be_visible()
     page.click("#estop-retry")
     expect_confirmed(page)
