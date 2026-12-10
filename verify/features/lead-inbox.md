@@ -58,6 +58,10 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   The pure rule is `Get-WatchdogDecision` in `watchdog-decision.ps1`; `install-watchdog-task.ps1 -Force` is idempotent.
 - `inbox-heartbeat` `wait-inbox.ps1` prints `HEARTBEAT` after 30 min with no messages, never while paused, never
   before waiting messages.
+- `lead-rotate` each postman run `lead-rotate.ps1` asks `lead-session-tokens.py` (in WSL) for the token total of the
+  most recently written Lead chat (live transcript, same counting as the token rows; copied history of a resumed chat
+  counts). Above 8M it sends one `postman | lead | ROTATE | session <title> is at <n>M tokens; ...` per session id
+  (the last 20 ids are kept in `postman.json` `rotated`). A failed read is skipped and retried on the next run.
 - `board-dispatch` each postman run starts builders for the top `Ready` issues on project board 1 while fewer
   than 2 builders run, moves them to `In progress` and sends `dispatcher | issue #n | READY`. An issue without
   `## Acceptance criteria`, a test or `## Files` goes back to `Backlog` with `SKIPPED`. An issue whose builder already runs, or of a repo other than
@@ -132,6 +136,9 @@ Preconditions:
 - **By hand.** `powershell -File scripts/ci/merge-pr.ps1 -Pr <n>` from the repo checkout (Lead or owner only).
 - **Escalation policy.** `uv run pytest -q tests/test_escalation_policy.py` drives `escalation.ps1` and
   `ci-colour.ps1` with plain data and an empty `PATH`.
+- **Lead rotation.** `uv run pytest -q tests/test_functional_postman_lead_rotate.py`: 7.9M sends nothing, 8.1M sends
+  one `ROTATE`, the next run none. On the PC, `wsl -d Ubuntu-24.04 python3 scripts/agents/lead-session-tokens.py`
+  prints the current Lead chat's total.
 - **Fresh fix rounds.** `uv run pytest -q tests/test_functional_builder_continue.py` (pwsh required).
 - **Moonlight builders.** `uv run pytest -q tests/test_moonlight_builder_launch.py tests/test_moonlight_builder_postman.py`.
 - **Safety.** `mlc-verify http /state lead-inbox-state`; `live_mode` is `false`.

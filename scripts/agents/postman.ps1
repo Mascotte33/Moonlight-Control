@@ -5,7 +5,7 @@ $inbox = Join-Path $StateDir "inbox"
 New-Item -ItemType Directory -Force $inbox | Out-Null
 $dbFile = Join-Path $StateDir "postman.json"
 $db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-foreach ($key in "issues", "openPrs", "pausedUntil", "limited", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown", "boardSig", "answered") {
+foreach ($key in "issues", "openPrs", "pausedUntil", "limited", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown", "boardSig", "answered", "rotated") {
     if (-not ($db.PSObject.Properties.Name -contains $key)) { $db | Add-Member $key $null }
 }
 if (-not $db.issues) { $db.issues = [pscustomobject]@{} }
@@ -90,6 +90,7 @@ $exitsCall = & $wsl ((Get-Content (Join-Path $PSScriptRoot "read-exits.sh") -Raw
 if (-not $exitsCall.ok) { Stop-WslDown $exitsCall }
 $exits = @($exitsCall.lines | Where-Object { $_ -match '^(ml)?\d+ -?\d+( limit:\d*)?$' })
 $db.wslDown = $false
+& (Join-Path $PSScriptRoot "lead-rotate.ps1") -State $db -Send ${function:Send-Message} -TimeoutSec $WslTimeoutSec
 $running = @($runningCall.lines | Where-Object { $_ -match '^(ml)?\d+$' })
 $finished = @()
 $before = @{ issues = ($db.issues | ConvertTo-Json -Depth 6 | ConvertFrom-Json); finished = @($db.finished); limited = $db.limited; pausedUntil = $db.pausedUntil }
