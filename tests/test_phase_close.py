@@ -272,7 +272,8 @@ def close_with_pr(tmp_path, items=None, rows=None, **options):
         member(10, "2026-12-12T08:00:00Z"),
         member(40, "2026-12-12T09:00:00Z", pr=True, body="Closes #10"),
     ]
-    rows = [merged(39, "2026-12-11"), merged(40, "2026-12-13")] if rows is None else rows
+    if rows is None:
+        rows = [merged(39, "2026-12-11"), merged(40, "2026-12-13"), ["bad"], {"pr": 41}]
     created = run(tmp_path, items, rows=rows, extra=["--root", str(root)], **options)
     return root, origin, created
 
