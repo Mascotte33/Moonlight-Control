@@ -22,3 +22,4 @@ jobs:
           gh label create machine --color 1d76db --description "Needs the real machine (machine operator)" --force
           gh label create self-improvement --color 5319e7 --description "Lessons, skills and rules from retros and audits" --force
           gh label create automate --color c2e0c6 --description "Replace a repeated agent task with a script or timer" --force
+          gh label create phase-close --color bfd4f2 --description "Report PR opened by the Phase close-out workflow" --force

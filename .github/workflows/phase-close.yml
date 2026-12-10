@@ -5,9 +5,9 @@ on:
   pull_request:
     types: [closed]
 permissions:
-  contents: read
+  contents: write
   issues: write
-  pull-requests: read
+  pull-requests: write
 concurrency:
   group: phase-close
   cancel-in-progress: false
@@ -24,4 +24,4 @@ jobs:
       - run: |
           git fetch origin agent-data
           git show origin/agent-data:metrics.jsonl > /tmp/metrics.jsonl
-      - run: python3 scripts/ci/phase-close.py /tmp/metrics.jsonl
+      - run: python3 scripts/ci/phase-close.py /tmp/metrics.jsonl --root .

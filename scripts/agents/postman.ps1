@@ -146,6 +146,7 @@ $prsJson = & (Join-Path $PSScriptRoot "get-open-prs.ps1")
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
 $prs = @(($prsJson -join "`n") | ConvertFrom-Json | ForEach-Object { $_ })
 & (Join-Path $PSScriptRoot "board-sync.ps1") -Db $db -Prs $prs -Running $running -Send ${function:Send-Message}
+& (Join-Path $PSScriptRoot "ready-close-out.ps1") -Db $db -Prs $prs -Send ${function:Send-Message}
 $otherExits = & (Join-Path $PSScriptRoot "other-repo-exits.ps1") -Finished @($db.finished | Where-Object { $_ -match '^ml' }) -Send ${function:Send-Message}
 foreach ($n in $otherExits.done) { $db.issues.PSObject.Properties.Remove($n) }
 $finishedNow = @($db.finished | Where-Object { $_ -and $_ -notmatch '^ml' })
