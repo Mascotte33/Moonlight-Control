@@ -56,5 +56,5 @@ Preconditions:
 - `MLC_TELEGRAM_API` only exists to point at a local capture server; a non-http(s) value stops the agent at start.
 - The agent polls the state file every 1 s, so an alert can lag the change by up to 1 s plus the send time.
 - Safety entries seen before a `no_bot`, `invalid` or `unreadable` spell are kept, so the bot coming back with the same entry does not alert again.
-- Redaction covers the token as is and its `quote`, `quote(safe="")` and `quote_plus` forms; a server that echoes only part of the token is not redacted.
+- Redaction covers the token as is and any percent-encoding of its characters (either hex case, `+` for space); a server that echoes only part of the token is not redacted.
 - A full send queue (20) drops the new alert and logs `alert dropped`.

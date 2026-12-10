@@ -121,3 +121,21 @@ def test_token_echoed_in_redirect_reason_is_redacted(caplog, form):
         server.server_close()
     assert "alert send failed: HTTPError" in text
     assert "RD-SECRET" not in text
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        "123456%3aRD-SECRET%2ftoken%2bvalue",
+        "123456%3ARD-SECRET%2ftoken%2Bvalue",
+        "123456%3aRD-SECRET/token+value",
+    ],
+)
+def test_percent_encoded_token_is_redacted_regardless_of_hex_case(caplog, form):
+    def echo(text):
+        raise OSError(f"upstream said {form}")
+
+    text = run(echo, caplog)
+    assert "alert send failed: OSError" in text
+    assert "RD-SECRET" not in text
+    assert "***" in text
