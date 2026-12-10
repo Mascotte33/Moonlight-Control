@@ -42,9 +42,12 @@ def agent_ip_regex() -> re.Pattern:
 
 def test_auth_key_comes_from_vault_with_no_literal_value():
     assert load(ANSIBLE / "group_vars" / "laptops" / "tailscale.yml") == {
-        "tailscale_authkey": "{{ vault_tailscale_authkey | default('') }}"
+        "tailscale_authkey": "{{ vault_tailscale_authkey | default('') }}",
+        "tailscale_agent_token": "{{ vault_mlc_agent_token | default('') }}",
     }
     assert load(ROLE / "defaults" / "main.yml")["tailscale_authkey"] == ""
+    assert load(ROLE / "defaults" / "main.yml")["tailscale_agent_token"] == ""
+    assert load(ANSIBLE / "secrets" / "empty.yml")["vault_mlc_agent_token"] == ""
 
 
 def test_no_tailscale_key_or_unencrypted_vault_is_tracked():
@@ -66,8 +69,9 @@ def test_no_tailscale_key_or_unencrypted_vault_is_tracked():
 
 
 def test_auth_key_is_marked_secret_in_the_argument_spec():
-    spec = load(ROLE / "meta" / "argument_specs.yml")
-    assert spec["argument_specs"]["main"]["options"]["tailscale_authkey"]["no_log"] is True
+    options = load(ROLE / "meta" / "argument_specs.yml")["argument_specs"]["main"]["options"]
+    assert options["tailscale_authkey"]["no_log"] is True
+    assert options["tailscale_agent_token"]["no_log"] is True
 
 
 def test_auth_key_never_reaches_the_command_line():
@@ -127,13 +131,25 @@ def test_apt_signing_key_is_checksum_pinned():
     assert fetch["url"].startswith("https://")
 
 
-def test_agent_env_file_only_ever_holds_the_checked_tailscale_ip():
+def test_agent_env_file_holds_only_the_checked_tailscale_ip_and_the_checked_token():
     write = next(t for t in tasks("agent_bind.yml") if "ansible.builtin.copy" in t)
-    assert write["ansible.builtin.copy"]["content"] == "MLC_BIND={{ tailscale_ip.stdout }}\n"
-    names = [t["name"] for t in tasks("agent_bind.yml")]
-    assert names.index("Require an address in the Tailscale range 100.64.0.0/10") < names.index(
-        "Bind the agent to the Tailscale IP only"
+    assert write["ansible.builtin.copy"]["content"] == (
+        "MLC_BIND={{ tailscale_ip.stdout }}\nMLC_TOKEN={{ tailscale_agent_token }}\n"
     )
+    names = [t["name"] for t in tasks("agent_bind.yml")]
+    write_at = names.index("Bind the agent to the Tailscale IP only")
+    assert names.index("Require an address in the Tailscale range 100.64.0.0/10") < write_at
+    assert names.index("Require an agent token the agent accepts") < write_at
+
+
+def test_agent_env_file_is_root_only_and_never_logged_or_diffed():
+    write = next(t for t in tasks("agent_bind.yml") if "ansible.builtin.copy" in t)
+    copy = write["ansible.builtin.copy"]
+    assert (copy["owner"], copy["group"], copy["mode"]) == ("root", "root", "0600")
+    assert write["no_log"] is True
+    assert write["diff"] is False
+    load_vault = next(t for t in tasks("agent_bind.yml") if "ansible.builtin.include_vars" in t)
+    assert load_vault["no_log"] is True
 
 
 @pytest.mark.parametrize("second_octet", range(256))

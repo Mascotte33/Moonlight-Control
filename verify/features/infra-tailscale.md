@@ -1,8 +1,8 @@
 # Machine Tailscale role
 
 The `tailscale` Ansible role installs Tailscale from the pinned apt key, joins the tailnet with a tagged
-key from Ansible Vault (so node key expiry stays off) and writes the agent's `MLC_BIND` to the Tailscale
-IP. The key download, the apt repository and the package install each retry through a network outage
+key from Ansible Vault (so node key expiry stays off) and writes the agent's `MLC_BIND` (the Tailscale
+IP) and `MLC_TOKEN` (from Ansible Vault) to a root-only env file. The key download, the apt repository and the package install each retry through a network outage
 of about two minutes, so a laptop on bad Wi-Fi still converges.
 
 ## Sub-features
@@ -12,13 +12,20 @@ of about two minutes, so a laptop on bad Wi-Fi still converges.
   (default 10). Ansible prints `FAILED - RETRYING` for each failed try.
 - `tailscale-tagged-join`: joins only with a tagged key; an untagged key or empty `tailscale_tags` stops
   the run, and the key is never printed.
-- `tailscale-agent-bind`: `/etc/moonlight-control/agent.env` holds `MLC_BIND=<tailscale IPv4>`.
+- `tailscale-agent-bind`: `/etc/moonlight-control/agent.env` holds `MLC_BIND=<tailscale IPv4>` and
+  `MLC_TOKEN=<vault_mlc_agent_token>`, owner root, mode 0600.
+- `tailscale-agent-token`: the token comes from `vault_mlc_agent_token` in `secrets/vault.yml`. A missing
+  token, or one the agent would refuse (under 32 characters, non-ASCII or with spaces), stops the run
+  before the env file is written; the message names `vault_mlc_agent_token` and never shows the token,
+  even with `--diff -vvv`.
 - `tailscale-idempotent`: a second run reports `changed=0`, with or without the vault key once joined.
 
 ## How to get to it (user POV)
 
 - From WSL on the PC: `cd infra/ansible && uv run ansible-playbook -i <inventory> tailscale.yml
-  --ask-vault-pass`. `site.yml` runs it after `base.yml` and `arduino_udev.yml`.
+  --ask-vault-pass`.
+  Before the first deploy add the agent token once: `uv run ansible-vault edit secrets/vault.yml`, set
+  `vault_mlc_agent_token: <openssl rand -hex 32>`. Clients of the agent use the same token. `site.yml` runs it after `base.yml` and `arduino_udev.yml`.
 - To ride out a longer outage, raise `tailscale_network_retries` in the inventory group vars.
 
 ## Driving it with mlc-verify
@@ -43,6 +50,10 @@ Preconditions:
 - **Outage proof.** `test_first_install_rides_out_a_30_second_repository_outage` pauses the mirror,
   unpauses it after 30 s, and runs the role. A pass needs `FAILED - RETRYING` on the key download and
   an installed `tailscale` binary. Removing the retries makes it fail.
+- **Token render.** `uv run pytest -q tests/test_tailscale_agent_env_render.py` (repo root, no Docker)
+  runs `agent_bind.yml` against a fake `tailscale` with a vault made in the test, and checks the file,
+  its mode, that the agent's `load_token` accepts it, and that the token never reaches the output.
+  The lab's first run also checks `MLC_TOKEN` and `600 root root` on the laptop.
 - **Under load.** Run `uv run python verify/scripts/mlc-verify ansible base` in parallel with the lab
   run 5 times in a row; all runs must pass.
 
@@ -61,4 +72,6 @@ Preconditions:
   `tailscale up` gives up after 120 s instead of hanging.
 - The outage test must stay first in the module: it covers the first install, and later tests reuse
   the installed laptop.
-- Never print the auth key; tests assert it is absent from the play output.
+- Never print the auth key or the agent token; tests assert both are absent from the play output.
+- The render test swaps `owner: root` for the test user only when it does not run as root; the
+  static test pins `root`/`root`/`0600` in the real task.

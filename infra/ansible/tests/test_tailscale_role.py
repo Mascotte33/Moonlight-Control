@@ -24,6 +24,7 @@ HEADSCALE_IMAGE = "headscale/headscale:0.26.1"
 LAPTOP_DOCKERFILE = TESTS / "laptop.Dockerfile"
 LAPTOP_IMAGE = f"mlc-laptop-test:{hashlib.sha256(LAPTOP_DOCKERFILE.read_bytes()).hexdigest()[:12]}"
 LAB_CA = "/usr/local/share/ca-certificates/mlc-tailscale-lab.crt"
+AGENT_TOKEN = "fedcba9876543210" * 4
 
 
 def sh(*args: str, check: bool = True, timeout: int = 120) -> subprocess.CompletedProcess:
@@ -54,7 +55,7 @@ class Lab:
             str(TESTS),
             timeout=600,
         )
-        for octet in random.sample(range(16, 250), 20):
+        for octet in random.sample([o for o in range(16, 250) if o != 77], 20):
             created = sh(
                 "docker",
                 "network",
@@ -240,6 +241,7 @@ class Lab:
             json.dumps(
                 {
                     "tailscale_login_server": f"http://{self.headscale_ip}:8080",
+                    "tailscale_agent_token": AGENT_TOKEN,
                     **extra,
                 }
             )
@@ -372,7 +374,10 @@ def test_first_run_joins_tagged_without_key_expiry_and_binds_the_agent(lab):
 
     ip = lab.on_laptop("tailscale", "ip", "-4", check=True).stdout.strip()
     env = lab.on_laptop("cat", "/etc/moonlight-control/agent.env", check=True).stdout
-    assert env == f"MLC_BIND={ip}\n"
+    assert env == f"MLC_BIND={ip}\nMLC_TOKEN={AGENT_TOKEN}\n"
+    mode = lab.on_laptop("stat", "-c", "%a %U %G", "/etc/moonlight-control/agent.env", check=True)
+    assert mode.stdout.split() == ["600", "root", "root"]
+    assert AGENT_TOKEN not in result.stdout + result.stderr
     assert allowed_bind_host(ip) == ip
     assert lab.on_laptop("sh", "-c", "ls /tmp/*.tskey").returncode != 0
 

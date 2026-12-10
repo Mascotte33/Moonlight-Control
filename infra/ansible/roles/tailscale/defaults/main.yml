@@ -1,5 +1,6 @@
 ---
 tailscale_authkey: ""
+tailscale_agent_token: ""
 tailscale_hostname: "{{ inventory_hostname_short }}"
 tailscale_tags:
   - tag:moonlight

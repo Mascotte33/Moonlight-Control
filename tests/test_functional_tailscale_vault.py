@@ -85,7 +85,10 @@ def test_only_the_tailscale_play_loads_the_vault():
         for p in ANSIBLE.rglob("*.yml")
         if ".collections" not in p.parts and "secrets/vault.yml" in p.read_text()
     ]
-    assert loaders == ["roles/tailscale/tasks/join.yml"]
+    assert sorted(loaders) == [
+        "roles/tailscale/tasks/agent_bind.yml",
+        "roles/tailscale/tasks/join.yml",
+    ]
     assert not list((ANSIBLE / "group_vars").rglob("vault*"))
 
 

@@ -29,7 +29,8 @@ def test_wrong_token_shows_an_error_and_is_not_kept(dashboard_stack, browser_pag
 def test_right_token_streams_state_over_the_websocket(dashboard_stack, browser_page):
     sockets = []
     browser_page.on("websocket", lambda ws: sockets.append(ws))
-    login(browser_page, dashboard_stack, dashboard_stack.token)
+    with browser_page.expect_websocket(timeout=LIVE_S):
+        login(browser_page, dashboard_stack, dashboard_stack.token)
     expect(browser_page.locator("#bot-status")).to_have_text("ok", timeout=LIVE_S)
     expect(browser_page.locator("#updated")).not_to_have_text("never", timeout=LIVE_S)
     assert [s.url for s in sockets] == [f"{dashboard_stack.url.replace('http', 'ws')}/ws/state"]

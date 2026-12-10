@@ -1,12 +1,16 @@
 ---
 argument_specs:
   main:
-    short_description: Install Tailscale, join with a tagged vault-held key, bind the agent to the Tailscale IP
+    short_description: Install Tailscale, join with a tagged vault-held key, bind the agent to the Tailscale IP with its vault-held token
     options:
       tailscale_authkey:
         type: str
         no_log: true
         description: Tagged Tailscale auth key from Ansible Vault; needed only while the node is not joined.
+      tailscale_agent_token:
+        type: str
+        no_log: true
+        description: Agent bearer token (MLC_TOKEN) from Ansible Vault, at least 32 ASCII characters without spaces.
       tailscale_hostname:
         type: str
         description: Node name in the tailnet.
@@ -28,7 +32,7 @@ argument_specs:
         description: Where the apt signing key is stored.
       tailscale_agent_env_file:
         type: path
-        description: Environment file holding MLC_BIND for the agent.
+        description: Environment file (mode 0600) holding MLC_BIND and MLC_TOKEN for the agent.
       tailscale_network_retries:
         type: int
         description: Extra tries for the key download, apt repository and package install when the network drops.
