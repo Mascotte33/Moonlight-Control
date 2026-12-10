@@ -16,11 +16,13 @@ import json
 import os
 import random
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from mlc.contract import SCHEMA_VERSION, ContractError, validate
+from mlc.hil.serial_line import SerialLine, SerialTimeoutError
 
 SCENARIOS = ("hunt", "low_hp", "stuck", "black_frame", "arduino_lost")
 
@@ -36,6 +38,7 @@ class FakeBot:
     started: float = field(default_factory=time.time)
     last_heartbeat: float = field(default_factory=time.time)
     released_all: int = 0
+    release_inputs: Callable[[], None] | None = None
 
     def __post_init__(self) -> None:
         if self.scenario not in SCENARIOS:
@@ -101,9 +104,19 @@ class FakeBot:
         return validate("state", snap)
 
     # ---- commands ---------------------------------------------------------
-    def _pause(self) -> None:
-        self.released_all += 1  # every stop path releases all inputs
+    def _release(self) -> str | None:
+        self.released_all += 1
+        if self.release_inputs is None:
+            return None
+        try:
+            self.release_inputs()
+        except (OSError, SerialTimeoutError) as exc:
+            return f"release all failed: {exc}"
+        return None
+
+    def _pause(self) -> str | None:
         self.state = "paused"
+        return self._release()
 
     def handle(self, request: dict[str, Any]) -> dict[str, Any]:
         rid = str(request.get("id", "")) if isinstance(request, dict) else ""
@@ -114,19 +127,27 @@ class FakeBot:
         cmd = request["cmd"]
         self.last_heartbeat = time.time()
         reply: dict[str, Any] = {"schema_version": SCHEMA_VERSION, "id": rid, "ok": True}
+        failure = None
         if cmd == "pause":
-            self._pause()
+            failure = self._pause()
         elif cmd == "resume":
             if self._tripped(time.time()):
                 reply.update(ok=False, error="safety rule active")
             else:
                 self.state = "running"
         elif cmd in ("stop", "estop"):
-            self.released_all += 1
             self.state = "stopped"
+            failure = self._release()
         elif cmd == "get_snapshot":
             reply["snapshot"] = self.step()
+        if failure:
+            reply.update(ok=False, error=failure)
         return validate("reply", reply)
+
+
+def _expect_ok(reply: str) -> None:
+    if reply != "OK":
+        raise OSError(f"firmware answered {reply!r} to X")
 
 
 def write_state_file(path: Path, snap: dict[str, Any]) -> None:
@@ -152,10 +173,14 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - process w
     p.add_argument("--command-endpoint", default=f"ipc://{run_dir}/command")
     p.add_argument("--state-file", type=Path, default=run_dir / "state.json")
     p.add_argument("--pc-silent-after", type=float, default=None, help="dead-man, seconds")
+    p.add_argument("--serial", default=None, help="firmware port; every release sends X")
     args = p.parse_args(argv)
 
     args.state_file.parent.mkdir(parents=True, exist_ok=True)
     bot = FakeBot(scenario=args.scenario, seed=args.seed, pc_silent_after_s=args.pc_silent_after)
+    if args.serial:
+        line = SerialLine(args.serial)
+        bot.release_inputs = lambda: _expect_ok(line.exchange("X"))
     ctx = zmq.Context.instance()
     pub = ctx.socket(zmq.PUB)
     pub.setsockopt(zmq.SNDHWM, 10)  # never block the bot on a slow subscriber

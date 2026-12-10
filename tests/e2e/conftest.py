@@ -26,6 +26,8 @@ class Stack:
     procs: list[subprocess.Popen] = field(default_factory=list)
     state_file: Path | None = None
     relaunch_agent: Callable[..., subprocess.Popen] | None = None
+    bot: subprocess.Popen | None = None
+    firmware_log: Path | None = None
 
 
 def script(name):
@@ -70,8 +72,18 @@ def wait_healthy(url, procs, logs):
     raise AssertionError("fake bot and agent did not become healthy")
 
 
-@pytest.fixture
-def dashboard_stack():
+def wait_tty(proc, out):
+    deadline = time.monotonic() + DEADLINE_S
+    while time.monotonic() < deadline:
+        assert proc.poll() is None, out.read_text()
+        line = out.read_text().partition("\n")
+        if line[1]:
+            return line[0].strip()
+        time.sleep(0.05)
+    raise AssertionError("fake arduino did not print its pty")
+
+
+def run_stack(firmware):
     root = Path(tempfile.mkdtemp(prefix="mlc", dir="/tmp"))  # noqa: S108 - AF_UNIX socket paths are limited to 107 bytes
     token = secrets.token_hex(32)
     port = free_port()
@@ -95,8 +107,13 @@ def dashboard_stack():
         f"--state-file={root / 'state.json'}",
     ]
     logs = [root / "bot.out", root / "agent.out"]
+    firmware_log = root / "firmware.log" if firmware else None
     with ExitStack() as stack:
         stack.callback(shutil.rmtree, root, ignore_errors=True)
+        if firmware:
+            out = root / "arduino.out"
+            arduino = start(stack, [script("mlc-fake-arduino"), f"--log={firmware_log}"], env, out)
+            bot.append(f"--serial={wait_tty(arduino, out)}")
         procs = [
             start(stack, bot, env, logs[0]),
             start(stack, [script("mlc-agent")], agent_env, logs[1]),
@@ -110,7 +127,17 @@ def dashboard_stack():
             procs.append(proc)
             return proc
 
-        yield Stack(url, token, logs, procs, root / "state.json", relaunch_agent)
+        yield Stack(url, token, logs, procs, root / "state.json", relaunch_agent, procs[0], firmware_log)
+
+
+@pytest.fixture
+def dashboard_stack():
+    yield from run_stack(firmware=False)
+
+
+@pytest.fixture
+def firmware_stack():
+    yield from run_stack(firmware=True)
 
 
 @pytest.fixture

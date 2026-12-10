@@ -1,4 +1,4 @@
-body { font-family: system-ui, sans-serif; margin: 2rem; color: #1b1b1b; background: #f6f6f4; }
+body { font-family: system-ui, sans-serif; margin: 2rem; padding-top: 4.5rem; color: #1b1b1b; background: #f6f6f4; }
 form, section { max-width: 28rem; display: grid; gap: 0.5rem; }
 input, button { font: inherit; padding: 0.4rem 0.6rem; }
 #error { color: #a4161a; }
@@ -9,3 +9,13 @@ dd { margin: 0; font-weight: 600; }
 [data-freshness="live"] #freshness-banner { background: #2b7a0b; }
 [data-freshness="stale"] #freshness-banner { background: #b26b00; }
 [data-freshness="stale"] #fields, [data-freshness="disconnected"] #fields { opacity: 0.45; text-decoration: line-through; }
+#estop-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 2147483647; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; padding: 0.5rem 1rem; background: #f6f6f4; border-bottom: 2px solid #6a040f; }
+#estop { background: #c1121f; color: #fff; border: 3px solid #6a040f; border-radius: 0.4rem; font-weight: 800; font-size: 1.3rem; letter-spacing: 0.05em; min-width: 8rem; min-height: 3rem; cursor: pointer; }
+#estop:focus-visible, #estop-retry:focus-visible { outline: 3px solid #1b1b1b; outline-offset: 2px; }
+#estop-status { margin: 0; font-weight: 700; }
+#estop-retry { background: #fff; color: #a4161a; border: 3px solid #fff; font-weight: 800; cursor: pointer; }
+#estop-bar[data-outcome="sending"] { background: #ffb703; }
+#estop-bar[data-outcome="confirmed"] { background: #2b9348; color: #fff; }
+#estop-bar[data-outcome="failed"] { background: #a4161a; color: #fff; }
+#estop-bar[data-outcome="failed"] #estop { border-color: #fff; }
+@media (max-width: 40rem) { body { margin: 1rem; padding-top: 8rem; } #estop-bar { justify-content: flex-start; } }
