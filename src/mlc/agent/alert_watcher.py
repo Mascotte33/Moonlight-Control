@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import queue
+import re
 import threading
 from collections.abc import Callable
 
@@ -13,10 +14,20 @@ log = logging.getLogger("mlc.agent.alerts")
 QUEUE_MAX = 20
 
 
+def _char_pattern(char: str) -> str:
+    encoded = "".join(f"%(?i:{byte:02x})" for byte in char.encode())
+    forms = [re.escape(char), encoded] + (["\\+"] if char == " " else [])
+    return "(?:" + "|".join(forms) + ")"
+
+
+def _secret_pattern(secret: str) -> re.Pattern[str]:
+    return re.compile("".join(_char_pattern(char) for char in secret))
+
+
 class AlertDispatcher:
     def __init__(self, sender: Sender, secret: str = "", maxsize: int = QUEUE_MAX) -> None:
         self._sender = sender
-        self._secret = secret
+        self._pattern = _secret_pattern(secret) if secret else None
         self._queue: queue.Queue[str | None] = queue.Queue(maxsize=maxsize)
         self._thread = threading.Thread(target=self._run, name="mlc-alert-sender", daemon=True)
 
@@ -39,7 +50,7 @@ class AlertDispatcher:
         return True
 
     def _redact(self, text: str) -> str:
-        return text.replace(self._secret, "***") if self._secret else text
+        return self._pattern.sub("***", text) if self._pattern else text
 
     def _run(self) -> None:
         while (text := self._queue.get()) is not None:
