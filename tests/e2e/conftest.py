@@ -84,7 +84,7 @@ def wait_tty(proc, out):
     raise AssertionError("fake arduino did not print its pty")
 
 
-def run_stack(firmware):
+def run_stack(firmware, scenario="hunt", agent_extra=None):
     root = Path(tempfile.mkdtemp(prefix="mlc", dir="/tmp"))  # noqa: S108 - AF_UNIX socket paths are limited to 107 bytes
     token = secrets.token_hex(32)
     port = free_port()
@@ -92,17 +92,21 @@ def run_stack(firmware):
     dropped = ("MLC_", "DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE")
     env = {k: v for k, v in os.environ.items() if not k.startswith(dropped)}
     env |= {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
-    agent_env = env | {
-        "MLC_BIND": "127.0.0.1",
-        "MLC_PORT": str(port),
-        "MLC_TOKEN": token,
-        "MLC_STATE_FILE": str(root / "state.json"),
-        "MLC_COMMAND_ENDPOINT": f"ipc://{root}/command",
-        "MLC_LOG_FILE": str(root / "bot.log"),
-    }
+    agent_env = (
+        env
+        | {
+            "MLC_BIND": "127.0.0.1",
+            "MLC_PORT": str(port),
+            "MLC_TOKEN": token,
+            "MLC_STATE_FILE": str(root / "state.json"),
+            "MLC_COMMAND_ENDPOINT": f"ipc://{root}/command",
+            "MLC_LOG_FILE": str(root / "bot.log"),
+        }
+        | (agent_extra or {})
+    )
     bot = [
         script("mlc-fake-bot"),
-        "--scenario=hunt",
+        f"--scenario={scenario}",
         "--rate=20",
         f"--state-endpoint=ipc://{root}/telemetry",
         f"--command-endpoint=ipc://{root}/command",
