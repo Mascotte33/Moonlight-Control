@@ -491,3 +491,17 @@ def test_rows_missing_keys_or_junk_commits_do_not_stop_the_count():
     runs = [{"event": "workflow_run"}, {**triggered(OTHER), "name": None}, triggered(HEAD)]
     bare = {"name": "Independent review", "event": "workflow_run"}
     assert pr_metrics.agent_runs.count(INFO, [*runs, bare], commits) == 1
+
+
+def test_functional_mixed_batch_counts_each_pr_run_once():
+    ci = {**run("CI", "success", "1"), "head_sha": OLD}
+    mine = [triggered(OTHER, title=f"Independent review {OLD}"), triggered(OLD)]
+    other_pr = triggered(OTHER, "Functional testing agent", title=f"x {HEAD}")
+    skipped = triggered(OLD, conclusion="skipped")
+    no_title = {**triggered(OTHER), "display_title": None}
+    assert agent_runs([ci, *mine, other_pr, skipped, no_title]) == 2
+
+
+def test_functional_non_workflow_run_events_on_the_branch_still_count():
+    own = {**run("Independent review", "success", "2"), "event": "pull_request"}
+    assert agent_runs([own]) == 1
