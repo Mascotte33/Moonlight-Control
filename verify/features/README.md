@@ -40,7 +40,7 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Agent logs](./agent-logs.md): last N lines of the bot log file (`GET /logs`), path from `MLC_LOG_FILE` only.
 - [Agent screenshot](./agent-screenshot.md): PNG of the worker's X11 screen (`GET /screenshot`), 503 with a reason when no display, Wayland or capture error.
 - [Agent Telegram alerts](./agent-alerts.md): one message per safety trip, bot error/stop or blind status.
-- [Dashboard](./dashboard.md): `/dashboard` page with token entry (sessionStorage only) and live bot status; WS token as subprotocol.
+- [Dashboard](./dashboard.md): `/dashboard` page with token entry (sessionStorage only) and live bot status; WS token as subprotocol; `dashboard-all` release check and smoke.
 - [Bot state snapshot](./bot-state.md): the live state the dashboard will show.
 - [Bot commands and E-STOP](./bot-commands.md): pause, resume, stop, estop and safety blocking, sent to the socket or through the agent `POST /command`.
 - [Firmware serial protocol](./firmware-protocol.md): replies, release-all, watchdog.

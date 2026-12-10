@@ -17,6 +17,13 @@ This file is the copy agents read.
 | 8 | k3s in WSL2 or a Hyper-V VM | Stack runs on k3s via Helm |
 | 9 | Extras: map, perception debug, Tauri | — |
 
+## Phase 4 release: canary and rollback
+- Gate: `mlc-verify dashboard-all` passes on the fake stack and the nightly HIL run is green.
+- Canary: update one machine first, run `uv run python -m mlc.hil.dashboard_check http://<agent ip>:8787`,
+  open `/dashboard/`, and with `live_mode` false confirm one E-STOP before updating the next machine.
+- Rollback: the dashboard ships inside the agent package, so check out the previous commit, `uv sync` and
+  restart `mlc-agent`. No data or contract migration. The bot keeps running and stopping without it.
+
 ## Top risks (full register in the shared doc)
 - X11 only: mss cannot capture Wayland. Pin the Cinnamon X11 session.
 - Screen blanking/lock, lid sleep, no auto-login: bot goes blind. Phase 1 disables them.

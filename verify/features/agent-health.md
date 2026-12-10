@@ -23,7 +23,8 @@ did not finish within 1 s, e.g. a hung file system or a FIFO in place of the sta
 
 Preconditions:
 
-- A fresh `mlc-verify launch hunt`; doctor passes.
+- A fresh `mlc-verify launch hunt`; doctor passes. Doctor is the agent-health smoke check: processes,
+  `/health`, a fresh state file and the served dashboard.
 
 - **Healthy.** Run `mlc-verify http /health health-ok`. Body is `{"agent": "ok", "bot": "ok"}`.
 - **Open without token.** `curl -s 127.0.0.1:$PORT/health` (no header) returns the same body;

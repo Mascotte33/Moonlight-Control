@@ -60,6 +60,10 @@ read-only and is never changeable here.
   `Sec-WebSocket-Protocol: mlc.bearer, <token>`. The agent echoes only `mlc.bearer`, never the token.
   The `Authorization` header still works. Anything else is closed with 1008 (HTTP 403).
 
+- `dashboard-smoke`: `python -m mlc.hil.dashboard_check <agent-url>` passes only if `/dashboard/` is
+  served without a token, has the `#estop` button and every script and stylesheet it names answers
+  with content. `mlc-verify doctor` and the nightly HIL run use it. It never sends a command.
+
 ## How to get to it (user POV)
 
 - Open `http://<agent ip>:8787/dashboard/` in a browser, paste `MLC_TOKEN`, press Connect.
@@ -73,6 +77,13 @@ Preconditions:
 - A fresh `mlc-verify launch hunt`; doctor passes. Chromium for Playwright is installed
   (`uv run playwright install chromium`).
 
+- **Release check (all in one).** `mlc-verify dashboard-all dashboard-release` runs login, controls,
+  E-STOP, panels and the freshness walk below and exits 1 on a wrong outcome (a stuck freshness step
+  raises); the checks are in
+  `dashboard-release.json`, one JSON and PNG set per part beside it. It replaces the agent process, so
+  run it last before cleanup. The screenshot panel is recorded but not judged (it depends on X11).
+- **Smoke.** `mlc-verify doctor` includes it; against any agent:
+  `uv run python -m mlc.hil.dashboard_check http://127.0.0.1:8787` prints `PASS`.
 - **Login.** `mlc-verify dashboard dashboard-login`: tries a random token first
   (`wrong_token_error` set, `<name>-wrong.png`), then the run token (`bot_status` is `ok`,
   `<name>.png`). The JSON must show `session_storage_has_token: true`, `local_storage_items: 0`,
@@ -97,7 +108,8 @@ Preconditions:
   step is `ok` with `image_visible: true`.
 - **Header WS still works.** `mlc-verify ws /ws/state ws-header 3`: 3 messages, `without_token=403`.
 - **Tests.** `uv run pytest -q tests/e2e tests/test_agent_dashboard.py tests/test_dashboard_freshness_function.py
-  tests/test_fake_bot_serial.py`.
+  tests/test_fake_bot_serial.py
+  tests/test_dashboard_check.py tests/test_dashboard_smoke_wiring.py`.
 
 ## Gotchas
 

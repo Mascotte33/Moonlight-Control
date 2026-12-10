@@ -15,6 +15,8 @@ a malformed probe and `X` (release all). It never sends game input.
   a final `X`.
 - `hil-release-on-exit` every exit path (normal, exception, Ctrl-C, SIGTERM) sends `X` before the port
   closes; the interrupt is re-raised after the release, so the run still fails.
+- `hil-dashboard-served` after the firmware smoke, `python -m mlc.hil.dashboard_check` checks that the
+  running agent serves the dashboard with its E-STOP button and assets; a failure fails the run.
 - `hil-loopback-only` the smoke refuses an agent URL that is not 127.0.0.1.
 - `hil-logs` evidence `hil-smoke.json`, agent log and journal are uploaded as `nightly-hil-logs` on failure
   or cancellation (timeout included); an empty upload fails the step.
@@ -39,6 +41,8 @@ Preconditions:
   `MLC_LIVE_MODE=false`). `exit=0`; `hil-smoke.json` shows replies `OK PONG ERR OK` and `released: true`.
 - **Live mode refused.** `mlc-verify hil hil-live-on true`. `exit=1`, `FAIL live_mode_off`, `firmware`
   is empty.
+- **Dashboard smoke.** `uv run python -m mlc.hil.dashboard_check <run agent url>` exits 0; against a
+  port with no agent it exits 1.
 - **Loopback only.** `mlc-verify hil hil-loopback false http://0.0.0.0:8787`. `exit=1` with
   `agent must be on 127.0.0.1` before any check.
 - **Workflow lint.** `uv run actionlint .github/workflows/nightly-hil.yml` exits 0.
