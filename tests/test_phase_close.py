@@ -30,6 +30,13 @@ elif args[:2] == ["issue", "create"]:
     with (data / "created.jsonl").open("a") as out:
         out.write(json.dumps(opts) + "\\n")
     print("https://example.test/issues/%d" % number)
+elif args[:2] == ["issue", "edit"]:
+    with (data / "edited.jsonl").open("a") as out:
+        out.write(json.dumps(args[2:]) + "\\n")
+elif args[:2] == ["pr", "create"] and not (data / "no-prs").exists():
+    with (data / "prs.jsonl").open("a") as out:
+        out.write(json.dumps(args[2:]) + "\\n")
+    print("https://example.test/pull/77")
 else:
     sys.exit(1)
 """
@@ -52,7 +59,7 @@ def open_pr(body="", branch="feature", title="work"):
     return {"number": 70, "title": title, "body": body, "head": {"ref": branch}}
 
 
-def run(tmp_path, items, pulls=(), rows=(), lessons="# Lessons\n", times=1, broken=None):
+def run(tmp_path, items, pulls=(), rows=(), lessons="# Lessons\n", times=1, broken=None, extra=()):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     gh = bin_dir / "gh"
@@ -74,6 +81,7 @@ def run(tmp_path, items, pulls=(), rows=(), lessons="# Lessons\n", times=1, brok
                 str(tmp_path / "metrics.jsonl"),
                 "--lessons",
                 str(tmp_path / "lessons.md"),
+                *extra,
             ],
             check=True,
             env=env,
@@ -215,3 +223,170 @@ def test_workflow_runs_on_both_close_events_with_only_the_github_token():
     assert "secrets." not in text
     assert "ref: ${{ github.event.repository.default_branch }}" in text
     assert "python3 scripts/ci/phase-close.py /tmp/metrics.jsonl" in text
+
+
+def git(cwd, *args):
+    done = subprocess.run(  # noqa: S603 - fixed git argv in a temp repo
+        ["git", "-C", str(cwd), *args],  # noqa: S607 - git from PATH
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+    )
+    return done.stdout
+
+
+def checkout(tmp_path):
+    origin, root = tmp_path / "origin.git", tmp_path / "root"
+    git(tmp_path, "init", "-q", "--bare", str(origin))
+    git(tmp_path, "init", "-q", "-b", "main", str(root))
+    for name in ("README.md", "docs/plan.md", "scripts/ci/review-page.html"):
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text((ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")
+    git(root, "add", "-A")
+    git(root, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-qm", "base")
+    git(root, "remote", "add", "origin", str(origin))
+    return root, origin
+
+
+def member(number, created, **extra):
+    return {**item(number, **extra), "created_at": created}
+
+
+def merged(pr, day, phase=4):
+    return {
+        "pr": pr,
+        "issue": 10,
+        "phase": phase,
+        "merged_at": f"{day}T10:00:00Z",
+        "first_pass_ci": True,
+        "fix_rounds": 0,
+        "blocking_findings": 0,
+        "functional_fail": 0,
+    }
+
+
+def close_with_pr(tmp_path, items=None, rows=None, **options):
+    root, origin = checkout(tmp_path)
+    items = items or [
+        member(10, "2026-12-12T08:00:00Z"),
+        member(40, "2026-12-12T09:00:00Z", pr=True, body="Closes #10"),
+    ]
+    if rows is None:
+        rows = [merged(39, "2026-12-11"), merged(40, "2026-12-13"), ["bad"], {"pr": 41}]
+    created = run(tmp_path, items, rows=rows, extra=["--root", str(root)], **options)
+    return root, origin, created
+
+
+def lines(path):
+    return [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
+
+
+def test_complete_phase_opens_the_report_pr_without_an_agent(tmp_path):
+    agent = tmp_path / "bin" / "claude"
+    agent.parent.mkdir()
+    agent.write_text(f"#!/bin/sh\ntouch {tmp_path / 'agent-called'}\n")
+    agent.chmod(0o755)
+    root, origin, [issue] = close_with_pr(tmp_path)
+    number = 902
+    branch = f"claude/issue-{number}"
+    assert "--label" not in issue
+    assert "no builder is needed" in issue["--body"]
+    base = git(root, "rev-parse", "HEAD").strip()
+    changed = git(origin, "diff", "--name-only", base, branch).split()
+    reports = {"README.md", "docs/experiment.json", "docs/report/quality.svg"}
+    assert reports <= set(changed) <= reports | {"docs/report/cost.svg"}
+    assert "| Phase 5 | 1 |" in git(origin, "show", f"{branch}:README.md")
+    data = json.loads(git(origin, "show", f"{branch}:docs/experiment.json"))
+    assert (data["phases"]["4"]["prs"], data["phases"]["5"]["prs"]) == (1, 1)
+    [pr] = lines(tmp_path / "prs.jsonl")
+    assert "--draft" in pr
+    opts = dict(zip(pr[:-1], pr[1:], strict=False))
+    assert opts["--head"] == branch
+    assert opts["--label"] == "phase-close"
+    assert opts["--repo"] == REPO
+    assert f"Closes #{number}" in opts["--body"]
+    assert not (tmp_path / "agent-called").exists()
+    assert not (tmp_path / "edited.jsonl").exists()
+    assert git(root, "status", "--porcelain") == ""
+    assert len(git(root, "worktree", "list").splitlines()) == 1
+
+
+def test_outstanding_retro_keeps_the_close_out_issue_open(tmp_path):
+    rows = [{**merged(40, "2026-12-13"), "needs_retro": True}]
+    _, _, [issue] = close_with_pr(tmp_path, rows=rows)
+    assert "docs/lessons.md:\n  #40." in issue["--body"]
+    [pr] = lines(tmp_path / "prs.jsonl")
+    assert "Refs #902" in pr[-1]
+    assert "Closes" not in pr[-1]
+
+
+def test_phase_start_ignores_issues_filed_before_the_previous_phase(tmp_path):
+    items = [
+        member(9, "2026-11-25T08:00:00Z"),
+        member(10, "2026-12-12T08:00:00Z"),
+    ]
+    rows = [merged(39, "2026-12-11"), merged(40, "2026-12-13")]
+    _, origin, _ = close_with_pr(tmp_path, items=items, rows=rows)
+    data = json.loads(git(origin, "show", "claude/issue-902:docs/experiment.json"))
+    assert (data["phases"]["4"]["prs"], data["phases"]["5"]["prs"]) == (1, 1)
+
+
+@pytest.mark.parametrize("failure", ["no-prs", "no-rows"])
+def test_failed_pr_step_queues_a_builder_with_the_manual_checklist(tmp_path, failure):
+    rows = None
+    if failure == "no-prs":
+        (tmp_path / "no-prs").touch()
+    else:
+        rows = []
+    with pytest.raises(subprocess.CalledProcessError):
+        close_with_pr(tmp_path, rows=rows)
+    [edit] = lines(tmp_path / "edited.jsonl")
+    assert edit[1:3] == ["--add-label", "agent-ready"]
+    assert "scripts/ci/phase.py" in edit[-1]
+    assert git(tmp_path / "origin.git", "branch", "--list", "claude/*") == ""
+
+
+READY = ROOT / "scripts" / "agents" / "ready-close-out.ps1"
+DRAFT = {"isDraft": True, "headRefName": "claude/issue-902", "url": "https://example.test/pull/77"}
+
+
+@pytest.mark.skipif(PWSH is None, reason="pwsh not installed")
+@pytest.mark.parametrize("gh_exit", [0, 1])
+def test_postman_marks_only_close_out_drafts_ready(tmp_path, gh_exit):
+    gh = tmp_path / "gh"
+    gh.write_text(f'#!/bin/sh\necho "$@" >> {tmp_path / "calls"}\nexit {gh_exit}\n')
+    gh.chmod(0o755)
+    label = {"labels": [{"name": "phase-close"}]}
+    prs = [
+        {**DRAFT, **label, "number": 1},
+        {**DRAFT, "number": 2, "labels": []},
+        {**DRAFT, **label, "number": 3, "isDraft": False},
+        {**DRAFT, **label, "number": 4, "headRefName": "feature"},
+        {**DRAFT, "number": 5, "labels": [*label["labels"], {"name": "needs-human"}]},
+    ]
+    (tmp_path / "prs.json").write_text(json.dumps(prs))
+    command = (
+        f"$prs = @(Get-Content -Raw '{tmp_path / 'prs.json'}' | ConvertFrom-Json | % {{ $_ }}); "
+        "$db = [pscustomobject]@{}; $send = { Add-Content "
+        f"'{tmp_path / 'sent'}' ($args -join '|') }}; "
+        f"1..2 | % {{ & '{READY}' -Db $db -Prs $prs -Send $send }}"
+    )
+    env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+    subprocess.run([PWSH, "-NoProfile", "-Command", command], check=True, env=env)  # noqa: S603
+    assert (tmp_path / "calls").read_text().splitlines() == ["pr ready 1"] * 2
+    sent = (tmp_path / "sent").read_text().splitlines() if gh_exit else []
+    assert len(sent) == gh_exit
+    assert (tmp_path / "sent").exists() == bool(gh_exit)
+
+
+def test_postman_runs_the_ready_step_and_the_workflow_can_open_the_pr():
+    postman = (ROOT / "scripts" / "agents" / "postman.ps1").read_text()
+    assert '"ready-close-out.ps1") -Db $db -Prs $prs' in postman
+    text = WORKFLOW.read_text()
+    flow = yaml.safe_load(text)
+    assert flow["permissions"]["contents"] == "write"
+    assert flow["permissions"]["pull-requests"] == "write"
+    assert "phase-close.py /tmp/metrics.jsonl --root ." in text
+    labels = (ROOT / ".github" / "workflows" / "labels.yml").read_text()
+    assert "gh label create phase-close " in labels

@@ -1,10 +1,14 @@
 import argparse
+import importlib
 import importlib.util
 import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 FIRST_PHASE = 4
 MILESTONE = re.compile(r"Phase (\d+)")
@@ -129,35 +133,66 @@ def body(number, retro, unmeasured):
 """
 
 
+def automated_body(number, retro, unmeasured):
+    missing = (
+        f"\n  Merged PRs with no metrics row yet, not in the report: {listed(unmeasured)}."
+        if unmeasured
+        else ""
+    )
+    return f"""Phase {number} has no open issue or PR left.
+A script opens the report PR, so no builder is needed.
+
+## Acceptance criteria
+- [ ] The generated report PR is merged (its test run covers the generators).
+- [ ] A retro for each `needs_retro` PR without a lesson in docs/lessons.md:
+  {listed(retro)}.{missing}
+- [ ] A `Phase {number} review` issue exists (Lead step 6a).
+
+## Files
+- README.md
+- docs/experiment.json
+- docs/report/quality.svg
+- docs/report/cost.svg
+"""
+
+
+def create_issue(repo, number, text, labels):
+    args = ["issue", "create", "--repo", repo, "--title", f"Phase {number} close-out"]
+    return gh(*args, *labels, "--body", text).strip()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("metrics")
     parser.add_argument("--lessons", default="docs/lessons.md")
+    parser.add_argument("--root")
     args = parser.parse_args()
     repo = os.environ["GITHUB_REPOSITORY"]
     rows = read_rows(Path(args.metrics).read_text(encoding="utf-8"))
     lessons = Path(args.lessons).read_text(encoding="utf-8")
     items = fetch(f"repos/{repo}/issues?state=all&per_page=100")
     open_prs = fetch(f"repos/{repo}/pulls?state=open&per_page=100")
-    for number, members in phases(items).items():
+    found = phases(items)
+    for number, members in found.items():
         if exists(number, items) or not is_done(members, open_prs, repo):
             continue
         measured = {row.get("pr") for row in rows}
         unmeasured = sorted(merged_prs(number, members, items, repo) - measured)
-        text = body(number, retros(number, members, rows, lessons), unmeasured)
-        url = gh(
-            "issue",
-            "create",
-            "--repo",
-            repo,
-            "--title",
-            f"Phase {number} close-out",
-            "--label",
-            "agent-ready",
-            "--body",
-            text,
-        )
-        print(url.strip())
+        retro = retros(number, members, rows, lessons)
+        manual = body(number, retro, unmeasured)
+        if not args.root:
+            print(create_issue(repo, number, manual, ["--label", "agent-ready"]))
+            continue
+        url = create_issue(repo, number, automated_body(number, retro, unmeasured), [])
+        print(url)
+        issue = int(url.rsplit("/", 1)[1])
+        closes = not retro and not unmeasured
+        try:
+            phase_pr = importlib.import_module("phase-pr")
+            print(phase_pr.open_pr(args.root, repo, number, issue, found, rows, closes, gh))
+        except Exception:
+            gh("issue", "edit", url, "--add-label", "agent-ready", "--body", manual)
+            raise
 
 
 if __name__ == "__main__":
