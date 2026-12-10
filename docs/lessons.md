@@ -11,6 +11,16 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-10 — Rebase onto main silently broke two E-STOP test premises (PR #233)
+- What happened: After the rebase onto main, the stream-down E-STOP test still closed the WS and expected a stale board, but main now retries `/state` on WS close, so the board stayed live. The "no controls" check also forbade the new E-STOP buttons. Both were fixed in a fix round (3b52a6d) after the rebased head had already been reviewed.
+- Root cause: The tests set up the state by assuming old behaviour that main had changed. Nothing re-checked that the setup still reached the state the test claimed to prove.
+- Prevention: check added to skill functional-test (step 5n: after a rebase onto main, each e2e test asserts its precondition before the action, re-run on the new head; pinned in tests/test_self_improvement_docs.py: test_functional_skill_covers_rebased_test_preconditions).
+
+## 2026-12-10 — Respawned agent env built by hand could drift from the launch env (PR #234)
+- What happened: `respawn_agent` in `mlc-verify` rebuilds the agent environment with its own dict, separate from `launch`. The reviewer flagged that a change to the launch env would silently not reach the respawned agent. No test failed, because none compared the two.
+- Root cause: Two copies of the same env construction, with no test that they agree.
+- Prevention: test added (tests/test_functional_mlc_verify_env_234.py: test_respawned_agent_gets_the_same_env_as_launch). Sharing one env builder is the follow-up refactor; the test catches drift until then.
+
 ## 2026-12-09 — New required agent env var missing from the Ansible env file (PR #158)
 - What happened: `mlc-agent` now refuses to start without `MLC_TOKEN`, but the Ansible agent env file on main still writes only `MLC_BIND`, so the next worker deploy would crash-loop the agent. The first CI run also failed `test_no_secrets_and_read_only_token` because the nightly HIL token used `secrets.token_urlsafe`, which that test flags. One fix round.
 - Root cause: The startup requirement was added in code and tested there, but no check compared it with the deploy template that starts the process.
