@@ -31,7 +31,7 @@ def test_worker_bot_opens_minimized_so_the_gui_never_covers_the_client():
     assert "--minimized" in exec_start()
 
 
-def test_worker_bot_never_starts_the_loop_or_live_mode():
+def test_worker_bot_never_starts_the_loop_or_goes_live():
     argv = exec_start()
     assert "--start" not in argv
     assert not any("live" in arg.lower() for arg in argv)
