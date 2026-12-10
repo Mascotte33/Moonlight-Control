@@ -1,4 +1,5 @@
 name: Functional testing agent
+run-name: Functional testing agent ${{ github.event.workflow_run.head_sha }}
 on:
   workflow_run:
     workflows: [CI]
