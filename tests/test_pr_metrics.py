@@ -53,6 +53,22 @@ def test_agent_comments_posted_as_user_are_not_human():
     assert pr_metrics.summarize(INFO, [], [agent, human])["human_comments"] == 1
 
 
+def test_role_prefixed_status_comments_are_not_human():
+    status = comment(
+        "[mlc:builder] Ready. Evidence folder: "
+        "`.verify-evidence/ansible-20261210-200506/wd239` (mlc-verify bot-service, 13/13 PASS).",
+        "User",
+    )
+    others = [comment(f"[mlc:{role}] done", "User") for role in ("lead", "machine-operator")]
+    row = pr_metrics.summarize(INFO, [], [status, *others])
+    assert row["human_comments"] == 0
+    assert row["needs_retro"] is False
+    owner = comment("Please keep the [mlc:builder] evidence folder name", "User")
+    row = pr_metrics.summarize(INFO, [], [status, owner])
+    assert row["human_comments"] == 1
+    assert row["needs_retro"] is True
+
+
 def test_safety_critical_label_is_high_risk():
     info = {**INFO, "labels": [{"name": "safety-critical"}]}
     assert pr_metrics.summarize(info, [], [])["risk"] == "high"
