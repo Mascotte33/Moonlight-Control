@@ -55,7 +55,7 @@ class Lab:
             str(TESTS),
             timeout=600,
         )
-        for octet in random.sample(range(16, 250), 20):
+        for octet in random.sample([o for o in range(16, 250) if o != 77], 20):
             created = sh(
                 "docker",
                 "network",
