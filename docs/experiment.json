@@ -138,15 +138,15 @@
    "from": 3,
    "rows": [
     {
-     "after": 8,
+     "after": 9,
      "before": 44,
-     "diff": -36,
+     "diff": -35,
      "metric": "PRs"
     },
     {
-     "after": 62,
+     "after": 67,
      "before": 91,
-     "diff": -29,
+     "diff": -24,
      "metric": "First-run green %"
     },
     {
@@ -426,13 +426,13 @@
     "tester": 0
    },
    "day": "2026-12-10",
-   "first_run_green": 6,
+   "first_run_green": 7,
    "fix_rounds": 3,
    "fix_rounds_per_pr": 0.3,
    "functional_fail": 1,
-   "green_rate": 60,
+   "green_rate": 64,
    "phase": 3,
-   "prs": 10
+   "prs": 11
   }
  ],
  "phases": {
@@ -489,12 +489,12 @@
     "reviewer": 0,
     "tester": 0
    },
-   "first_run_green": 5,
+   "first_run_green": 6,
    "fix_rounds": 2,
    "fix_rounds_per_pr": 0.2,
    "functional_fail": 0,
-   "green_rate": 62,
-   "prs": 8
+   "green_rate": 67,
+   "prs": 9
   }
  },
  "since": {
@@ -505,12 +505,12 @@
    "reviewer": 0,
    "tester": 0
   },
-  "first_run_green": 87,
+  "first_run_green": 88,
   "fix_rounds": 73,
   "fix_rounds_per_pr": 0.8,
   "functional_fail": 10,
   "green_rate": 91,
-  "prs": 96,
+  "prs": 97,
   "since": "2026-11-30"
  }
 }

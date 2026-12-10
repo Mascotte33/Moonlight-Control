@@ -21,7 +21,7 @@ pause and estop releases all inputs; `live_mode` is false in every automated run
 
 Can AI agents build, test and ship this while a human only decides? **For code, yes. For real hardware, not proven yet.**
 - Phase 3 met all four quality targets; phase 4 met three, missing green CI on the first run (see the table
-  below). 144 PRs merged across phases 1 to 4.
+  below). 145 PRs merged across phases 1 to 4.
 - The first phase was the worst: agents spent most effort fixing their own pipeline. Fix rounds fell from 2.8 to 0.2 per PR.
 - What worked: small concrete issues, fresh short sessions, a test or rule after every mistake, an independent review.
 - What is still open: the agent, dashboard and bot together on a real worker, a real Telegram alert, and cost per
@@ -114,10 +114,10 @@ The tester and reviewer workflows need the repository secret `CLAUDE_CODE_OAUTH_
 | | Phase 1: hardening | Phase 2: integration | Phase 3: agent | Phase 4: dashboard | Target |
 | --- | --- | --- | --- | --- | --- |
 | When (2026) | 23 Nov to 7 Dec | 7 Dec | 7 to 8 Dec | 10 Dec | |
-| Merged PRs | 84 | 8 | 37 | 8 | |
-| Green CI on the first run | 86% | 88% | 92% | 62% | 80% or more |
+| Merged PRs | 84 | 8 | 37 | 9 | |
+| Green CI on the first run | 86% | 88% | 92% | 67% | 80% or more |
 | Fix rounds per PR | 2.8 | 1.2 | 0.2 (about 1.0 counted the old way) | 0.2 | 1 or less |
-| Blocking findings per PR | 3.3 | 0.25 | 0.14 | 0.13 | 0.5 or less |
+| Blocking findings per PR | 3.3 | 0.25 | 0.14 | 0.11 | 0.5 or less |
 | Functional FAIL per PR | 0.43 | 0.13 | 0.11 | 0.00 | 0.3 or less |
 | Cost, USD | about 192 (to 1 Dec) | about 63 | about 81 | about 61 | |
 
@@ -129,7 +129,7 @@ How to read it:
 - Metrics cover PRs in this repo, not in the Moonlight repo. Phases 2 to 4 are short, so they are samples, not trends.
 - The phase 3 column is the snapshot of 8 Dec. The generated table below counts 44 PRs for phase 3, because work
   merged until milestone 4 was created (10 Dec 14:33 UTC) is labelled phase 3, including the first dashboard PR (#232).
-- Phase 4 quality covers the 8 PRs merged after that time. Its cost covers all agent work from the first phase 4
+- Phase 4 quality covers the 9 PRs merged after that time, until 10 Dec 21:07 UTC. Its cost covers all agent work from the first phase 4
   issue (9 Dec 12:54 UTC), so the two do not cover the same PRs.
 
 ### Phase 4: Dashboard MVP (9-10 Dec 2026)
@@ -296,15 +296,15 @@ because per-run cost is not recorded there yet; use the cost tables above.
 | Phase 1 | 84 | 72 of 84 | 234 | 2.8 | 278 | 36 |
 | Phase 2 | 8 | 7 of 8 | 10 | 1.2 | 2 | 1 |
 | Phase 3 | 44 | 40 of 44 | 8 | 0.2 | 5 | 5 |
-| Phase 4 | 8 | 5 of 8 | 2 | 0.2 | 1 | 0 |
-| Since 2026-11-30 | 96 | 87 of 96 | 73 | 0.8 | 23 | 10 |
+| Phase 4 | 9 | 6 of 9 | 2 | 0.2 | 1 | 0 |
+| Since 2026-11-30 | 97 | 88 of 97 | 73 | 0.8 | 23 | 10 |
 
 **Phase 3 vs phase 4**
 
 | Metric | Phase 3 | Phase 4 | Difference |
 | --- | --- | --- | --- |
-| PRs | 44 | 8 | -36 |
-| First-run green % | 91 | 62 | -29 |
+| PRs | 44 | 9 | -35 |
+| First-run green % | 91 | 67 | -24 |
 | Fix rounds per PR | 0.2 | 0.2 | +0 |
 | Blocking findings | 5 | 1 | -4 |
 | Functional FAIL | 5 | 0 | -5 |
