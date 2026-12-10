@@ -35,3 +35,9 @@ def test_worker_bot_never_starts_the_loop_or_goes_live():
     argv = exec_start()
     assert "--start" not in argv
     assert not any("live" in arg.lower() for arg in argv)
+
+
+def test_workers_run_the_bot_from_its_repo_root_so_it_finds_its_templates():
+    values = yaml.safe_load(GROUP_VARS.read_text())
+    assert values["bot_service_working_directory"] == "/home/{{ bot_service_user }}/Moonlight"
+    assert raw().startswith(values["bot_service_working_directory"] + "/.venv/")

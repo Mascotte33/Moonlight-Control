@@ -10,6 +10,9 @@ sd_notify.
 - `bot-service-unit`: `/etc/systemd/user/moonlight-bot.service` (root-owned) with `Type=notify`,
   `WatchdogSec`, `ExecStart`, `Restart=on-failure` and `StartLimitBurst`/`StartLimitIntervalSec`, all from
   `bot_service_*` variables. No `[Install]` section, so it is `static` and cannot be enabled.
+- `bot-service-workdir`: `WorkingDirectory=` from `bot_service_working_directory`, left out when it is
+  empty (the default). Laptops set it to the bot repo root `/home/<bot user>/Moonlight`, so the bot finds
+  `data/templates/`.
 - `bot-service-release`: `ExecStopPost` runs `/usr/local/libexec/moonlight-release-inputs
   /dev/moonlight-arduino`, a stdlib-only script that only ever writes `X`, and exits 0 on `OK`. Missing
   port exits 2, busy (flock held or `EBUSY`) exits 3, no reply in 2 s or a non-`OK` reply exits 4, each with
@@ -55,3 +58,5 @@ Preconditions:
   core dump after a watchdog kill), it cannot read the script's cgroup and logs the line with no
   `_SYSTEMD_USER_UNIT`, so `journalctl --user -u moonlight-bot` misses it. `SYSLOG_IDENTIFIER` and `_UID`
   are always set; count releases with `-t moonlight-release-inputs`.
+- A `WorkingDirectory` that does not exist fails the start with `status=200/CHDIR`; the container check uses
+  inventory `localhost,`, outside `laptops`, so it gets the empty default and no such line.

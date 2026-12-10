@@ -6,6 +6,9 @@ StartLimitBurst={{ bot_service_start_limit_burst }}
 [Service]
 Type=notify
 NotifyAccess=main
+{% if bot_service_working_directory %}
+WorkingDirectory={{ bot_service_working_directory }}
+{% endif %}
 ExecStart={{ bot_service_exec_start }}
 ExecStopPost={{ bot_service_release_path }} {{ bot_service_release_port }}
 WatchdogSec={{ bot_service_watchdog_sec }}

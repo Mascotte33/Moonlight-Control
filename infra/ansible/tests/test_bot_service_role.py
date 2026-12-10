@@ -25,7 +25,7 @@ def defaults() -> dict:
 
 
 def render_text(**overrides) -> str:
-    env = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False)  # noqa: S701 - renders a systemd unit, not HTML
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False, trim_blocks=True)  # noqa: S701 - renders a systemd unit, not HTML
     template = env.from_string((ROLE / "templates" / "moonlight-bot.service.j2").read_text())
     return template.render({**defaults(), **overrides})
 
@@ -47,6 +47,20 @@ def test_unit_is_a_notify_service_with_watchdog_and_exec_start_from_variables():
     assert service["NotifyAccess"] == "main"
     assert service["ExecStart"] == "/opt/bot run"
     assert service["WatchdogSec"] == "7"
+
+
+def test_unit_runs_from_the_working_directory_when_it_is_set():
+    text = render_text(bot_service_working_directory="/home/mascotte/Moonlight")
+    assert "\nWorkingDirectory=/home/mascotte/Moonlight\n" in text
+    service = render(bot_service_working_directory="/home/mascotte/Moonlight")["Service"]
+    assert service["WorkingDirectory"] == "/home/mascotte/Moonlight"
+
+
+def test_unit_has_no_working_directory_line_when_it_is_empty():
+    assert defaults()["bot_service_working_directory"] == ""
+    text = render_text()
+    assert "WorkingDirectory" not in text
+    assert "\n\n\n" not in text
 
 
 def test_unit_restarts_on_failure_within_a_start_limit():
