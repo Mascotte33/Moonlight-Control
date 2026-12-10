@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
 MAX_MOUSE_DELTA = 4000
 ABS_MOUSE_MAX = 32767
@@ -138,10 +139,14 @@ class FirmwareEmulator:
         return "ERR"
 
 
-def main() -> None:  # pragma: no cover - thin process wrapper
+def main(argv: list[str] | None = None) -> None:  # pragma: no cover - thin process wrapper
+    import argparse
     import pty
     import select
 
+    parser = argparse.ArgumentParser(description="Emulate the Moonlight firmware on a pty.")
+    parser.add_argument("--log", type=Path, default=None, help="append every line and its reply")
+    args = parser.parse_args(argv)
     master, slave = pty.openpty()
     print(os.ttyname(slave), flush=True)
     emu = FirmwareEmulator()
@@ -156,6 +161,9 @@ def main() -> None:  # pragma: no cover - thin process wrapper
             raw, buf = buf.split(b"\n", 1)
             reply = emu.process_line(raw.decode(errors="replace").strip("\r"))
             os.write(master, (reply + "\r\n").encode())
+            if args.log:
+                with args.log.open("a") as log:
+                    log.write(f"{raw.decode(errors='replace').strip()} -> {reply}\n")
 
 
 if __name__ == "__main__":  # pragma: no cover

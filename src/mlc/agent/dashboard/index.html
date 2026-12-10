@@ -8,9 +8,15 @@
 <title>Moonlight Control</title>
 <link rel="stylesheet" href="style.css">
 <script src="staleness.js" defer></script>
+<script src="estop.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
+<aside id="estop-bar" data-outcome="idle" aria-label="Emergency stop">
+<button id="estop" type="button">E-STOP</button>
+<p id="estop-status" role="status" aria-live="assertive">Ready</p>
+<button id="estop-retry" type="button" hidden>Retry E-STOP</button>
+</aside>
 <header><h1>Moonlight Control</h1></header>
 <main>
 <form id="login" autocomplete="off">

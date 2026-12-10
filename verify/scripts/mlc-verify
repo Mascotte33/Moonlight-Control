@@ -55,15 +55,17 @@ def launch(scenario: str = "hunt", pc_silent_after: str = "") -> None:
            "MLC_COMMAND_ENDPOINT": f"ipc://{rd}/command", "MLC_LOG_FILE": str(rd / "bot.log")}
     env["MLC_TOKEN"] = token_file.read_text()
     uv = ["uv", "run", "--quiet"]
+    arduino = spawn([*uv, "mlc-fake-arduino", "--log", str(rd / "firmware.log")], rd / "arduino.out", env)
     bot = spawn(
         [*uv, "mlc-fake-bot", "--scenario", scenario, "--rate", "10",
          "--state-endpoint", f"ipc://{rd}/telemetry", "--command-endpoint", f"ipc://{rd}/command",
-         "--state-file", str(rd / "state.json"), *(["--pc-silent-after", pc_silent_after] if pc_silent_after else [])],
+         "--state-file", str(rd / "state.json"), "--serial", firmware_tty(rd / "arduino.out"),
+         *(["--pc-silent-after", pc_silent_after] if pc_silent_after else [])],
         rd / "bot.log", env,
     )
     agent = spawn([*uv, "mlc-agent"], rd / "agent.log", env)
-    m = {"run_id": run_id, "scenario": scenario, "port": port, "pids": {"bot": bot, "agent": agent}, "dir": str(rd),
-         "pc_silent_after": pc_silent_after}
+    m = {"run_id": run_id, "scenario": scenario, "port": port, "pids": {"bot": bot, "agent": agent, "arduino": arduino},
+         "dir": str(rd), "pc_silent_after": pc_silent_after}
     (rd / "run.json").write_text(json.dumps(m))
     if CURRENT.is_symlink() or CURRENT.exists():
         CURRENT.unlink()
@@ -75,6 +77,15 @@ def launch(scenario: str = "hunt", pc_silent_after: str = "") -> None:
             return
         time.sleep(0.5)
     sys.exit(f"not ready after 30 s; see {rd}/agent.log and {rd}/bot.log")
+
+
+def firmware_tty(out: Path) -> str:
+    for _ in range(100):
+        line, newline, _rest = out.read_text().partition("\n") if out.exists() else ("", "", "")
+        if newline:
+            return line.strip()
+        time.sleep(0.1)
+    sys.exit(f"fake arduino printed no pty; see {out}")
 
 
 def alive(m: dict) -> bool:
@@ -251,6 +262,41 @@ def dashboard_freshness(name: str) -> None:
     print(f"evidence: {out}")
 
 
+def estop(name: str) -> None:
+    from playwright.sync_api import expect, sync_playwright
+
+    m = meta()
+    base = f"http://127.0.0.1:{m['port']}"
+    folder = EVIDENCE / m["run_id"]
+    firmware = Path(m["dir"]) / "firmware.log"
+    before = firmware.read_text().splitlines() if firmware.exists() else []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        posts, dialogs = [], []
+        page.on("request", lambda r: posts.append({"method": r.method, "url": r.url, "body": r.post_data}) if r.method != "GET" else None)
+        page.on("dialog", lambda d: dialogs.append(d.message))
+        page.goto(f"{base}/dashboard/")
+        page.fill("#token", token(m))
+        page.click("button[type=submit]")
+        expect(page.locator("#updated")).not_to_have_text("never", timeout=10_000)
+        page.click("#estop")
+        expect(page.locator("#estop-bar")).not_to_have_attribute("data-outcome", "sending", timeout=15_000)
+        outcome = page.get_attribute("#estop-bar", "data-outcome")
+        status = page.text_content("#estop-status")
+        retry = page.is_visible("#estop-retry")
+        page.screenshot(path=folder / f"{name}.png")
+        browser.close()
+    time.sleep(0.5)
+    after = firmware.read_text().splitlines() if firmware.exists() else []
+    record = {"request": f"BROWSER click #estop on {base}/dashboard/", "at": time.time(), "outcome": outcome,
+              "status_text": status, "retry_offered": retry, "posts": posts, "dialogs": dialogs,
+              "firmware_lines_after_click": after[len(before):]}
+    (folder / f"{name}.json").write_text(json.dumps(record, indent=2))
+    print(json.dumps(record, indent=2))
+    print(f"evidence: {folder / name}.json {folder / name}.png")
+
+
 def cmd(name: str, evidence: str) -> None:
     import zmq
 
@@ -385,6 +431,7 @@ mlc-verify post <path> <json> <name> POST JSON to the agent, save status and bod
 mlc-verify ws <path> <name> [count] read [count] WebSocket messages with the token, then try without; save evidence
 mlc-verify dashboard <name>        log in to /dashboard in headless chromium (wrong token, then the run token); save JSON + PNGs
 mlc-verify dashboard-freshness <name> walk LIVE, STALE (bot SIGSTOP), LIVE, DISCONNECTED (agent stopped), LIVE (agent respawned)
+mlc-verify estop <name>            log in to /dashboard, click E-STOP; save outcome, POSTs and firmware lines + PNG
 mlc-verify cmd <command> <name>    send a command.v1 to the bot, save evidence
 mlc-verify serial <name> <line>... talk to a fresh firmware emulator, save transcript
 mlc-verify contract <name>         run mlc-contract-check against this run's bot, save evidence
@@ -407,6 +454,7 @@ def main(argv: list[str]) -> None:
         "ws": lambda: ws(*rest[:3]),
         "dashboard": lambda: dashboard(rest[0]),
         "dashboard-freshness": lambda: dashboard_freshness(rest[0]),
+        "estop": lambda: estop(rest[0]),
         "cmd": lambda: cmd(rest[0], rest[1]),
         "serial": lambda: serial(rest[1:], rest[0]),
         "contract": lambda: contract(rest[0]),

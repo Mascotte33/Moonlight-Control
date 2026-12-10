@@ -29,6 +29,17 @@ read-only and is never changeable here.
   out and strikes through the fields; with no snapshot they show `-`.
 - `dashboard-reconnect`: when the WS closes the page retries every 1 s: `/state` first (401 forgets
   the token and shows "Wrong token"), then the WS. "Forget token" stops the retries.
+- `dashboard-estop`: a red E-STOP button in a bar fixed to the top of every page state (before
+  login, logged in, after "Forget token") and every screen size. One click, no confirm dialog, sends
+  `POST /command {"cmd":"estop"}` with the token. It does not use the WebSocket or the shown state, so
+  it works when the stream is down or stale. The bar shows the outcome: amber "E-STOP sent" while
+  waiting, green "E-STOP confirmed" on 200 with `ok: true`, red "E-STOP FAILED" for 504 (bot did not
+  answer), 502 (bad reply), 401 (no token), other statuses, agent unreachable, or no answer within
+  5 s, and red "E-STOP REFUSED" for 200 with `ok: false`. Every red state shows "Retry E-STOP", which
+  stays offered until an E-STOP is confirmed. Only the newest click's answer is shown.
+- `fake-bot-serial`: `mlc-fake-bot --serial <pty>` sends `X` to the firmware on every release (pause,
+  stop, estop, tripped safety rule); a missing `OK` makes the reply `ok: false`. `mlc-fake-arduino
+  --log <file>` appends `<line> -> <reply>` for each line it handles. `mlc-verify launch` wires both.
 - `ws-subprotocol-auth`: browsers cannot set headers on a WebSocket, so `/ws/state` also accepts
   `Sec-WebSocket-Protocol: mlc.bearer, <token>`. The agent echoes only `mlc.bearer`, never the token.
   The `Authorization` header still works. Anything else is closed with 1008 (HTTP 403).
@@ -53,8 +64,15 @@ Preconditions:
   SIGSTOPs the bot (`STALE`, "no new state", age >= 5 s), SIGCONTs it (`LIVE`), stops the agent
   (`DISCONNECTED`, "agent unreachable") and respawns it (`LIVE` again). One PNG per step plus
   `<name>.json`. Run it last before cleanup: it replaces the agent process.
+- **E-STOP.** `mlc-verify estop dashboard-estop`: logs in, clicks E-STOP once. The JSON must show
+  `outcome: confirmed`, `retry_offered: false`, one POST to `/command` with body `{"cmd":"estop"}`,
+  no `dialogs`, and `firmware_lines_after_click: ["X -> OK"]`.
+- **E-STOP with the bot down.** Kill the bot pid from `run.json`, then
+  `mlc-verify estop dashboard-estop-bot-down`: `outcome: failed`, status text starts
+  `E-STOP FAILED (504 timeout)`, `retry_offered: true`, no firmware lines. The PNG shows the red bar.
 - **Header WS still works.** `mlc-verify ws /ws/state ws-header 3`: 3 messages, `without_token=403`.
-- **Tests.** `uv run pytest -q tests/e2e tests/test_agent_dashboard.py tests/test_dashboard_freshness_function.py`.
+- **Tests.** `uv run pytest -q tests/e2e tests/test_agent_dashboard.py tests/test_dashboard_freshness_function.py
+  tests/test_fake_bot_serial.py`.
 
 ## Gotchas
 
@@ -68,4 +86,8 @@ Preconditions:
   WebSocket subprotocol and the browser refuses to open the stream; generate tokens with
   `openssl rand -hex 32` or `secrets.token_urlsafe`.
 - `mlc-verify http /dashboard/` fails: that helper expects JSON. Use `mlc-verify dashboard`.
+- The fake arduino's pty must be in raw mode with echo off on the bot side (`SerialLine` does it);
+  otherwise the emulator reads its own `OK` back as a command.
+- E-STOP before login has no token, so the agent answers 401 and the bar says so in red; it still
+  never sends anything but `POST /command`.
 - CI installs Playwright chromium before the suite in every job that runs `tests/`.
