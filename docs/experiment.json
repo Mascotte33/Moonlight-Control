@@ -1,6 +1,12 @@
 {
  "changes": [
   {
+   "change": "#242 `[mlc:` status comments are not human comments (#241)",
+   "date": "2026-12-10",
+   "metric": "human interventions per PR",
+   "phase": "4"
+  },
+  {
    "change": "#198 each fix round starts a fresh short session",
    "date": "2026-12-08",
    "metric": "cost per agent run",
@@ -129,36 +135,36 @@
  ],
  "comparison": [
   {
-   "from": 2,
+   "from": 3,
    "rows": [
     {
-     "after": 39,
-     "before": 8,
-     "diff": 31,
+     "after": 8,
+     "before": 44,
+     "diff": -36,
      "metric": "PRs"
     },
     {
-     "after": 92,
-     "before": 88,
-     "diff": 4,
+     "after": 62,
+     "before": 91,
+     "diff": -29,
      "metric": "First-run green %"
     },
     {
      "after": 0.2,
-     "before": 1.2,
-     "diff": -1.0,
+     "before": 0.2,
+     "diff": 0.0,
      "metric": "Fix rounds per PR"
     },
     {
-     "after": 5,
-     "before": 2,
-     "diff": 3,
+     "after": 1,
+     "before": 5,
+     "diff": -4,
      "metric": "Blocking findings"
     },
     {
-     "after": 4,
-     "before": 1,
-     "diff": 3,
+     "after": 0,
+     "before": 5,
+     "diff": -5,
      "metric": "Functional FAIL"
     },
     {
@@ -186,7 +192,7 @@
      "metric": "tester $"
     }
    ],
-   "to": 3
+   "to": 4
   }
  ],
  "days": [
@@ -393,6 +399,40 @@
    "green_rate": 92,
    "phase": 3,
    "prs": 37
+  },
+  {
+   "blocking_findings": 0,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "day": "2026-12-09",
+   "first_run_green": 3,
+   "fix_rounds": 0,
+   "fix_rounds_per_pr": 0.0,
+   "functional_fail": 0,
+   "green_rate": 100,
+   "phase": 3,
+   "prs": 3
+  },
+  {
+   "blocking_findings": 1,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "day": "2026-12-10",
+   "first_run_green": 6,
+   "fix_rounds": 3,
+   "fix_rounds_per_pr": 0.3,
+   "functional_fail": 1,
+   "green_rate": 60,
+   "phase": 3,
+   "prs": 10
   }
  ],
  "phases": {
@@ -434,28 +474,43 @@
     "reviewer": 0,
     "tester": 0
    },
-   "first_run_green": 36,
-   "fix_rounds": 7,
+   "first_run_green": 40,
+   "fix_rounds": 8,
    "fix_rounds_per_pr": 0.2,
-   "functional_fail": 4,
-   "green_rate": 92,
-   "prs": 39
+   "functional_fail": 5,
+   "green_rate": 91,
+   "prs": 44
+  },
+  "4": {
+   "blocking_findings": 1,
+   "cost": {
+    "builder": 0,
+    "lead": 0,
+    "reviewer": 0,
+    "tester": 0
+   },
+   "first_run_green": 5,
+   "fix_rounds": 2,
+   "fix_rounds_per_pr": 0.2,
+   "functional_fail": 0,
+   "green_rate": 62,
+   "prs": 8
   }
  },
  "since": {
-  "blocking_findings": 22,
+  "blocking_findings": 23,
   "cost": {
    "builder": 0,
    "lead": 0,
    "reviewer": 0,
    "tester": 0
   },
-  "first_run_green": 78,
-  "fix_rounds": 70,
+  "first_run_green": 87,
+  "fix_rounds": 73,
   "fix_rounds_per_pr": 0.8,
-  "functional_fail": 9,
-  "green_rate": 94,
-  "prs": 83,
+  "functional_fail": 10,
+  "green_rate": 91,
+  "prs": 96,
   "since": "2026-11-30"
  }
 }

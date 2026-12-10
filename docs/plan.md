@@ -47,6 +47,7 @@ What changed in the agent process, newest first. Add a row when a PR changes how
 
 | Date | Phase | Change | Why | Metric |
 | --- | --- | --- | --- | --- |
+| 2026-12-10 | 4 | #242 `[mlc:` status comments are not human comments (#241) | Agent comments posted from the owner's account counted as human | human interventions per PR |
 | 2026-12-08 | 3 | #198 each fix round starts a fresh short session | Resumed builder sessions burned the most tokens | cost per agent run |
 | 2026-12-08 | 3 | #196 PR branch updates only when about to merge | Every update restarted CI and the AI jobs | CI runner minutes |
 | 2026-12-08 | 3 | #195 metrics count only real fix rounds and non-carried FAILs | Tester commits and copied verdicts inflated the numbers | fix rounds per PR |

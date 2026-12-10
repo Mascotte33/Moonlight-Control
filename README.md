@@ -6,7 +6,7 @@ while a human only decides?
 
 ```mermaid
 flowchart LR
-    D["Dashboard on the PC<br/>(phase 4, not built)"] -->|Tailscale| A["Agent on the worker"]
+    D["Dashboard in a browser on the PC"] -->|Tailscale| A["Agent on the worker"]
     A -->|command socket| B["Moonlight bot"]
     B -->|state| A
     B -->|serial| F["Arduino firmware"]
@@ -20,14 +20,16 @@ pause and estop releases all inputs; `live_mode` is false in every automated run
 ## Conclusions so far
 
 Can AI agents build, test and ship this while a human only decides? **For code, yes. For real hardware, not proven yet.**
-- Phase 3 meets all four quality targets (see the table below), with 129 PRs merged across phases 1 to 3.
+- Phase 3 met all four quality targets; phase 4 met three, missing green CI on the first run (see the table
+  below). 144 PRs merged across phases 1 to 4.
 - The first phase was the worst: agents spent most effort fixing their own pipeline. Fix rounds fell from 2.8 to 0.2 per PR.
 - What worked: small concrete issues, fresh short sessions, a test or rule after every mistake, an independent review.
-- What is still open: a real worker (#148), a real Telegram alert, and whether the phase 3 cost fixes cut cost. Phase 4 will show it.
+- What is still open: the agent, dashboard and bot together on a real worker, a real Telegram alert, and cost per
+  merged PR, which went up in phase 4.
 
 ## Status
 
-**Phases 0 to 3 are done. Phase 4 (dashboard) is not started.** Full plan: [docs/plan.md](docs/plan.md).
+**Phases 0 to 4 are done. Phase 5 is next.** Full plan: [docs/plan.md](docs/plan.md).
 
 | # | Phase | Done when | State |
 | --- | --- | --- | --- |
@@ -35,15 +37,18 @@ Can AI agents build, test and ship this while a human only decides? **For code, 
 | 1 | Machine hardening | Fresh machine ready with one command, nightly hardware test green | Done. Nightly test is green on one worker; a fresh install from zero was not re-checked |
 | 2 | Moonlight integration | Bot passes the contract tests | Done, with `live_mode` false and a fake game loop |
 | 3 | Agent MVP | Works end to end against the fake bot | Done |
-| 4 | Dashboard MVP with E-STOP and staleness | Playwright suite green | Next |
-| 5 | Releases, rollback, firmware flash, remote power | One-command deploy and rollback | |
+| 4 | Dashboard MVP with E-STOP and staleness | Playwright suite green | Done. Not yet tried against a real worker |
+| 5 | Releases, rollback, firmware flash, remote power | One-command deploy and rollback | Next |
 | 6 | Observability in Docker on the PC | Alerts fire on simulated faults | |
 | 7 | Config, profiles, sessions | Hot reload works | |
 | 8 | k3s | Stack runs on k3s via Helm | |
 | 9 | Extras: map, perception debug, Tauri | | |
 
 **Not proven yet**
-- The bot and agent have not run together on a real worker: `bot_service_exec_start` is unset ([#148](https://github.com/Mascotte33/Moonlight-Control/issues/148)).
+- The bot service passed its canary on one worker ([#148](https://github.com/Mascotte33/Moonlight-Control/issues/148)),
+  but the agent and dashboard have not run together with it there.
+- With a config that fails to load, the bot unit never becomes ready and times out
+  ([Moonlight#229](https://github.com/Mascotte33/Moonlight/issues/229)).
 - No Telegram alert has reached a real chat (no bot token yet).
 - A remote pause during a GUI resume can be overwritten ([Moonlight#224](https://github.com/Mascotte33/Moonlight/issues/224)).
 
@@ -69,6 +74,7 @@ Scenarios: `hunt`, `low_hp`, `stuck`, `black_frame`, `arduino_lost`.
 | `GET /state`, `WS /ws/state` | Latest bot state |
 | `POST /command` | `pause`, `resume`, `stop`, `estop`, `reload_config`, `get_snapshot`, passed to the bot's command socket |
 | `GET /logs`, `GET /screenshot` | Bot log tail and last frame |
+| `GET /dashboard` | Browser dashboard; the page is public, its API calls need the token |
 
 | Setting | Default | What |
 | --- | --- | --- |
@@ -82,7 +88,7 @@ Scenarios: `hunt`, `low_hp`, `stuck`, `black_frame`, `arduino_lost`.
 | Path | What |
 | --- | --- |
 | `contract/` | Versioned JSON Schemas shared with the bot |
-| `src/mlc/agent/` | Agent that runs on each worker |
+| `src/mlc/agent/` | Agent that runs on each worker, including the dashboard page it serves |
 | `src/mlc/sim/` | Fake bot and Arduino firmware emulator (`mlc-fake-bot`, `mlc-fake-arduino`) |
 | `src/mlc/conformance/` | `mlc-contract-check`: contract test that runs against any bot |
 | `src/mlc/hil/` | `mlc-hil-smoke`: nightly test against a real Arduino |
@@ -105,22 +111,57 @@ The tester and reviewer workflows need the repository secret `CLAUDE_CODE_OAUTH_
 
 ### Phases side by side
 
-| | Phase 1: hardening | Phase 2: integration | Phase 3: agent | Target |
-| --- | --- | --- | --- | --- |
-| When (2026) | 23 Nov to 7 Dec | 7 Dec | 7 to 8 Dec | |
-| Merged PRs | 84 | 8 | 37 | |
-| Green CI on the first run | 86% | 88% | 92% | 80% or more |
-| Fix rounds per PR | 2.8 | 1.2 | 0.2 (about 1.0 counted the old way) | 1 or less |
-| Blocking findings per PR | 3.3 | 0.25 | 0.14 | 0.5 or less |
-| Functional FAIL per PR | 0.43 | 0.13 | 0.11 | 0.3 or less |
-| Cost, USD | about 192 (to 1 Dec) | about 63 | about 81 | |
+| | Phase 1: hardening | Phase 2: integration | Phase 3: agent | Phase 4: dashboard | Target |
+| --- | --- | --- | --- | --- | --- |
+| When (2026) | 23 Nov to 7 Dec | 7 Dec | 7 to 8 Dec | 10 Dec | |
+| Merged PRs | 84 | 8 | 37 | 8 | |
+| Green CI on the first run | 86% | 88% | 92% | 62% | 80% or more |
+| Fix rounds per PR | 2.8 | 1.2 | 0.2 (about 1.0 counted the old way) | 0.2 | 1 or less |
+| Blocking findings per PR | 3.3 | 0.25 | 0.14 | 0.13 | 0.5 or less |
+| Functional FAIL per PR | 0.43 | 0.13 | 0.11 | 0.00 | 0.3 or less |
+| Cost, USD | about 192 (to 1 Dec) | about 63 | about 81 | about 61 | |
 
 How to read it:
 - Phase 1 cost covers the 65 PRs merged until 1 Dec; the PR count covers all 84.
 - Phase 3 fix rounds and FAILs are counted more strictly since #195, so they are **not comparable** with phases 1 and 2.
 - Cost is the API list-price equivalent, not a subscription bill. Each phase was measured with a slightly different
   method, so compare the order of magnitude only.
-- Metrics cover PRs in this repo, not in the Moonlight repo. Phases 2 and 3 are short, so they are samples, not trends.
+- Metrics cover PRs in this repo, not in the Moonlight repo. Phases 2 to 4 are short, so they are samples, not trends.
+- The phase 3 column is the snapshot of 8 Dec. The generated table below counts 44 PRs for phase 3, because work
+  merged until milestone 4 was created (10 Dec 14:33 UTC) is labelled phase 3, including the first dashboard PR (#232).
+- Phase 4 quality covers the 8 PRs merged after that time. Its cost covers all agent work from the first phase 4
+  issue (9 Dec 12:54 UTC), so the two do not cover the same PRs.
+
+### Phase 4: Dashboard MVP (9-10 Dec 2026)
+**Delivered.** A dashboard served by the agent: token entry, live state with a staleness banner, an always-visible
+E-STOP, pause, resume and stop controls, screenshot and log panels, with a Playwright suite in CI (#225-#229, 5 of 5
+closed). The bot service canary on a real worker passed (#148): the unit reaches `active`, a stop releases all inputs,
+`live_mode` stayed false and no game input was sent. The agent and dashboard were not part of that run.
+
+**Cost, about $61** (from the first phase 4 issue until 10 Dec 21:00 UTC, including follow-up work from phase 3).
+
+| Agent | USD | Share |
+| --- | --- | --- |
+| Builders | 24.92 | 41% |
+| Lead and other chats | 24.81 | 40% |
+| Functional tester (14 runs) | 8.22 | 13% |
+| Reviewer (15 runs) | 2.91 | 5% |
+| Lead subagents (plus 1.7M tokens with no price) | 0.43 | 1% |
+
+The last Lead chat was still open when this was counted, and so was the session writing this report, which is not
+included. The window holds 11 merged PRs in this repo, about $5.6 each against $2.2 in phase 3.
+
+**What we learned**
+
+| Finding | Fix |
+| --- | --- |
+| A rebase onto main broke the setup of two E-STOP tests after they were reviewed | Tester step 5n: tests assert their precondition and are re-run on the new head (#236) |
+| The test tool built the respawned agent's environment separately from the launch one | Test that compares them (#236) |
+| The canary found what the fake stack could not: no working directory, and ready only after calibration | #240 and [Moonlight#228](https://github.com/Mascotte33/Moonlight/pull/228) |
+| All 3 PRs not green on the first run had their first CI run cancelled, not failed | Open: the metric counts a cancelled run as not green |
+
+The phase 3 cost fixes did not show a lower cost per PR. Per CI run the reviewer got cheaper ($0.19 against $0.28)
+and the tester dearer ($0.59 against $0.32).
 
 ### Phase 3: Agent MVP (7-8 Dec 2026)
 **Delivered.** Control endpoints, WebSocket state, screenshot, logs, token auth, safe bind and Telegram alerts
@@ -254,18 +295,19 @@ because per-run cost is not recorded there yet; use the cost tables above.
 | --- | --- | --- | --- | --- | --- | --- |
 | Phase 1 | 84 | 72 of 84 | 234 | 2.8 | 278 | 36 |
 | Phase 2 | 8 | 7 of 8 | 10 | 1.2 | 2 | 1 |
-| Phase 3 | 39 | 36 of 39 | 7 | 0.2 | 5 | 4 |
-| Since 2026-11-30 | 83 | 78 of 83 | 70 | 0.8 | 22 | 9 |
+| Phase 3 | 44 | 40 of 44 | 8 | 0.2 | 5 | 5 |
+| Phase 4 | 8 | 5 of 8 | 2 | 0.2 | 1 | 0 |
+| Since 2026-11-30 | 96 | 87 of 96 | 73 | 0.8 | 23 | 10 |
 
-**Phase 2 vs phase 3**
+**Phase 3 vs phase 4**
 
-| Metric | Phase 2 | Phase 3 | Difference |
+| Metric | Phase 3 | Phase 4 | Difference |
 | --- | --- | --- | --- |
-| PRs | 8 | 39 | +31 |
-| First-run green % | 88 | 92 | +4 |
-| Fix rounds per PR | 1.2 | 0.2 | -1 |
-| Blocking findings | 2 | 5 | +3 |
-| Functional FAIL | 1 | 4 | +3 |
+| PRs | 44 | 8 | -36 |
+| First-run green % | 91 | 62 | -29 |
+| Fix rounds per PR | 0.2 | 0.2 | +0 |
+| Blocking findings | 5 | 1 | -4 |
+| Functional FAIL | 5 | 0 | -5 |
 
 ![Quality per day](docs/report/quality.svg)
 

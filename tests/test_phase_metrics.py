@@ -52,7 +52,15 @@ def test_phase_of_dates():
     assert phase.phase_of("2026-12-07T14:12:35Z") == 1
     assert phase.phase_of("2026-12-07T14:12:36Z") == 2
     assert phase.phase_of("2026-12-07T22:57:21Z") == 3
-    assert phase.phase_of("2026-12-30T00:00:00Z") == 3
+    assert phase.phase_of("2026-12-30T00:00:00Z") == 4
+
+
+def test_pr_merged_around_milestone_4_creation_is_phase_3_before_and_4_after():
+    before = dict(INFO, merged_at="2026-12-10T14:33:53Z")
+    after = dict(INFO, merged_at="2026-12-10T14:33:55Z")
+    assert metrics.summarize(before, [], [])["phase"] == 3
+    assert metrics.summarize(after, [], [])["phase"] == 4
+    assert phase.phase_of("2026-12-10T14:33:54Z") == 4
 
 
 def test_row_carries_phase():
