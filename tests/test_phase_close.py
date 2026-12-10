@@ -52,7 +52,7 @@ def open_pr(body="", branch="feature", title="work"):
     return {"number": 70, "title": title, "body": body, "head": {"ref": branch}}
 
 
-def run(tmp_path, items, pulls=(), rows=(), lessons="# Lessons\n", times=1):
+def run(tmp_path, items, pulls=(), rows=(), lessons="# Lessons\n", times=1, broken=None):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     gh = bin_dir / "gh"
@@ -62,6 +62,8 @@ def run(tmp_path, items, pulls=(), rows=(), lessons="# Lessons\n", times=1):
     (tmp_path / "pulls.json").write_text(json.dumps(list(pulls)))
     (tmp_path / "metrics.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     (tmp_path / "lessons.md").write_text(lessons)
+    if broken:
+        (tmp_path / broken).write_text("HTTP 502")
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
     env["GITHUB_REPOSITORY"] = REPO
     for _ in range(times):
@@ -163,6 +165,20 @@ def test_body_names_merged_prs_that_have_no_metrics_row_yet(tmp_path):
     ]
     [issue] = run(tmp_path, items)
     assert "no metrics row yet, check them too: #40." in issue["--body"]
+
+
+def test_bad_metrics_lines_and_rows_do_not_hide_the_good_ones(tmp_path):
+    rows = [["not", "a", "dict"], "text", {"needs_retro": True}, {"pr": 30, "needs_retro": True}]
+    rows.append({"pr": 32, "phase": 5, "needs_retro": True})
+    [issue] = run(tmp_path, [item(10), item(30, pr=True)], rows=rows)
+    assert "docs/lessons.md: #30, #32." in issue["--body"]
+
+
+@pytest.mark.parametrize("broken", ["items.json", "pulls.json"])
+def test_failed_gh_read_fails_the_run_and_creates_nothing(tmp_path, broken):
+    with pytest.raises(subprocess.CalledProcessError):
+        run(tmp_path, [item(10)], broken=broken)
+    assert not (tmp_path / "created.jsonl").exists()
 
 
 @pytest.mark.skipif(PWSH is None, reason="pwsh not installed")
