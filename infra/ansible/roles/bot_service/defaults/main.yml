@@ -3,6 +3,7 @@ bot_service_user: "{{ base_autologin_user | default('mascotte') }}"
 bot_service_name: moonlight-bot
 bot_service_unit_dir: /etc/systemd/user
 bot_service_exec_start: ""
+bot_service_working_directory: ""
 bot_service_watchdog_sec: 30
 bot_service_restart_sec: 5
 bot_service_start_limit_interval_sec: 600
