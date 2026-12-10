@@ -391,3 +391,12 @@ def test_unreadable_timestamps_are_skipped():
     bad = [commit("soon"), commit(None), commit(5), commit("2026-12-08T10:30:00")]
     assert counted([], comments, bad) == (0, 0)
     assert counted([], comments, [*bad, commit("2026-12-08T10:10:00Z")]) == (1, 0)
+
+
+def test_functional_role_prefixed_edge_bodies():
+    null_body = {"body": None, "user": {"type": "User", "login": "o"}}
+    assert pr_metrics.is_human(null_body)
+    assert not pr_metrics.is_human(comment("[mlc:tester]", "User"))
+    assert not pr_metrics.is_human(comment("[mlc:builder] x\nmore", "Bot"))
+    assert pr_metrics.is_human(comment("[MLC:builder] x", "User"))
+    assert pr_metrics.is_human(comment("see [mlc:builder]", "User"))
