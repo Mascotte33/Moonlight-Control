@@ -37,6 +37,7 @@ read-only and is never changeable here.
   answer), 502 (bad reply), 401 (no token), other statuses, agent unreachable, or no answer within
   5 s, and red "E-STOP REFUSED" for 200 with `ok: false`. Every red state shows "Retry E-STOP", which
   stays offered until an E-STOP is confirmed. Only the newest click's answer is shown.
+  Test: `tests/e2e/test_dashboard_estop.py::test_a_late_failure_does_not_hide_a_newer_confirmation`.
 - `dashboard-controls`: Pause, Resume and Stop buttons on the board send `POST /command` with
   `{"cmd":"pause"|"resume"|"stop"}` and the token, through the same code as E-STOP
   (`dashboard/command.js`), and show the outcome the same way in their own bar (`#control-bar`): amber
