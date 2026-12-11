@@ -12,7 +12,8 @@ sd_notify.
   `bot_service_*` variables. No `[Install]` section, so it is `static` and cannot be enabled.
 - `bot-service-workdir`: `WorkingDirectory=` from `bot_service_working_directory`, left out when it is
   empty (the default). Laptops set it to the bot repo root `/home/<bot user>/Moonlight`, so the bot finds
-  `data/templates/`.
+  `data/templates/`. `bot_release` (see `infra-bot-release.md`) makes it a symlink to a pinned
+  release.
 - `bot-service-release`: `ExecStopPost` runs `/usr/local/libexec/moonlight-release-inputs
   /dev/moonlight-arduino`, a stdlib-only script that only ever writes `X`, and exits 0 on `OK`. Missing
   port exits 2, busy (flock held or `EBUSY`) exits 3, no reply in 2 s or a non-`OK` reply exits 4, each with

@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: bot_release
+  namespace: moonlight
+  author: Moonlight Control
+  description: installs a pinned Moonlight git ref and switches ~/Moonlight to it with the bot stopped
+  license: proprietary
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []

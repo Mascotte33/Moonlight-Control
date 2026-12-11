@@ -1,0 +1,192 @@
+---
+- name: Refuse an empty or unsafe ref
+  ansible.builtin.assert:
+    that:
+      - bot_release_ref | length > 0
+      - bot_release_ref is match('^[A-Za-z0-9][A-Za-z0-9._/-]*$')
+      - "'..' not in bot_release_ref"
+      - bot_release_ref == bot_release_ref | trim
+      - bot_release_repo | length > 0
+      - not bot_release_repo.startswith('-')
+      - bot_release_keep | int >= 2
+    fail_msg: bot_release_ref must be a tag, branch or full sha; bot_release_repo must be set; bot_release_keep at least 2
+    quiet: true
+
+- name: Look up the bot user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ bot_release_user }}"
+
+- name: Resolve the ref to a commit sha
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - "{{ bot_release_user }}"
+      - --
+      - sh
+      - -ec
+      - >-
+        tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT;
+        git -C "$tmp" init -q;
+        git -C "$tmp" fetch -q --depth 1 -- "$1" "$2";
+        git -C "$tmp" rev-parse "FETCH_HEAD^{commit}"
+      - sh
+      - "{{ bot_release_repo }}"
+      - "{{ bot_release_ref }}"
+    chdir: /
+  register: bot_release_resolved
+  changed_when: false
+
+- name: Remember the resolved sha
+  ansible.builtin.set_fact:
+    bot_release_sha: "{{ bot_release_resolved.stdout | trim }}"
+
+- name: Refuse a ref that did not resolve to a full sha
+  ansible.builtin.assert:
+    that:
+      - bot_release_sha is match('^[0-9a-f]{40}$')
+    fail_msg: "{{ bot_release_ref }} did not resolve to a commit"
+    quiet: true
+
+- name: Read where the Moonlight symlink points
+  ansible.builtin.stat:
+    path: "{{ bot_release_link }}"
+  register: bot_release_current
+
+- name: Refuse a Moonlight path that is not a symlink
+  ansible.builtin.assert:
+    that:
+      - not bot_release_current.stat.exists or bot_release_current.stat.islnk
+    fail_msg: "{{ bot_release_link }} is a real file or directory; move it away before the first release"
+    quiet: true
+
+- name: Create the releases directory
+  ansible.builtin.file:
+    path: "{{ bot_release_root }}"
+    state: directory
+    owner: "{{ bot_release_user }}"
+    group: "{{ ansible_facts.getent_passwd[bot_release_user][2] }}"
+    mode: "0755"
+
+- name: Check out the release and sync its environment
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - "{{ bot_release_user }}"
+      - --
+      - sh
+      - -ec
+      - >-
+        rm -rf "$2";
+        git init -q "$2";
+        git -C "$2" fetch -q --depth 1 -- "$1" "$3";
+        git -C "$2" checkout -q --detach FETCH_HEAD;
+        cd "$2";
+        "$4" sync --frozen;
+        touch "$2/.git/mlc-release-ok"
+      - sh
+      - "{{ bot_release_repo }}"
+      - "{{ bot_release_dir }}"
+      - "{{ bot_release_sha }}"
+      - "{{ bot_release_uv }}"
+    chdir: /
+    creates: "{{ bot_release_dir }}/.git/mlc-release-ok"
+
+- name: Switch to the release with the bot stopped
+  when: bot_release_current.stat.lnk_source | default('') != bot_release_dir
+  block:
+    - name: Read whether the bot user's systemd manager runs
+      ansible.builtin.stat:
+        path: "{{ bot_release_runtime_dir }}/systemd/private"
+      register: bot_release_manager
+
+    - name: Stop the bot so its unit releases all inputs
+      ansible.builtin.command:  # noqa: command-instead-of-module - the systemd module cannot reach another user's manager
+        argv:
+          - runuser
+          - --user={{ bot_release_user }}
+          - --
+          - env
+          - XDG_RUNTIME_DIR={{ bot_release_runtime_dir }}
+          - systemctl
+          - --user
+          - stop
+          - "{{ bot_release_service }}"
+      register: bot_release_stop
+      changed_when: bot_release_stop.rc == 0
+      failed_when: bot_release_stop.rc not in [0, 5]
+      when: bot_release_manager.stat.exists
+
+    - name: Read that the bot is stopped
+      ansible.builtin.command:  # noqa: command-instead-of-module - the systemd module cannot reach another user's manager
+        argv:
+          - runuser
+          - --user={{ bot_release_user }}
+          - --
+          - env
+          - XDG_RUNTIME_DIR={{ bot_release_runtime_dir }}
+          - systemctl
+          - --user
+          - is-active
+          - "{{ bot_release_service }}"
+      register: bot_release_active
+      changed_when: false
+      failed_when: bot_release_active.stdout | trim in ['active', 'activating', 'deactivating', 'reloading']
+      when: bot_release_manager.stat.exists
+
+    - name: Record the previous release
+      ansible.builtin.copy:
+        content: "{{ bot_release_old_sha }}\n"
+        dest: "{{ bot_release_root }}/previous"
+        owner: "{{ bot_release_user }}"
+        group: "{{ ansible_facts.getent_passwd[bot_release_user][2] }}"
+        mode: "0644"
+      when: bot_release_current.stat.exists
+
+    - name: Point the Moonlight symlink at the release atomically
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - "{{ bot_release_user }}"
+          - --
+          - sh
+          - -ec
+          - ln -sfn "$1" "$2"; mv -T "$2" "$3"
+          - sh
+          - "{{ bot_release_dir }}"
+          - "{{ bot_release_link_tmp }}"
+          - "{{ bot_release_link }}"
+        chdir: /
+      changed_when: true
+
+- name: Read the previous release
+  ansible.builtin.slurp:
+    src: "{{ bot_release_root }}/previous"
+  register: bot_release_previous
+  failed_when: false
+
+- name: Find installed releases
+  ansible.builtin.find:
+    paths: "{{ bot_release_root }}"
+    file_type: directory
+    use_regex: true
+    patterns: ["^[0-9a-f]{40}$"]
+  register: bot_release_found
+
+- name: Remove releases beyond the newest kept ones
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ bot_release_others[bot_release_keep | int - bot_release_kept | length :] }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  vars:
+    bot_release_previous_sha: "{{ bot_release_previous.content | default('') | b64decode | trim }}"
+    bot_release_protected:
+      - "{{ bot_release_dir }}"
+      - "{{ bot_release_root }}/{{ bot_release_previous_sha or 'none' }}"
+    bot_release_kept: "{{ bot_release_found.files | selectattr('path', 'in', bot_release_protected) | list }}"
+    bot_release_others: "{{ bot_release_found.files | rejectattr('path', 'in', bot_release_protected) | sort(attribute='mtime', reverse=true) }}"
