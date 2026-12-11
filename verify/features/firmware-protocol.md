@@ -10,6 +10,9 @@ errors on malformed input. Emulated so it is testable without hardware.
 - `fw-reject` unknown or malformed lines reply `ERR`.
 - `fw-release-on-stop` every bot stop, crash or watchdog kill sends `X` through `moonlight-release-inputs`
   (see [Bot service role](./infra-bot-service.md)).
+- `fw-bootloader-touch` setting the port to 1200 baud resets the board into its bootloader, which shows
+  up as a new serial port for about 8 s; `mlc-fake-arduino --bootloader <path>` emulates it, and
+  [Firmware flash role](./firmware-flash.md) uses it.
 
 ## How to get to it (user POV)
 

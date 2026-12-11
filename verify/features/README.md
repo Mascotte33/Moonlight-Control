@@ -49,6 +49,7 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [CI VM role](./infra-ci-vm.md): docker on loopback, pwsh, pinned uv and three `Restart=always` runners on `mlc-ci`.
 - [Bot service role](./infra-bot-service.md): user unit with watchdog and restart; `X` on every stop.
 - [Bot release role](./infra-bot-release.md): pinned Moonlight ref in `~/moonlight-releases/<sha>`, `X` before the symlink switch, keeps 3.
+- [Firmware flash role](./firmware-flash.md): pinned hex onto the Leonardo with the bot stopped, `X` -> `OK` before the 1200-baud touch, `P` -> `PONG` after, else `firmware NOT verified`.
 - [Machine Tailscale role](./infra-tailscale.md): retried install, tagged join, agent bind, idempotent.
 - [Wake-on-LAN power wake](./power-wake.md): `wol` role sets `wol g` on the wired NIC across reboots; `mlc-power wake` sends the magic packet and waits for `/health`.
 - [Agent service role](./infra-agent-service.md): mlc-agent at a pinned sha, Tailscale-only bind, one-run rollback.

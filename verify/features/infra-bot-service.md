@@ -50,6 +50,8 @@ Preconditions:
 
 ## Gotchas
 
+- `firmware_flash` (see `firmware-flash.md`) and `bot_release` stop the bot through this unit, so its
+  `ExecStopPost` `X` runs before either touches the board or the code.
 - The role reloads the bot user's manager only if it runs (`/run/user/<uid>/systemd/private`), through
   `runuser` and the private socket, so it does not need a user D-Bus.
 - The bot user needs write access to the Leonardo (`dialout`, from `arduino_udev`), or every release exits 2.

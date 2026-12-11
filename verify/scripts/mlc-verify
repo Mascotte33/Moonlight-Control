@@ -597,6 +597,7 @@ mlc-verify bot-release <name>     install pinned releases from a local bare repo
 mlc-verify wol <name>             run the wol role in a systemd container: skip without g, set g, idempotent, kept after reboot
 mlc-verify power-wake <name>      mlc-power wake against this run's agent: packet + awake, dead agent timeout, no wol_mac
 mlc-verify agent-service <name>   run agent_service.yml in a systemd container: refusals, install, rerun, upgrade, rollback, crash
+mlc-verify firmware-flash <name>  flash a pinned hex in a systemd container with avrdude stubbed; refusals, ok, NOT verified
 mlc-verify panel <cache> <name>    screenshot the panel Progress tab built from evidence cache dir <cache>
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 
@@ -627,6 +628,7 @@ def main(argv: list[str]) -> None:
         "wol": lambda: container_check("check_wol_in_container.py", rest[0]),
         "power-wake": lambda: power_wake(rest[0]),
         "agent-service": lambda: container_check("check_agent_service_in_container.py", rest[0]),
+        "firmware-flash": lambda: container_check("check_firmware_flash_in_container.py", rest[0]),
         "panel": lambda: panel(rest[0], rest[1]),
         "cleanup": cleanup,
     }
