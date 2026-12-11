@@ -7,6 +7,7 @@ import math
 import os
 import select
 import shlex
+import signal
 import subprocess
 import sys
 import termios
@@ -257,5 +258,10 @@ def parse(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def on_term(signum: int, frame: object) -> None:
+    sys.exit(128 + signum)
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, on_term)
     sys.exit(run(parse(sys.argv[1:])))

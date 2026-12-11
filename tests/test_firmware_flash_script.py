@@ -1,5 +1,7 @@
 import fcntl
 import os
+import signal
+import subprocess
 import time
 
 import pytest
@@ -168,3 +170,27 @@ def test_bad_timeouts_refuse_before_any_change(bench, flag, value):
     assert flag in done.stderr
     assert bench.calls() == []
     assert bench.firmware() == []
+
+
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
+def test_signal_during_flash_exits_non_zero_and_bot_stays_stopped(bench, sig):
+    proc = subprocess.Popen(  # noqa: S603 - test argv
+        bench.argv(),
+        env={**bench.env, "STUB_AVRDUDE": "hang"},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    pid_file = bench.calls_log.with_name(bench.calls_log.name + ".pid")
+    deadline = time.monotonic() + 5
+    while not pid_file.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    proc.send_signal(sig)
+    proc.communicate(timeout=5)
+    assert proc.returncode != 0
+    assert bench.firmware() == ["X -> OK"]
+    assert bench.systemctl_verbs() == ["stop", "is-active"]
+    avrdude = int(pid_file.read_text())
+    deadline = time.monotonic() + 2
+    while os.path.exists(f"/proc/{avrdude}") and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not os.path.exists(f"/proc/{avrdude}")

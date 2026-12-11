@@ -34,6 +34,10 @@ if mode == "vanish":
 if mode == "silent":
     os.unlink(port)
     os.symlink(os.environ["STUB_SILENT"], port)
+if mode == "hang":
+    import time
+    open(os.environ["STUB_LOG"] + ".pid", "w").write(str(os.getpid()))
+    time.sleep(30)
 sys.exit(1 if mode == "fail" else 0)
 """
 
@@ -75,8 +79,8 @@ class Bench:
         self.proc.wait(5)
         os.close(self.silent_master)
 
-    def run(self, *extra: str, **env: str) -> subprocess.CompletedProcess:
-        argv = [
+    def argv(self, *extra: str) -> list[str]:
+        return [
             sys.executable,
             "-I",
             str(SCRIPT),
@@ -96,8 +100,15 @@ class Bench:
             "1",
             *extra,
         ]
+
+    def run(self, *extra: str, **env: str) -> subprocess.CompletedProcess:
         return subprocess.run(  # noqa: S603 - test argv
-            argv, env={**self.env, **env}, capture_output=True, text=True, timeout=30, check=False
+            self.argv(*extra),
+            env={**self.env, **env},
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
         )
 
     def calls(self) -> list[list[str]]:
