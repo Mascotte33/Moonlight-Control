@@ -46,7 +46,8 @@ def test_maximum_2000_lines(tmp_path):
 def test_short_file_returns_all_lines_and_last_line_without_newline(tmp_path):
     path = tmp_path / "bot.log"
     path.write_text("a\r\nb\nc")
-    assert get_logs(tmp_path, path).json() == {"lines": ["a", "b", "c"], "truncated": False}
+    reply = {"lines": ["a", "b", "c"], "truncated": False, "partial": True}
+    assert get_logs(tmp_path, path).json() == reply
 
 
 def test_empty_file_returns_no_lines(tmp_path):
@@ -153,7 +154,7 @@ def test_huge_line_without_newline_is_capped(tmp_path, monkeypatch):
 def test_tail_read_does_not_start_inside_a_line(tmp_path):
     path = tmp_path / "bot.log"
     path.write_bytes(b"".join(f"{i:06d}".encode() + b"z" * 1000 + b"\n" for i in range(300)))
-    lines, truncated = logs.read_tail(path, 120)
+    lines, truncated, _ = logs.read_tail(path, 120)
     assert not truncated
     assert [line[:6] for line in lines] == [f"{i:06d}" for i in range(180, 300)]
     assert all(len(line) == 1006 for line in lines)

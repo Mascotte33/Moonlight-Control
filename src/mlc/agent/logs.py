@@ -19,7 +19,7 @@ def log_file_from_env(environ: Mapping[str, str]) -> Path | None:
     return Path(value) if value else None
 
 
-def read_tail(path: Path, lines: int) -> tuple[list[str], bool]:
+def read_tail(path: Path, lines: int) -> tuple[list[str], bool, bool]:
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), "rb") as handle:
         if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
             raise IsADirectoryError(f"not a regular file: {path}")
@@ -31,13 +31,15 @@ def read_tail(path: Path, lines: int) -> tuple[list[str], bool]:
             start -= step
             handle.seek(start)
             data = handle.read(step) + data
+    partial = bool(data) and not data.endswith(b"\n")
     parts = data.split(b"\n")
     if start > 0 and len(parts) > 1:
         parts = parts[1:]
     if parts and parts[-1] == b"":
         parts.pop()
     truncated = start > 0 and len(parts) < lines
-    return [p.decode("utf-8", errors="replace").rstrip("\r") for p in parts[-lines:]], truncated
+    tail = [p.decode("utf-8", errors="replace").rstrip("\r") for p in parts[-lines:]]
+    return tail, truncated, partial
 
 
 def logs_router(log_file: Path | None) -> APIRouter:
@@ -50,11 +52,12 @@ def logs_router(log_file: Path | None) -> APIRouter:
         if log_file is None:
             raise HTTPException(status_code=503, detail="log file not configured")
         try:
-            tail, truncated = read_tail(log_file, lines)
+            tail, truncated, partial = read_tail(log_file, lines)
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail="log file not found") from exc
         except OSError as exc:
             raise HTTPException(status_code=503, detail="log file unreadable") from exc
-        return {"lines": tail, "truncated": truncated}
+        reply = {"lines": tail, "truncated": truncated}
+        return reply | {"partial": True} if partial else reply
 
     return router

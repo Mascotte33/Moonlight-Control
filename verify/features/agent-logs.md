@@ -9,6 +9,9 @@ shell on the machine. The file comes only from `MLC_LOG_FILE` on the agent; no r
 - `logs-lines` takes `?lines=N`, 1 to 2000; anything else (0, 2001, `abc`) is 422.
 - `logs-tail-only` reads backwards from the end in 64 KiB blocks, at most 4 MiB; a longer tail is cut
   and `truncated` is `true`.
+- `logs-partial` returns a last line that has no newline yet, and adds `"partial": true`; the key is
+  absent when the file ends in a newline. A log that ends this way for good (bot killed mid-write) still
+  shows its last line.
 - `logs-utf8` replaces invalid UTF-8 with U+FFFD instead of failing.
 - `logs-missing` is 404 when the file does not exist; 503 when `MLC_LOG_FILE` is unset or the file
   cannot be read.
@@ -29,6 +32,8 @@ Preconditions:
 - **Default.** `mlc-verify http /logs logs-default`: 200 lines ending with the last one written.
 - **Count.** `mlc-verify http "/logs?lines=3" logs-lines`: exactly the last 3 lines; invalid bytes show
   as `�`.
+- **Half line.** `printf 'half' >> bot.log`, then `mlc-verify http "/logs?lines=2" logs-partial`: the last
+  line is `half` and `"partial": true`. `printf ' done\n' >> bot.log` and drive again: `half done`, no `partial`.
 - **Bad count.** `curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $T" "127.0.0.1:$PORT/logs?lines=2001"`
   prints `422`.
 - **Path ignored.** `?path=/etc/passwd&lines=2` returns the bot log tail, not that file.
