@@ -55,6 +55,8 @@ You are the functional testing agent. You did not write this code; test it as a 
    Each must exit non-zero before the deadline and before any side effect (no packet, write or call sent). `nan <= 0` is false, so a plain comparison hangs. Otherwise FAIL.
 5r. For any script or role that writes a state marker a retry reads (a `previous` pointer, a lock, a sentinel): write the marker only after
    the step it describes succeeds. Test a failure midway, then a retry with the blocker removed; the retry must still succeed. Otherwise FAIL.
+5s. For any criterion that says "any" or "every" item of a set (host, node, row): put the failing case on the last item, not the first,
+   and check that a guard reads every item before each action, not only the item about to be acted on. Otherwise FAIL.
 6. Commit the new tests in their own commit: `test: functional coverage for #<issue>`.
 7. Post a PR comment: a table of criteria/risks -> PASS/FAIL with evidence, then a verdict line
    `FUNCTIONAL-TEST: PASS` or `FUNCTIONAL-TEST: FAIL`. Any FAIL blocks auto-merge.

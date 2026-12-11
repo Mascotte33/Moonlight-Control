@@ -286,6 +286,12 @@ def test_functional_skill_covers_numeric_inputs_and_retry_state() -> None:
         assert need in retry, f"step 5r lost {need!r}"
 
 
+def test_functional_skill_covers_any_item_in_a_set() -> None:
+    step = _skill_text("functional-test").split("\n5s.")[1].split("\n6.")[0]
+    for need in ("any", "every", "last item", "before each action", "FAIL"):
+        assert need in step, f"step 5s lost {need!r}"
+
+
 def test_functional_skill_covers_control_layer_stop_holes() -> None:
     step = _skill_text("functional-test").split("\n5g.")[1].split("\n6.")[0]
     for need in ("raise", "`X`", "mid-tick", "new process", "held", "FAIL"):
