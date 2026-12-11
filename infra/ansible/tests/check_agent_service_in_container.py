@@ -97,6 +97,7 @@ def prepare(name: str, workdir: Path) -> None:
     copied = run(["docker", "cp", str(workdir / "mlc.git"), f"{name}:{BARE}"])
     if copied.returncode:
         sys.exit(f"repo copy failed:\n{copied.stderr}")
+    on_laptop(name, "chown", "-R", "root:root", BARE)
 
 
 def set_tailscale_ip(name: str, value: str) -> None:
