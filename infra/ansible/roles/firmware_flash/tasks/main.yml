@@ -1,0 +1,92 @@
+---
+- name: Refuse a run without a firmware hex
+  ansible.builtin.assert:
+    that:
+      - firmware_flash_hex | string | trim | length > 0
+    fail_msg: pass -e firmware_hex=<path to the .hex on this PC>; nothing changed
+    quiet: true
+
+- name: Read the firmware hex on the PC
+  ansible.builtin.stat:
+    path: "{{ firmware_flash_hex | realpath }}"
+  delegate_to: localhost
+  become: false
+  register: firmware_flash_hex_stat
+
+- name: Refuse a firmware hex that is missing or not a file
+  ansible.builtin.assert:
+    that:
+      - firmware_flash_hex_stat.stat.exists
+      - firmware_flash_hex_stat.stat.isreg
+    fail_msg: "firmware_hex {{ firmware_flash_hex }} is missing or not a file; nothing changed"
+    quiet: true
+
+- name: Look up the bot user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ firmware_flash_user }}"
+
+- name: Create the firmware and script directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ firmware_flash_dir }}"
+    - "{{ firmware_flash_script | dirname }}"
+
+- name: Copy the firmware hex
+  ansible.builtin.copy:
+    src: "{{ firmware_flash_hex_stat.stat.path }}"
+    dest: "{{ firmware_flash_dir }}/moonlight.hex"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the flash script
+  ansible.builtin.copy:
+    src: moonlight-firmware-flash.py
+    dest: "{{ firmware_flash_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Flash as the bot user
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - --user={{ firmware_flash_user }}
+      - --
+      - env
+      - XDG_RUNTIME_DIR=/run/user/{{ ansible_facts.getent_passwd[firmware_flash_user][1] }}
+      - /usr/bin/python3
+      - -I
+      - "{{ firmware_flash_script }}"
+      - --hex
+      - "{{ firmware_flash_dir }}/moonlight.hex"
+      - --port
+      - "{{ firmware_flash_port }}"
+      - --systemctl
+      - "{{ firmware_flash_systemctl }}"
+      - --avrdude
+      - "{{ firmware_flash_avrdude }}"
+      - --bootloader-glob
+      - "{{ firmware_flash_bootloader_glob }}"
+      - --bootloader-timeout
+      - "{{ firmware_flash_bootloader_timeout }}"
+      - --return-timeout
+      - "{{ firmware_flash_return_timeout }}"
+  register: firmware_flash_result
+  changed_when: firmware_flash_result.rc not in [2, 3]
+  failed_when: false
+
+- name: Fail the play when the firmware is not verified
+  ansible.builtin.fail:
+    msg: "moonlight-firmware-flash exited {{ firmware_flash_result.rc }}: {{ firmware_flash_result.stderr | trim }}"
+  when: firmware_flash_result.rc != 0
+
+- name: Show the flash result
+  ansible.builtin.debug:
+    msg: "{{ firmware_flash_result.stdout_lines }}"

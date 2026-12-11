@@ -1,0 +1,11 @@
+---
+firmware_flash_hex: "{{ firmware_hex | default('') }}"
+firmware_flash_user: "{{ base_autologin_user | default('mascotte') }}"
+firmware_flash_port: /dev/moonlight-arduino
+firmware_flash_systemctl: systemctl --user
+firmware_flash_avrdude: avrdude
+firmware_flash_bootloader_glob: /dev/ttyACM*
+firmware_flash_bootloader_timeout: 8
+firmware_flash_return_timeout: 20
+firmware_flash_dir: /var/lib/moonlight-firmware
+firmware_flash_script: /usr/local/libexec/moonlight-firmware-flash.py

@@ -1,8 +1,8 @@
 # Firmware flash script
 
 `moonlight-firmware-flash.py` (in `infra/ansible/roles/firmware_flash/files/`) flashes a Moonlight
-firmware `.hex` onto a machine's Leonardo without leaving inputs held. No Ansible wires it yet (#292 is
-the script part of #279).
+firmware `.hex` onto a machine's Leonardo without leaving inputs held. The `firmware_flash` role and
+`infra/ansible/firmware_flash.yml` install the hex and the script on a machine and run it as the bot user.
 
 ## Sub-features
 
@@ -19,11 +19,22 @@ the script part of #279).
 - `fw-flash-not-verified`: any failure from the touch on prints `firmware NOT verified; moonlight-bot left
   stopped` and exits non-zero: no bootloader port (5), avrdude failed or missing (6), the port never came
   back (7), it came back without `PONG` (8). The bot is not started.
+- `fw-flash-role`: `firmware_flash.yml -e firmware_hex=<path>` checks the hex on the PC first. If it is
+  unset, missing or not a regular file, the play fails (`is missing or not a file; nothing changed`) before
+  anything reaches the host. Otherwise it copies the hex to `/var/lib/moonlight-firmware/moonlight.hex` and
+  the script to `/usr/local/libexec/moonlight-firmware-flash.py`, then runs the script as the bot user. A
+  non-zero exit fails the play with the script's stderr (`firmware NOT verified`). The role never starts
+  the bot; only the script does, after `PONG`. `serial: 1` with `max_fail_percentage: 0` stops at the
+  first failed machine.
 - `fw-flash-sim`: `mlc-fake-arduino --bootloader <path>` makes `<path>` (a link to its pty) appear for 8 s
   when the port is set to 1200 baud, and releases every input on that reset.
 
 ## How to get to it (user POV)
 
+- From the control PC, one canary first: `cd infra/ansible && ansible-playbook firmware_flash.yml -e
+  target=<host> -e firmware_hex=<path to .hex>`. Without `target` it runs on every machine in `laptops`,
+  one at a time. Override `firmware_flash_user`, `firmware_flash_port`, `firmware_flash_avrdude`,
+  `firmware_flash_systemctl`, `firmware_flash_bootloader_glob` or the timeouts only to test.
 - On the machine, as the bot user: `/usr/bin/python3 moonlight-firmware-flash.py --hex <path> [--port
   /dev/moonlight-arduino]`. Other options: `--systemctl`, `--avrdude`, `--bootloader-glob`,
   `--bootloader-timeout`, `--return-timeout`, `--reply-timeout`.
@@ -39,9 +50,18 @@ Preconditions:
   stop, no `PONG` after the flash, port never returns, avrdude fails. Evidence goes to
   `.verify-evidence/flash-<ts>/<name>/`: `report.json` (each case's exit, stderr, systemctl verbs, avrdude
   argv, serial lines) and `summary.txt` (one `PASS`/`FAIL` per case). All must `PASS`.
+- **Playbook in a container.** `uv run python infra/ansible/tests/check_firmware_flash_in_container.py >
+  <evidence>/role.json` runs the playbook in one systemd container, with avrdude and systemctl stubbed and
+  `mlc-fake-arduino --bootloader` as the board. Cases: no hex, missing hex, hex that is a directory, ok,
+  avrdude fails. Each check is printed as `PASS`/`FAIL` on stderr (about 25 s). Role tests:
+  `cd infra/ansible && uv run pytest -q tests/test_firmware_flash_role.py`.
 - **Unit tests.** `uv run pytest -q tests/test_firmware_flash_script.py tests/test_leonardo_bootloader.py`.
 
 ## Gotchas
+
+- A relative `firmware_hex` is resolved from the directory you run `ansible-playbook` in, not from the role.
+- The play itself needs the bot user (`getent`) and `python3` on the machine; avrdude is the script's
+  problem (exit 6, not verified).
 
 - The busy check runs before the stop, so a bot that itself holds the port's flock while running makes
   every flash refuse with exit 3. Find the holder with `fuser /dev/moonlight-arduino`.
