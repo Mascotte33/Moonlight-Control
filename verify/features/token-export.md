@@ -16,6 +16,8 @@ Once a day the Windows PC appends one row per finished lead, builder, tester or 
 - `tokens-idempotent` a second run adds 0 rows.
 - `tokens-no-text` rows carry no prompt or transcript text.
 - `tokens-task` Task Scheduler runs `Moonlight Control Token Export` daily at 03:00.
+- `tokens-ensure` each postman run calls `ensure-agent-tasks.ps1`, which registers any missing agent task (panel, postman, token export, WSL, watchdog); it never touches one that exists, disabled or not. Output and errors go to `%LOCALAPPDATA%\moonlight-control\ensure.log`.
+- `tokens-stale` when the last commit of `tokens.jsonl` on `agent-data` is older than 24 h plus the export's 30 min time limit, or there is none, the postman sends one `postman | tokens | TOKENS-STALE | reason` per outage (`tokensStale` in `postman.json`). A failed read sends nothing and keeps the flag.
 
 ## How to get to it (user POV)
 
@@ -30,6 +32,7 @@ Preconditions:
 
 - **Row building.** Run `uv run pytest -q tests/test_token_export.py`; all pass.
 - **Lead sessions.** Run `python3 scripts/agents/agent-tokens.py > /tmp/u.json` on the PC (needs `/mnt/c`); `lead.runs` is above 0 and `lead.by_phase` has an entry with tokens for every phase that had a Lead chat.
+- **Task and staleness watch.** Run `uv run pytest -q tests/test_functional_postman_tokens.py` (pwsh required); all pass. On the PC, one postman run after a merge makes `Get-ScheduledTask 'Moonlight Control Token Export'` succeed.
 - **Idempotent publish.** The tests publish twice into a local bare repository and assert the second run adds 0 rows.
 - **Metrics fields and report.** Run `uv run pytest -q tests/test_phase_metrics.py`; all pass. Run `uv run pytest -q tests/test_pr_metrics.py`; it runs the backfill command of `retro-data.yml` on sample rows. For real data, run `python3 scripts/agents/export-tokens.py --dry-run > /tmp/t.jsonl`, then `python3 scripts/ci/metrics-backfill.py <copy of metrics.jsonl> /tmp/t.jsonl`; rows of agent-built PRs gain non-empty `agents`. Then `git show origin/agent-data:metrics.jsonl > /tmp/m.jsonl && python3 scripts/ci/phase-report.py /tmp/m.jsonl`; the per-day rows for 24 to 30 Nov match the README phase 1 table. Run `python3 scripts/ci/quality-measures.py /tmp/m.jsonl`; `infra failures` prints `unknown` for phase 1 and `finding types` prints `unknown N` for rows without `finding_types`, never `0`. Run `uv run pytest -q tests/test_quality_measures.py`; all pass.
 - **Repo tag.** Run `uv run pytest -q tests/test_moonlight_builder_tokens.py`; all pass.
@@ -38,7 +41,9 @@ Preconditions:
 ## Gotchas
 
 - Unpriced models (Haiku) get `cost_usd` null. Prices are in `scripts/agents/model_price.py`; they are estimates, not checked against the published price list, so check them before comparing phases by cost. Builder rows join a PR by issue number, so a PR merged before the daily export has no builder cost until the next merge after the export. If an issue has two merged PRs, its builder cost counts in both.
-- No `tokens.jsonl` on `agent-data` means the export never ran: check the scheduled task exists (`Get-ScheduledTask 'Moonlight Control Token Export'`) and register it with `scripts/agents/install-tokens-task.ps1`.
+- No `tokens.jsonl` on `agent-data` means the export never ran: check the scheduled task exists (`Get-ScheduledTask 'Moonlight Control Token Export'`) and `ensure.log`; the postman registers a missing task itself.
+- A new task first runs at the next 03:00, so one `TOKENS-STALE` right after the install is expected.
+- A day with no finished agent run adds no row and no commit, so it also reports `TOKENS-STALE`.
 - Escalation rung is derived: fix rounds capped at 2, 3 with the `needs-human` label.
 - A new phase starts when its date is added to `PHASE_STARTS` in `scripts/ci/phase.py`.
 - A Lead chat is exported once, after its first quiet hour: tokens it spends after that are not in `tokens.jsonl`, and its whole row falls in the phase it ended in. Use `lead.by_phase` for the Lead's cost per phase. Subagent transcripts are not counted as Lead tokens.

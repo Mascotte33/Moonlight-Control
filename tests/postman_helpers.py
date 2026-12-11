@@ -101,6 +101,11 @@ ISSUES_JQ = (
 HELD_JQ = "[[.[] | {number, title, html_url: .url}]]"
 
 
+def tokens_commits(age_hours):
+    at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - age_hours * 3600))
+    return json.dumps([{"commit": {"committer": {"date": at}}}])
+
+
 def build_stack(tmp_path):
     bin_dir = tmp_path / "bin"
     scripts = tmp_path / "agents"
@@ -125,6 +130,7 @@ def build_stack(tmp_path):
         "escalation",
         "ci-colour",
         "lead-rotate",
+        "tokens-stale",
     )
     for name in (f"{a}.ps1" for a in agents):
         shutil.copy(AGENTS / name, scripts / name)
@@ -136,6 +142,10 @@ def build_stack(tmp_path):
         "param($Issue, $Round = 0, $Repo)\n"
         f'Add-Content "{data}/started.txt" ("$Issue $Round $Repo".TrimEnd())\n'
         f'if (Test-Path "{data}/restart-crashes") {{ Add-Content "{data}/exits.txt" "$Issue 1" }}\n'
+    )
+    (scripts / "ensure-agent-tasks.ps1").write_text(
+        f'Add-Content "{data}/ensured.txt" "run"\n'
+        f'if (Test-Path "{data}/ensure-fails") {{ throw "register refused" }}\n'
     )
     (scripts / "start-auditor.ps1").write_text(f'Add-Content "{data}/started.txt" "auditor"\n')
     (scripts / "notify-user.ps1").write_text(
@@ -163,6 +173,8 @@ def build_stack(tmp_path):
         f'  *"/pulls/"*) [ -e "{data}/gh-down" ] && exit 1; '
         f'if [ -s "{data}/view.json" ]; then jq "$VIEW_JQ" "{data}/view.json"; '
         f'else jq --argjson n "$n" "$PULL_JQ" "{data}/prs.json"; fi;;\n'
+        f'  *"/commits?sha=agent-data&path=tokens.jsonl"*) '
+        f'[ -e "{data}/tokens-down" ] && exit 1; cat "{data}/tokens-commits.json";;\n'
         f'  *"/commits/"*"/check-runs"*) [ -e "{data}/checks-down" ] && exit 1; '
         f'h="${{a#*/commits/}}"; '
         f'jq --arg h "${{h%%/*}}" "$RUNS_JQ" "{data}/prs.json";;\n'
@@ -238,6 +250,7 @@ def build_stack(tmp_path):
     (data / "ai-runs.json").write_text('[{"status": "in_progress"}]')
     (data / "failed-runs.json").write_text("[]")
     (data / "board.json").write_text('{"items": []}')
+    (data / "tokens-commits.json").write_text(tokens_commits(0))
     (data / "issues-all.json").write_text("[]")
     names = ("Backlog", "Ready", "In progress", "Review", "Done")
     (data / "fields.json").write_text(

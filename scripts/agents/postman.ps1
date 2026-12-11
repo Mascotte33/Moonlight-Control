@@ -58,6 +58,8 @@ function Save-Db { $db | ConvertTo-Json -Depth 6 | Set-Content $dbFile }
 
 & (Join-Path $PSScriptRoot "update-checkout.ps1") -State $db -Send ${function:Send-Message}
 & (Join-Path $PSScriptRoot "ci-runner-switch.ps1") -State $db -Send ${function:Send-Message}
+try { & (Join-Path $PSScriptRoot "ensure-agent-tasks.ps1") *>&1 | ForEach-Object { Add-Content (Join-Path $StateDir "ensure.log") "$(Get-Date -Format o) $_" } }
+catch { Add-Content (Join-Path $StateDir "ensure.log") "$(Get-Date -Format o) $_" }
 
 function Stop-WslDown($call) {
     if (-not $db.wslDown) {
@@ -245,6 +247,8 @@ if ($LASTEXITCODE -eq 0) {
     }
     $db.answered = $seen
 }
+
+& (Join-Path $PSScriptRoot "tokens-stale.ps1") -State $db -Send ${function:Send-Message} -Now $now
 
 if ($usage -and $usage.unifiedWindows.seven_day) {
     $week = $usage.unifiedWindows.seven_day
