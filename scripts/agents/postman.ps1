@@ -1,8 +1,9 @@
-param([string]$StateDir = (Join-Path $env:LOCALAPPDATA "moonlight-control"), [int]$WslTimeoutSec = 30)
+param([string]$StateDir = (Join-Path $env:LOCALAPPDATA "moonlight-control"), [int]$WslTimeoutSec = 30, [int]$DeadlineSec = 480)
 Set-Location (Split-Path (Split-Path $PSScriptRoot))
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $inbox = Join-Path $StateDir "inbox"
 New-Item -ItemType Directory -Force $inbox | Out-Null
+& (Join-Path $PSScriptRoot "deadline.ps1") -Seconds $DeadlineSec -Inbox $inbox
 $dbFile = Join-Path $StateDir "postman.json"
 $db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
 foreach ($key in "issues", "openPrs", "pausedUntil", "limited", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown", "boardSig", "answered", "rotated") {
@@ -23,7 +24,7 @@ function Find-IssueState($n) {
 }
 
 function Get-IssueState($n, $s = (Find-IssueState $n)) {
-    if (-not $db.issues.PSObject.Properties["$n"]) { $db.issues | Add-Member "$n" $s }
+    if (-not $db.issues.PSObject.Properties["$n"]) { $db.issues.PSObject.Properties.Add([psnoteproperty]::new("$n", $s)) }
     $s
 }
 
@@ -186,7 +187,9 @@ foreach ($pr in $prs) {
         headAt    = ([DateTimeOffset]$headAt.ToUniversalTime()).ToUnixTimeSeconds()
     }
     $facts = @{}
+    $rounds = 0
     do {
+        $rounds++
         $d = & $escalation -Pr $view -State $s -Issue $n -FromBuilder:$fromBuilder -Running:($running -contains $n) -Facts $facts -Now $now
         if ($d.actions.do -notcontains "merge") { $s = Get-IssueState $n $s }
         Set-IssueState $s $d.set
@@ -195,7 +198,12 @@ foreach ($pr in $prs) {
             "behind" { $facts.behind = "$(gh api "repos/{owner}/{repo}/compare/main...$($pr.headRefOid)" --jq .behind_by)" }
             "aiRuns" { $facts.aiRuns = @("functional-test.yml", "review.yml" | ForEach-Object { gh run list --commit $pr.headRefOid --workflow $_ --limit 1 --json status | ConvertFrom-Json | ForEach-Object { $_ } }) }
         }
-    } while ($d.need)
+    } while ($d.need -and $rounds -lt 8)
+    if ($d.need -and $s.cappedHead -ne $pr.headRefOid) {
+        $s = Get-IssueState $n $s
+        Set-IssueState $s ([pscustomobject]@{ cappedHead = $pr.headRefOid })
+        Send-Message "postman" "PR #$($pr.number)" "STALLED" "decision loop hit $rounds rounds, still needs $($d.need)" $pr.url
+    }
 }
 
 $openNow = @($prs | ForEach-Object { $_.number })

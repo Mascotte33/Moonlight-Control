@@ -52,6 +52,13 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   `FAILED ... fix it yourself`. Per builder exit: 0 is finished, the first crash restarts the same round, the second
   climbs. `ci-colour.ps1` is the one CI colour rule (none, running, red, green; any completed non-success
   conclusion such as CANCELLED is red) used by the postman and the panel PR cards.
+- `postman-deadline` a postman pass always ends. The decision loop of one PR runs at most 8 rounds, then sends
+  `postman | PR #n | STALLED | decision loop hit 8 rounds, ...` once per head and moves on. `deadline.ps1` ends the
+  pass and its children, except the `wsl.exe` builders and auditor it started, 480 s after the start (under the
+  task's 10 min limit) and sends
+  `postman | run | STALLED | pass still running after 480 s, ended`. `run-hidden.vbs` starts PowerShell with
+  `-NonInteractive`, so a prompt fails instead of waiting. Issue state is added to `postman.json` with
+  `PSObject.Properties.Add`, never `Add-Member`, which reads numbers such as 256 as a member type and prompts.
 - `postman-watchdog` `watchdog.ps1` (Task Scheduler, every 5 min, no model) reads the "Moonlight Control Postman" task and
   alerts once through `notify-user.ps1` when it is missing, disabled, last run over 11 min ago (ExecutionTimeLimit 10 min + 1 min trigger) or failed in two
   consecutive checks; state in `%LOCALAPPDATA%\moonlight-control\watchdog.json`; one "recovered" notice clears it.
@@ -130,6 +137,8 @@ Preconditions:
   the bot is only checked to be untouched.
 
 - **All cases.** `uv run pytest -q tests/test_functional_postman_*.py` (PowerShell 5.1 or pwsh required).
+- **Hang protection.** `uv run pytest -q tests/test_functional_postman_hang.py`: open PRs of issue 256, the round cap
+  and a hung pass.
 - **Finished issues.** `uv run pytest -q tests/test_functional_postman_done_issues.py`: no `STALLED`, label released.
 - **Merge gate.** `uv run pytest -q tests/test_merge_pr.py` runs `merge-pr.ps1` against a fake `gh`: red CI, a
   missing verdict and the passing case.
