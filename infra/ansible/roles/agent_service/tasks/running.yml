@@ -1,0 +1,37 @@
+---
+- name: Read whether the agent runs
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - --user={{ agent_service_user }}
+      - --
+      - env
+      - XDG_RUNTIME_DIR={{ agent_service_runtime_dir }}
+      - systemctl
+      - --user
+      - is-active
+      - "{{ agent_service_name }}"
+  register: agent_service_active
+  changed_when: false
+  failed_when: false
+
+- name: Start the agent when it is not running
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - --user={{ agent_service_user }}
+      - --
+      - env
+      - XDG_RUNTIME_DIR={{ agent_service_runtime_dir }}
+      - systemctl
+      - --user
+      - start
+      - "{{ agent_service_name }}"
+  changed_when: true
+  when: agent_service_active.stdout | trim != 'active'
+
+- name: Wait for the agent to listen on its bind address
+  ansible.builtin.wait_for:
+    host: "{{ agent_service_bind_address }}"
+    port: "{{ agent_service_port }}"
+    timeout: "{{ agent_service_start_timeout }}"

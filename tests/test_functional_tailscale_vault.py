@@ -86,6 +86,7 @@ def test_only_the_tailscale_play_loads_the_vault():
         if ".collections" not in p.parts and "secrets/vault.yml" in p.read_text()
     ]
     assert sorted(loaders) == [
+        "roles/agent_service/tasks/token.yml",
         "roles/tailscale/tasks/agent_bind.yml",
         "roles/tailscale/tasks/join.yml",
     ]

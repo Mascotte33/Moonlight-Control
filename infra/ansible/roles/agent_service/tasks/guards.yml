@@ -1,0 +1,7 @@
+---
+- name: Require a full commit sha unless rolling back
+  ansible.builtin.assert:
+    that:
+      - agent_service_rollback | bool or agent_service_ref is regex('^[0-9a-f]{40}$')
+    fail_msg: "agent_ref must be a full 40-character commit sha, got '{{ agent_service_ref }}'"
+    quiet: true

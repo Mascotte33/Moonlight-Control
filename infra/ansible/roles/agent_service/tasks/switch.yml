@@ -1,0 +1,27 @@
+---
+- name: Read the current release link
+  ansible.builtin.stat:
+    path: "{{ agent_service_current }}"
+    follow: false
+  register: agent_service_current_link
+
+- name: Name the pinned release
+  ansible.builtin.set_fact:
+    agent_service_release: "{{ agent_service_releases }}/{{ agent_service_ref }}"
+
+- name: Remember the release being replaced as previous
+  ansible.builtin.include_tasks: link.yml
+  vars:
+    agent_service_link: "{{ agent_service_previous }}"
+    agent_service_link_target: "{{ agent_service_current_link.stat.lnk_target }}"
+  when:
+    - agent_service_current_link.stat.islnk | default(false)
+    - agent_service_current_link.stat.lnk_target != agent_service_release
+
+- name: Point current at the pinned release
+  ansible.builtin.include_tasks: link.yml
+  vars:
+    agent_service_link: "{{ agent_service_current }}"
+    agent_service_link_target: "{{ agent_service_release }}"
+  when: not (agent_service_current_link.stat.islnk | default(false))
+    or agent_service_current_link.stat.lnk_target != agent_service_release

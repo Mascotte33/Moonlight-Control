@@ -51,6 +51,7 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Bot release role](./infra-bot-release.md): pinned Moonlight ref in `~/moonlight-releases/<sha>`, `X` before the symlink switch, keeps 3.
 - [Machine Tailscale role](./infra-tailscale.md): retried install, tagged join, agent bind, idempotent.
 - [Wake-on-LAN power wake](./power-wake.md): `wol` role sets `wol g` on the wired NIC across reboots; `mlc-power wake` sends the magic packet and waits for `/health`.
+- [Agent service role](./infra-agent-service.md): mlc-agent at a pinned sha, Tailscale-only bind, one-run rollback.
 - [Panel Progress tab](./progress-panel.md): feature map, latest evidence and merged-PR timeline in the local panel.
 - [Panel Board tab](./panel-board.md): GitHub project board columns and cards in the local panel.
 - [Nightly HIL run](./nightly-hil.md): scheduled self-hosted smoke against the real Arduino, live_mode false.

@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: agent_service
+  namespace: moonlight
+  author: Moonlight Control
+  description: systemd user unit running mlc-agent from a pinned release of this repo, with rollback
+  license: proprietary
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []

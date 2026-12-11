@@ -1,0 +1,18 @@
+---
+- name: Look up the agent user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ agent_service_user }}"
+
+- name: Keep the agent user's systemd manager running without a login
+  ansible.builtin.command:
+    argv:
+      - loginctl
+      - enable-linger
+      - "{{ agent_service_user }}"
+    creates: /var/lib/systemd/linger/{{ agent_service_user }}
+
+- name: Wait for the agent user's systemd manager
+  ansible.builtin.wait_for:
+    path: "{{ agent_service_runtime_dir }}/systemd/private"
+    timeout: 30

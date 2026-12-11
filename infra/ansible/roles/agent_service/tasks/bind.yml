@@ -1,0 +1,27 @@
+---
+- name: Refuse a bind other than the Tailscale IP or 127.0.0.1
+  ansible.builtin.assert:
+    that:
+      - agent_service_bind in ['tailscale', '127.0.0.1']
+    fail_msg: "agent_service_bind must be 'tailscale' or '127.0.0.1', got '{{ agent_service_bind }}'"
+    quiet: true
+
+- name: Read the laptop's Tailscale IPv4 address
+  ansible.builtin.command: tailscale ip -4
+  register: agent_service_tailscale_ip
+  changed_when: false
+  when: agent_service_bind == 'tailscale'
+
+- name: Pick the bind address
+  ansible.builtin.set_fact:
+    agent_service_bind_address: >-
+      {{ agent_service_tailscale_ip.stdout | trim if agent_service_bind == 'tailscale' else agent_service_bind }}
+
+- name: Require 127.0.0.1 or an address in the Tailscale range 100.64.0.0/10
+  ansible.builtin.assert:
+    that:
+      - >-
+        agent_service_bind_address == '127.0.0.1' or agent_service_bind_address is
+        regex('^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}$')
+    fail_msg: "refusing to bind the agent to '{{ agent_service_bind_address }}'"
+    quiet: true

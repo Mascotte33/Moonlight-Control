@@ -1,0 +1,6 @@
+---
+- name: Moonlight Control agent at a pinned ref, with rollback
+  hosts: "{{ target | default('laptops') }}"
+  become: true
+  roles:
+    - role: agent_service

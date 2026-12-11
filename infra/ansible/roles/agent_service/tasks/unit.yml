@@ -1,0 +1,51 @@
+---
+- name: Create the Moonlight Control config directory
+  ansible.builtin.file:
+    path: "{{ agent_service_env_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the agent bind address and token for the user unit only
+  ansible.builtin.template:
+    src: mlc-agent.env.j2
+    dest: "{{ agent_service_env_file }}"
+    owner: "{{ agent_service_user }}"
+    group: "{{ agent_service_user }}"
+    mode: "0600"
+  diff: false
+  no_log: true
+  notify: Restart the agent
+
+- name: Install the agent user unit
+  ansible.builtin.template:
+    src: mlc-agent.service.j2
+    dest: "{{ agent_service_unit_dir }}/{{ agent_service_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload the agent user's systemd manager
+    - Restart the agent
+
+- name: Create the agent user's default.target.wants directory
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - --user={{ agent_service_user }}
+      - --
+      - mkdir
+      - -p
+      - "{{ agent_service_wants_dir }}"
+    creates: "{{ agent_service_wants_dir }}"
+
+- name: Enable the agent in the user's default target
+  ansible.builtin.file:
+    src: "{{ agent_service_unit_dir }}/{{ agent_service_name }}.service"
+    dest: "{{ agent_service_wants_dir }}/{{ agent_service_name }}.service"
+    state: link
+    owner: "{{ agent_service_user }}"
+    group: "{{ agent_service_user }}"
+    follow: false
+  notify: Reload the agent user's systemd manager
