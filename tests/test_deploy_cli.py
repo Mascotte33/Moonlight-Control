@@ -267,14 +267,20 @@ def test_live_mode_turned_on_mid_rollout_stops_before_that_host(
     tmp_path, agents, stubs, monkeypatch, capsys
 ):
     inv = inventory(tmp_path, agents)
+    import mlc.deploy.ansible_run as ansible_run
     import mlc.deploy.cli as cli
 
-    seen = []
+    deployed = []
+    real_deploy = ansible_run.Ansible.deploy
+
+    def record(self, kind, host, ref):
+        deployed.append(host)
+        return real_deploy(self, kind, host, ref)
 
     def live_after_canary(host, token, timeout=3.0):
-        seen.append(host.name)
-        return host.name == "laptop1" and len(seen) > 4
+        return host.name == "laptop1" and "laptop2" in deployed
 
+    monkeypatch.setattr(ansible_run.Ansible, "deploy", record)
     monkeypatch.setattr(cli, "reported_live_mode", live_after_canary)
     assert deploy("agent", "d" * 40, inv) == 1
     assert summary(stubs()) == [("deploy", "agent_service.yml", "laptop2")]

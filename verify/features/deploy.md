@@ -22,10 +22,12 @@ playbooks, never sends game input and never sets `live_mode`.
   naming the hosts whose rollback failed.
 - `deploy-live-guard`: before anything runs, and again before each host, any host whose `/state`
   reports `live_mode` true stops the run (`refusing to deploy: <host> reports live_mode true`, exit 1).
-  The same guard applies to `rollback`.
+  The same guard applies to `rollback`. A host that turns live after its check and before its playbook
+  starts is not caught; the window is the time of one round of `/state` reads.
 - `deploy-refusals`: exit 2 before any playbook when `MLC_TOKEN` is unset, `canary` does not hold
   exactly one host, the canary is not in `laptops`, or `agent_service_port` is not a port. A ref that is
-  empty, starts with `-` or holds whitespace is refused by the parser.
+  empty, starts with `-` or holds whitespace is refused by the parser, and an agent ref must be a full
+  40-character lowercase sha (what the `agent_service` role accepts).
 
 ## How to get to it (user POV)
 
@@ -60,6 +62,9 @@ Preconditions:
   `ansible-playbook` ahead of them on `PATH`.
 - A host whose `/state` cannot be read is not counted as live; it is printed and its own check fails
   after the playbook.
+- Rollback is a swap of `current` and `previous`. A bot playbook that fails before its switch (a ref
+  that does not resolve, a lost `git fetch`) is still rolled back, which moves that host one release
+  back; redeploy the release it had.
 - Rollback after a failed bot check leaves the bot stopped (its unit sent `X`); start it by hand once
   the release is fixed.
 - `rollback` does not check the hosts afterwards; agent rollback restarts the agent, bot rollback leaves

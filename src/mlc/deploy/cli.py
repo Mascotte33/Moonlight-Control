@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import math
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -18,6 +19,12 @@ DEFAULT_PLAYBOOK_DIR = "infra/ansible"
 def release_ref(text: str) -> str:
     if not text or text.startswith("-") or any(c.isspace() or not c.isprintable() for c in text):
         raise argparse.ArgumentTypeError(f"{text!r} is not a git ref")
+    return text
+
+
+def agent_sha(text: str) -> str:
+    if not re.fullmatch(r"[0-9a-f]{40}", text):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a 40-character lowercase commit sha")
     return text
 
 
@@ -46,7 +53,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     commands = p.add_subparsers(dest="command", required=True)
     for kind in PLAYBOOKS:
         deploy = commands.add_parser(kind, help=f"deploy a {kind} release, canary first")
-        deploy.add_argument("ref", type=release_ref)
+        deploy.add_argument("ref", type=agent_sha if kind == "agent" else release_ref)
         deploy.add_argument("--check-timeout", type=positive_seconds, default=120.0)
         _common(deploy)
     rollback = commands.add_parser("rollback", help="roll every host back to its previous release")
@@ -72,8 +79,9 @@ def _live_host(hosts: list[Host], token: str) -> Host | None:
 
 def deploy(args: argparse.Namespace, hosts: list[Host], token: str, ansible: Ansible) -> int:
     for host in hosts:
-        if reported_live_mode(host, token) is True:
-            return _fail(f"refusing to deploy: {host.name} reports live_mode true")
+        live = _live_host(hosts, token)
+        if live is not None:
+            return _fail(f"refusing to deploy: {live.name} reports live_mode true")
         rc = ansible.deploy(args.command, host.name, args.ref)
         if rc != 0:
             failure = f"playbook: {PLAYBOOKS[args.command]} exited {rc}"
