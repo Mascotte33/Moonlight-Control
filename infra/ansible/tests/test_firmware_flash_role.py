@@ -224,3 +224,16 @@ def test_judge_fails_when_not_verified_is_hidden():
     seen = good_seen()
     seen["avrdude_fails"]["output"] = "exited 6"
     assert not judge(seen)["a failed avrdude fails the play and shows firmware NOT verified"]
+
+
+def test_a_missing_bot_user_fails_before_any_change_on_the_host(tmp_path):
+    hex_file = tmp_path / "moonlight.hex"
+    hex_file.write_text(":00000001FF\n")
+    done, fw = local_play(
+        tmp_path, firmware_hex=str(hex_file), firmware_flash_user="mlc-no-such-user"
+    )
+    assert done.returncode != 0
+    before_fatal = done.stdout.split("fatal:")[0]
+    assert before_fatal.rsplit("TASK [", 1)[1].startswith("firmware_flash : Look up the bot user")
+    assert not fw.exists()
+    assert not (tmp_path / "bin").exists()
