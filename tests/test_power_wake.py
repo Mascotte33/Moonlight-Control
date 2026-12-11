@@ -198,3 +198,81 @@ def test_installed_entry_point_exits_2_without_wol_mac(tmp_path):
     )
     assert done.returncode == 2
     assert "has no wol_mac" in done.stderr
+
+
+def test_unquoted_digit_mac_read_as_number_exits_2_and_says_to_quote(tmp_path, listener, capsys):
+    inv = inventory(
+        tmp_path,
+        "laptops:\n  hosts:\n    laptop1:\n      ansible_host: 127.0.0.1\n"
+        "      wol_mac: 10:20:30:40:50:59\n",
+    )
+    assert wake(inv, "laptop1", listener, free_port()) == 2
+    assert "must be a quoted string" in capsys.readouterr().err
+    listener.settimeout(0.3)
+    with pytest.raises(TimeoutError):
+        listener.recvfrom(1024)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- laptop1\n",
+        "laptops: [unclosed\n",
+        "",
+        "laptops:\n  hosts: [laptop1]\n",
+        "laptops: null\nothers:\n  children: [a]\n  vars: [x]\n",
+    ],
+    ids=["list-top", "bad-yaml", "empty", "hosts-list", "null-group-and-list-children"],
+)
+def test_malformed_inventory_exits_2_with_a_message(tmp_path, listener, capsys, text):
+    assert wake(inventory(tmp_path, text), "laptop1", listener, free_port()) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("mlc-power: ")
+    assert "Traceback" not in err
+
+
+def test_malformed_sibling_groups_do_not_hide_a_good_host(tmp_path, listener, serve_health):
+    port = free_port()
+    serve_health(port)
+    inv = inventory(
+        tmp_path,
+        "broken: [1, 2]\nempty: null\nodd:\n  hosts:\n    laptop1: null\n"
+        "laptops:\n  hosts:\n    laptop1:\n      ansible_host: 127.0.0.1\n"
+        f"      wol_mac: '{MAC}'\n",
+    )
+    assert wake(inv, "laptop1", listener, port) == 0
+    assert listener.recvfrom(1024)[0][6:12] == MAC_BYTES
+
+
+def test_send_failure_exits_1_with_a_message(tmp_path, capsys):
+    with pytest.raises(SystemExit) as done:
+        main(
+            [
+                "wake",
+                "laptop1",
+                "--inventory",
+                str(laptop_inventory(tmp_path)),
+                "--broadcast",
+                "256.0.0.1",
+                "--timeout",
+                "1",
+            ]
+        )
+    assert done.value.code == 1
+    assert "could not send to 256.0.0.1:9" in capsys.readouterr().err
+
+
+def test_health_answering_500_is_not_awake(tmp_path, listener):
+    class Broken(Health):
+        def do_GET(self):  # noqa: N802 - http.server dispatch name
+            self.send_response(500)
+            self.end_headers()
+
+    port = free_port()
+    server = http.server.HTTPServer(("127.0.0.1", port), Broken)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        assert wake(laptop_inventory(tmp_path), "laptop1", listener, port, timeout=1.5) == 1
+    finally:
+        server.shutdown()
+        server.server_close()

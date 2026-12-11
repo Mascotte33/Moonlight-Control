@@ -15,7 +15,11 @@ magic-packet Wake-on-LAN (`ethtool -s <nic> wol g`) on the wired NIC and keeps i
   broadcast to port 9, then polls `http://<ansible_host>:8787/health` and exits 0 once it answers.
 - `power-wake-timeout`: exit 1 when `/health` has not answered within `--timeout` seconds (default 180).
 - `power-wake-no-mac`: exit 2 with `host '<host>' has no wol_mac ...` and no packet sent; an unknown
-  host or a malformed `wol_mac` also exits 2.
+  host, a malformed `wol_mac`, an unquoted all-digit `wol_mac` (YAML reads it as a number) or an
+  inventory that is not a YAML mapping of groups also exits 2. Broken sibling groups do not hide a
+  good host.
+- `power-wake-send-error`: exit 1 with `could not send to <broadcast>:<port>` when the packet cannot
+  be sent.
 
 ## How to get to it (user POV)
 
@@ -51,6 +55,7 @@ Preconditions:
 
 - WoL needs the laptop on AC power and on the wired NIC; most laptops cannot wake from WiFi.
   BIOS "Wake on LAN" must be on as well; the role cannot set it.
+- Quote `wol_mac` in the inventory: `wol_mac: '10:20:30:40:50:60'`.
 - The magic packet is a broadcast: it reaches only machines on the PC's LAN, not over Tailscale.
 - The unit runs after `network-online.target` and NetworkManager. A NetworkManager profile that sets
   `802-3-ethernet.wake-on-lan` explicitly can change the mode again on link up; leave it at its

@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from mlc.power.health_wait import wait_for_health
-from mlc.power.inventory import HostNotFoundError, host_vars
+from mlc.power.inventory import InventoryError, host_vars
 from mlc.power.magic_packet import WOL_PORT, MacAddressError, send_magic_packet
 
 DEFAULT_INVENTORY = "infra/ansible/inventory.yml"
@@ -34,7 +34,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 def wake(args: argparse.Namespace) -> int:
     try:
         found = host_vars(args.inventory, args.host)
-    except (OSError, HostNotFoundError) as exc:
+    except (OSError, InventoryError) as exc:
         print(f"mlc-power: {exc}", file=sys.stderr)
         return 2
     mac = found.get("wol_mac")
@@ -45,11 +45,23 @@ def wake(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    if not isinstance(mac, str):
+        print(
+            f"mlc-power: host {args.host!r}: wol_mac must be a quoted string, got {mac!r}; "
+            "YAML reads an unquoted all-digit MAC as a number",
+            file=sys.stderr,
+        )
+        return 2
     try:
-        send_magic_packet(str(mac), args.broadcast, args.wol_port)
+        send_magic_packet(mac, args.broadcast, args.wol_port)
     except MacAddressError as exc:
         print(f"mlc-power: {args.host}: {exc}", file=sys.stderr)
         return 2
+    except OSError as exc:
+        print(
+            f"mlc-power: could not send to {args.broadcast}:{args.wol_port}: {exc}", file=sys.stderr
+        )
+        return 1
     address = found.get("ansible_host") or args.host
     url = f"http://{address}:{args.agent_port}/health"
     print(f"mlc-power: magic packet sent to {mac} via {args.broadcast}:{args.wol_port}")
