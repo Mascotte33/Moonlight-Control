@@ -6,9 +6,9 @@ PHASE_STARTS = (
 )
 
 
-def phase_of(day):
+def phase_of(day, later=()):
     found = 0
-    for number, start in PHASE_STARTS:
+    for number, start in (*PHASE_STARTS, *later):
         if day >= start:
             found = number
     return found

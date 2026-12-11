@@ -23,6 +23,7 @@ escalation = load("pr-escalation")
 costs = load("agent-costs")
 backfill = load("metrics-backfill")
 report = load("phase-report")
+import report_data  # noqa: E402 - sibling script, not a package
 
 INFO = {
     "number": 7,
@@ -162,14 +163,14 @@ def test_read_token_rows_skips_garbage():
     assert costs.read_token_rows(text) == [{"role": "lead"}]
 
 
-def test_backfill_adds_phase_once_and_keeps_other_lines():
+def test_backfill_sets_phase_and_keeps_other_lines():
     old = json.dumps({"pr": 1, "merged_at": "2026-11-24T10:00:00Z"})
     new = json.dumps({"pr": 2, "merged_at": "2026-11-24T10:00:00Z", "phase": 9})
     out = backfill.backfill(f"{old}\ngarbage\n{new}\n")
     lines = out.splitlines()
     assert json.loads(lines[0])["phase"] == 1
     assert lines[1] == "garbage"
-    assert json.loads(lines[2])["phase"] == 9
+    assert json.loads(lines[2])["phase"] == 1
     assert backfill.backfill(out) == out
 
 
@@ -259,6 +260,27 @@ def test_report_skips_rows_without_a_date():
     rows = [pr_row("2026-11-24", True, 1), {"pr": 1}]
     days = report.aggregate(rows, [{"role": "lead", "cost_usd": 1}], "day")
     assert [d["prs"] for d in days] == [1]
+
+
+def stale_row():
+    return {**pr_row("2026-12-10", True, 0), "merged_at": "2026-12-10T21:18:28Z", "phase": 3}
+
+
+def test_stale_stored_phase_counts_in_the_merge_phase_in_report_data():
+    assert list(report_data.by_phase([stale_row()])) == [4]
+    assert report_data.by_day([stale_row()])[0]["phase"] == 4
+    assert list(report_data.build([stale_row()], [])["phases"]) == ["4"]
+
+
+def test_stale_stored_phase_counts_in_the_merge_phase_in_phase_report():
+    groups = report.aggregate([stale_row()], [], "phase")
+    assert [(g["group"], g["prs"]) for g in groups] == [(4, 1)]
+
+
+def test_backfill_rewrites_a_stale_stored_phase():
+    out = backfill.backfill(json.dumps(stale_row()) + "\n")
+    assert json.loads(out)["phase"] == 4
+    assert backfill.backfill(out) == out
 
 
 def test_committed_report_and_readme_close_out_phase_4():

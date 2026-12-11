@@ -37,7 +37,7 @@ def backfill(text, token_rows=()):
             continue
         if isinstance(row, dict):
             before = dict(row)
-            if "phase" not in row and row.get("merged_at"):
+            if row.get("merged_at"):
                 row["phase"] = phase_of(row["merged_at"])
             fill_agents(row, token_rows)
             if row != before:

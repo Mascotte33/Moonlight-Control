@@ -49,6 +49,7 @@ def item(number, state="closed", phase=5, pr=False, title="work", body="", merge
         "title": title,
         "body": body,
         "milestone": {"title": f"Phase {phase}"} if phase else None,
+        "created_at": "2026-12-12T08:00:00Z",
     }
     if pr:
         out["pull_request"] = {"merged_at": "2026-12-12T00:00:00Z" if merged else None}
@@ -152,17 +153,60 @@ def test_phases_closed_by_hand_before_the_workflow_are_left_alone(tmp_path):
 def test_body_lists_needs_retro_prs_without_lessons(tmp_path):
     items = [item(10), item(11), item(31, pr=True, phase=None, body="Closes #11")]
     rows = [
-        {"pr": 30, "issue": 10, "phase": 4, "needs_retro": True},
-        {"pr": 31, "issue": None, "phase": 4, "needs_retro": False},
-        {"pr": 32, "issue": None, "phase": 5, "needs_retro": True},
-        {"pr": 33, "issue": 10, "phase": 5, "needs_retro": True},
-        {"pr": 34, "issue": 99, "phase": 4, "needs_retro": True},
-        {"pr": 35, "issue": 10, "phase": 5, "needs_retro": False},
+        {
+            "pr": 30,
+            "merged_at": "2026-12-11T10:00:00Z",
+            "issue": 10,
+            "phase": 4,
+            "needs_retro": True,
+        },
+        {
+            "pr": 31,
+            "merged_at": "2026-12-11T10:00:00Z",
+            "issue": None,
+            "phase": 4,
+            "needs_retro": False,
+        },
+        {
+            "pr": 32,
+            "merged_at": "2026-12-13T10:00:00Z",
+            "issue": None,
+            "phase": 5,
+            "needs_retro": True,
+        },
+        {
+            "pr": 33,
+            "merged_at": "2026-12-13T10:00:00Z",
+            "issue": 10,
+            "phase": 5,
+            "needs_retro": True,
+        },
+        {
+            "pr": 34,
+            "merged_at": "2026-12-11T10:00:00Z",
+            "issue": 99,
+            "phase": 4,
+            "needs_retro": True,
+        },
+        {
+            "pr": 35,
+            "merged_at": "2026-12-13T10:00:00Z",
+            "issue": 10,
+            "phase": 5,
+            "needs_retro": False,
+        },
     ]
     lessons = "## 2026-12-11 — a (PR #33)\n- see #32\n## 2026-12-01 — b, Moonlight repo (PR #30)\n"
     [issue] = run(tmp_path, items, rows=rows, lessons=lessons)
     assert "without a lesson in docs/lessons.md: #30, #32." in issue["--body"]
     assert "no metrics row" not in issue["--body"]
+
+
+def test_retro_list_ignores_a_stale_stored_phase(tmp_path):
+    stamp = "2026-12-13T10:00:00Z"
+    rows = [{"pr": 36, "phase": 4, "merged_at": stamp, "needs_retro": True}]
+    [issue] = run(tmp_path, [item(10)], rows=rows)
+    assert "docs/lessons.md: #36." in issue["--body"]
 
 
 def test_body_names_merged_prs_that_have_no_metrics_row_yet(tmp_path):
@@ -177,7 +221,7 @@ def test_body_names_merged_prs_that_have_no_metrics_row_yet(tmp_path):
 
 def test_bad_metrics_lines_and_rows_do_not_hide_the_good_ones(tmp_path):
     rows = [["not", "a", "dict"], "text", {"needs_retro": True}, {"pr": 30, "needs_retro": True}]
-    rows.append({"pr": 32, "phase": 5, "needs_retro": True})
+    rows.append({"pr": 32, "merged_at": "2026-12-13T10:00:00Z", "needs_retro": True})
     [issue] = run(tmp_path, [item(10), item(30, pr=True)], rows=rows)
     assert "docs/lessons.md: #30, #32." in issue["--body"]
 

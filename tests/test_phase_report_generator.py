@@ -50,7 +50,10 @@ ROWS = [
     row(3, "2026-11-30", 1, 2, True, {"builder": 1.0, "reviewer": 0.5}),
     row(4, "2026-12-01", 1, 2, True),
 ]
-PHASE2 = row(5, "2026-12-10", 2, 0, True, {"builder": 0.5, "lead": 0.25})
+PHASE2 = {
+    **row(5, "2026-12-07", 2, 0, True, {"builder": 0.5, "lead": 0.25}),
+    "merged_at": "2026-12-07T15:00:00Z",
+}
 PLAN = (
     "## Process changes log\nintro\n\n"
     "| Date | Phase | Change | Why | Metric |\n| --- | --- | --- | --- | --- |\n"
@@ -89,7 +92,7 @@ def test_since_30_nov_uses_only_rows_on_or_after():
 
 def test_days_carry_phase():
     days = report_data.by_day(ROWS + [PHASE2])
-    assert [d["day"] for d in days][-1] == "2026-12-10"
+    assert [d["day"] for d in days][-1] == "2026-12-07"
     assert days[-1]["phase"] == 2
 
 
@@ -110,7 +113,7 @@ def test_quality_chart_marks_phases_and_changes_second_phase_added():
     two = report_charts.quality_chart(report_data.by_day(ROWS + [PHASE2]), CHANGES)
     assert one.count('class="phase"') == 1 and two.count('class="phase"') == 2
     assert one.count('class="change"') == 1
-    assert "2026-12-10" in two and "2026-12-10" not in one
+    assert "2026-12-07" in two and "2026-12-07" not in one
 
 
 def test_cost_chart_one_line_per_agent_and_phase_label():
@@ -184,7 +187,8 @@ def token(stamp, cost, **kw):
 
 
 def test_token_rows_on_the_phase_start_day_split_by_time():
-    prs = [row(1, "2026-12-07", 1, 0, True), row(2, "2026-12-07", 2, 0, True)]
+    second = {**row(2, "2026-12-07", 2, 0, True), "merged_at": "2026-12-07T15:00:00Z"}
+    prs = [row(1, "2026-12-07", 1, 0, True), second]
     tokens = [token("2026-12-07T14:12:35Z", 1.0), token("2026-12-07T14:12:36Z", 2.0)]
     phases = {g["group"]: g for g in phase_report.aggregate(prs, tokens, "phase")}
     assert phases[1]["cost"]["builder"] == 1.0

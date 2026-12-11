@@ -10,6 +10,7 @@ The phase report is generated from `metrics.jsonl`, not written by hand: README 
 - `report-changes` the process changes log in `docs/plan.md` (date, phase, change, metric it should move).
 - `report-review` `docs/phase-<N>/index.html` rendered from `scripts/ci/review-page.html` and `data.json`.
 - `report-idempotent` a second run changes no file.
+- `report-phase` a row's phase always comes from `merged_at` and `PHASE_STARTS`; a stored `phase` is ignored (#252).
 - `report-fix-rounds` `fix_rounds` in a `metrics.jsonl` row counts non-merge, non-bot commits written after a
   PASS, FAIL, APPROVE or CHANGES-REQUESTED verdict (commits after the same verdict are one round);
   `functional_fail` counts each tested head with a FAIL once, never a carried-over copy. If GitHub does not
@@ -31,7 +32,7 @@ Preconditions:
 
 - **Generate.** Run the command above, then `git status --short`; `docs/report/quality.svg`, `docs/report/cost.svg` and `docs/experiment.json` exist.
 - **Idempotent.** Run it again; `git diff` is unchanged.
-- **Second phase.** Append a row with `"phase": 2` to a copy of `metrics.jsonl` and run on the copy; the README table gains a Phase 2 row and a comparison table.
+- **Second phase.** On a copy of `metrics.jsonl` holding only phase 1 rows, append a row with a later `merged_at` and run on the copy; the README table gains that phase's row and a comparison table.
 - **Row counts.** `GITHUB_REPOSITORY=<owner>/<repo> uv run python scripts/ci/pr-metrics.py 150` prints
   `fix_rounds: 1`, `functional_fail: 1`; PR 172 prints `0` and `0`. Read-only calls to GitHub.
 - **Status comments.** `GITHUB_REPOSITORY=<owner>/<repo> uv run python scripts/ci/pr-metrics.py 240` prints
@@ -39,8 +40,9 @@ Preconditions:
 - **Agent runs.** `GITHUB_REPOSITORY=<owner>/<repo> uv run python scripts/ci/pr-metrics.py <PR>` for a PR reviewed
   after #251 merged prints `agent_runs` of at least 2; older runs carry no SHA in their name. Read-only.
 - **Phase labels.** `uv run python -c "import sys; sys.path.insert(0, 'scripts/ci'); from phase import phase_of; print(phase_of('2026-12-10T14:33:53Z'), phase_of('2026-12-10T14:33:54Z'))"` prints `3 4`; the generated table has a
-  row per phase, and the PRs of its Phase 4 row equal the rows with `"phase": 4` in `metrics.jsonl`. A new
-  phase start does not relabel rows already written: relabel them on `agent-data`.
+  row per phase, and the PRs of its Phase 4 row equal the rows with `merged_at` from the phase 4 start up to the
+  next start. A new phase start applies to all rows at the next generation; `metrics-backfill.py` rewrites the
+  stored `phase` on its next run.
 - Record each with `mlc-verify http /health health-ok` as the agent baseline; the generator never touches `live_mode`.
 
 ## Gotchas

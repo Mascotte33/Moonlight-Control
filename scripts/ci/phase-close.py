@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from phase import phase_of  # noqa: E402 - sibling script, not a package
 
 FIRST_PHASE = 4
 MILESTONE = re.compile(r"Phase (\d+)")
@@ -90,14 +91,19 @@ def merged_prs(number, members, items, repo):
     }
 
 
-def retros(number, members, rows, lessons):
+def merged_in(row, number, later):
+    stamp = row.get("merged_at")
+    return isinstance(stamp, str) and phase_of(stamp, later) == number
+
+
+def retros(number, members, rows, lessons, later):
     numbers = {item["number"] for item in members}
     wanted = {
         row["pr"]
         for row in rows
         if row.get("needs_retro") is True
         and isinstance(row.get("pr"), int)
-        and (row.get("phase") == number or {row["pr"], row.get("issue")} & numbers)
+        and (merged_in(row, number, later) or {row["pr"], row.get("issue")} & numbers)
     }
     return sorted(wanted - lesson_prs(lessons))
 
@@ -173,12 +179,14 @@ def main():
     items = fetch(f"repos/{repo}/issues?state=all&per_page=100")
     open_prs = fetch(f"repos/{repo}/pulls?state=open&per_page=100")
     found = phases(items)
+    phase_pr = importlib.import_module("phase-pr")
+    later = phase_pr.derived_starts(found)
     for number, members in found.items():
         if exists(number, items) or not is_done(members, open_prs, repo):
             continue
         measured = {row.get("pr") for row in rows}
         unmeasured = sorted(merged_prs(number, members, items, repo) - measured)
-        retro = retros(number, members, rows, lessons)
+        retro = retros(number, members, rows, lessons, later)
         manual = body(number, retro, unmeasured)
         if not args.root:
             print(create_issue(repo, number, manual, ["--label", "agent-ready"]))
@@ -188,7 +196,6 @@ def main():
         issue = int(url.rsplit("/", 1)[1])
         closes = not retro and not unmeasured
         try:
-            phase_pr = importlib.import_module("phase-pr")
             print(phase_pr.open_pr(args.root, repo, number, issue, found, rows, closes, gh))
         except Exception:
             gh("issue", "edit", url, "--add-label", "agent-ready", "--body", manual)
