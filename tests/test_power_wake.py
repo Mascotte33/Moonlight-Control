@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from mlc.power.cli import main
+from mlc.power.inventory import host_vars
 from mlc.power.magic_packet import MacAddressError, magic_packet
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -276,3 +277,76 @@ def test_health_answering_500_is_not_awake(tmp_path, listener):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_host_own_wol_mac_beats_a_later_groups_var(tmp_path, listener, serve_health):
+    port = free_port()
+    serve_health(port)
+    inv = inventory(
+        tmp_path,
+        "laptops:\n  hosts:\n    l1:\n      ansible_host: 127.0.0.1\n"
+        f"      wol_mac: '{MAC}'\n"
+        "canary:\n  vars:\n    wol_mac: 'aa:bb:cc:dd:ee:99'\n    ansible_host: 10.9.9.9\n"
+        "  hosts:\n    l1:\n",
+    )
+    assert wake(inv, "l1", listener, port) == 0
+    assert listener.recvfrom(1024)[0][6:12] == MAC_BYTES
+
+
+def test_group_vars_apply_by_depth_then_name_then_host_vars(tmp_path):
+    inv = inventory(
+        tmp_path,
+        "all:\n  vars:\n    a: all\n    b: all\n    c: all\n    d: all\n"
+        "  children:\n    zeta:\n      vars:\n        a: zeta\n        b: zeta\n"
+        "      children:\n        deep:\n          vars:\n            a: deep\n"
+        "          hosts:\n            l1:\n              d: own\n"
+        "    alpha:\n      vars:\n        b: alpha\n        c: alpha\n"
+        "      hosts:\n        l1:\n",
+    )
+    assert host_vars(inv, "l1") == {"a": "deep", "b": "zeta", "c": "alpha", "d": "own"}
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf", "-5", "0", "soon"])
+def test_nonsense_timeout_exits_2_before_sending(tmp_path, listener, bad, capsys):
+    with pytest.raises(SystemExit) as done:
+        main(
+            [
+                "wake",
+                "laptop1",
+                "--inventory",
+                str(laptop_inventory(tmp_path)),
+                "--broadcast",
+                "127.0.0.1",
+                "--wol-port",
+                str(listener.getsockname()[1]),
+                "--timeout",
+                bad,
+            ]
+        )
+    assert done.value.code == 2
+    assert "--timeout" in capsys.readouterr().err
+    listener.settimeout(0.3)
+    with pytest.raises(TimeoutError):
+        listener.recvfrom(1024)
+
+
+def test_agent_port_defaults_to_mlc_port(tmp_path, listener, serve_health, monkeypatch):
+    port = free_port()
+    serve_health(port)
+    monkeypatch.setenv("MLC_PORT", str(port))
+    with pytest.raises(SystemExit) as done:
+        main(
+            [
+                "wake",
+                "laptop1",
+                "--inventory",
+                str(laptop_inventory(tmp_path)),
+                "--broadcast",
+                "127.0.0.1",
+                "--wol-port",
+                str(listener.getsockname()[1]),
+                "--timeout",
+                "5",
+            ]
+        )
+    assert done.value.code == 0

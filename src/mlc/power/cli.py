@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 from pathlib import Path
@@ -10,6 +11,16 @@ from mlc.power.inventory import InventoryError, host_vars
 from mlc.power.magic_packet import WOL_PORT, MacAddressError, send_magic_packet
 
 DEFAULT_INVENTORY = "infra/ansible/inventory.yml"
+
+
+def positive_seconds(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number of seconds") from None
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError(f"{text!r} must be a finite number of seconds above 0")
+    return value
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -24,10 +35,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         type=Path,
         default=Path(os.environ.get("MLC_INVENTORY", DEFAULT_INVENTORY)),
     )
-    wake.add_argument("--timeout", type=float, default=180.0)
+    wake.add_argument("--timeout", type=positive_seconds, default=180.0)
     wake.add_argument("--broadcast", default="255.255.255.255")
     wake.add_argument("--wol-port", type=int, default=WOL_PORT)
-    wake.add_argument("--agent-port", type=int, default=8787)
+    wake.add_argument("--agent-port", type=int, default=int(os.environ.get("MLC_PORT", "8787")))
     return p.parse_args(argv)
 
 
