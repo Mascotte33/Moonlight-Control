@@ -142,6 +142,24 @@ def test_skipped_draft_runs_are_not_fix_rounds():
     assert row["needs_retro"] is False
 
 
+def test_cancelled_run_before_success_is_a_first_pass():
+    runs = [run("CI", "cancelled", "1"), run("CI", "success", "2")]
+    row = pr_metrics.summarize(INFO, runs, [])
+    assert row["first_pass_ci"] is True
+    assert row["fix_rounds"] == 0
+    assert row["needs_retro"] is False
+
+
+def test_failed_run_before_success_is_not_a_first_pass():
+    runs = [run("CI", "failure", "1"), run("CI", "success", "2")]
+    assert pr_metrics.summarize(INFO, runs, [])["first_pass_ci"] is False
+
+
+def test_failure_after_a_cancelled_run_is_not_a_first_pass():
+    runs = [run("CI", "cancelled", "1"), run("CI", "failure", "2"), run("CI", "success", "3")]
+    assert pr_metrics.summarize(INFO, runs, [])["first_pass_ci"] is False
+
+
 ISSUE_INFO = {**INFO, "head": {"ref": "claude/issue-5"}}
 
 
