@@ -126,3 +126,124 @@ def test_wake_with_a_nan_timeout_ends_non_zero_and_does_not_hang(tmp_path):
     rc, _ = run_wake(tmp_path, "--timeout", "nan", deadline=15)
     assert rc is not None, "--timeout nan never exits"
     assert rc != 0
+
+
+DEEPER_GROUP_WINS_OVER_NAME = """\
+all:
+  children:
+    zgroup:
+      vars:
+        wol_mac: "aa:bb:cc:dd:ee:0z"
+      children:
+        agroup:
+          vars:
+            wol_mac: "aa:bb:cc:dd:ee:0a"
+          hosts:
+            l1: {}
+"""
+
+SAME_DEPTH_LATER_NAME_WINS = """\
+bgroup:
+  vars:
+    wol_mac: "aa:bb:cc:dd:ee:0b"
+  hosts:
+    l1: {}
+agroup:
+  vars:
+    wol_mac: "aa:bb:cc:dd:ee:0a"
+    ansible_host: 10.0.0.1
+  hosts:
+    l1: {}
+"""
+
+GROUP_DECLARED_TOP_AND_NESTED = """\
+all:
+  vars:
+    wol_mac: "aa:bb:cc:dd:ee:00"
+  children:
+    outer:
+      vars:
+        wol_mac: "aa:bb:cc:dd:ee:01"
+      children:
+        inner:
+          hosts:
+            l1: {}
+inner:
+  vars:
+    wol_mac: "aa:bb:cc:dd:ee:02"
+"""
+
+DIAMOND = """\
+a:
+  vars:
+    wol_mac: "aa:bb:cc:dd:ee:0a"
+  children:
+    b:
+      vars:
+        wol_mac: "aa:bb:cc:dd:ee:0b"
+      children:
+        c:
+          hosts:
+            l1: {}
+c:
+  vars:
+    wol_mac: "aa:bb:cc:dd:ee:0c"
+x:
+  vars:
+    wol_mac: "aa:bb:cc:dd:ee:0f"
+  children:
+    c: {}
+"""
+
+CYCLE = """\
+a:
+  vars:
+    wol_mac: "aa:bb:cc:dd:ee:0a"
+  children:
+    b:
+      vars:
+        wol_mac: "aa:bb:cc:dd:ee:0b"
+      hosts:
+        l1: {}
+      children:
+        a: {}
+"""
+
+OWN_VARS_IN_TWO_GROUPS = """\
+g1:
+  hosts:
+    l1:
+      wol_mac: "aa:bb:cc:dd:ee:01"
+      ansible_host: 10.0.0.1
+g2:
+  vars:
+    ansible_host: 10.9.9.9
+  hosts:
+    l1:
+      wol_mac: "aa:bb:cc:dd:ee:02"
+"""
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        DEEPER_GROUP_WINS_OVER_NAME,
+        SAME_DEPTH_LATER_NAME_WINS,
+        GROUP_DECLARED_TOP_AND_NESTED,
+        DIAMOND,
+        CYCLE,
+        OWN_VARS_IN_TWO_GROUPS,
+    ],
+    ids=["depth-over-name", "same-depth-name", "top-and-nested", "diamond", "cycle", "own-in-two"],
+)
+def test_group_precedence_matches_ansible(tmp_path, text):
+    inventory = write(tmp_path, text)
+    expected = ansible_host_vars(inventory, "l1")
+    found = host_vars(inventory, "l1")
+    for key in ("wol_mac", "ansible_host"):
+        assert found.get(key) == expected.get(key), key
+
+
+def test_wake_with_an_overflowing_timeout_exits_2_without_hanging(tmp_path):
+    rc, _ = run_wake(tmp_path, "--timeout", "1e999", deadline=15)
+    assert rc == 2
