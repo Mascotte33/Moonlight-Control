@@ -11,6 +11,16 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-11 — Numeric timeout and multi-group host vars slipped past the builder's tests (PR #284)
+- What happened: The functional tester failed two criteria on the wake role. A host in two inventory groups took the other group's `wol_mac` and `ansible_host`, and `mlc-power wake --timeout nan` never exited. Two fix rounds were needed.
+- Root cause: The builder's tests never passed a non-finite number to a wait loop, and `nan <= 0` is always false, so the hang went unseen.
+- Prevention: check added to skill functional-test (step 5q: numeric inputs that gate a wait are tested with `nan`, `inf`, `0` and a negative value before any side effect); pinned in tests/test_self_improvement_docs.py: test_functional_skill_covers_numeric_inputs_and_retry_state. The multi-group precedence case has no step yet; open for the auditor.
+
+## 2026-12-11 — Rollback wrote `previous` before the relink, so a failed relink blocked every retry (PR #286)
+- What happened: The bot_release rollback recorded the current sha in `previous` before the symlink swap. A failed relink left the link on the old release while `previous` already named it, so every retry was refused and the bot stayed stopped. A fix round moved the write after the relink.
+- Root cause: A state marker was written before the step it describes, and no test failed a step midway and then retried.
+- Prevention: check added to skill functional-test (step 5r: a state marker is written only after its step succeeds, with a failure-then-retry test); pinned in tests/test_self_improvement_docs.py: test_functional_skill_covers_numeric_inputs_and_retry_state.
+
 ## 2026-12-11 — Close-out gate read issue fields directly, so one stray item hid every phase (PR #262)
 - What happened: The new milestone-less-issue gate in `phase-close.py` read `state` and `created_at` with `[]`. The functional tester fed one issue without those keys, the script exited 1, and no close-out opened for any phase. A fix round switched the reads to `.get` and logged which issues hold a phase.
 - Root cause: The builder's tests covered only well-formed issue items. The step 5d malformed-item case was not run before the first push, so the direct reads went out untested.

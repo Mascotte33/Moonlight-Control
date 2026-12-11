@@ -277,6 +277,15 @@ def test_functional_skill_covers_parity_and_socket_waits() -> None:
         assert need in parity, f"step 5p lost {need!r}"
 
 
+def test_functional_skill_covers_numeric_inputs_and_retry_state() -> None:
+    numeric = _skill_step("5q")
+    for need in ("nan", "inf", "negative", "before any side effect", "FAIL"):
+        assert need in numeric, f"step 5q lost {need!r}"
+    retry = _skill_step("5r")
+    for need in ("state marker", "midway", "retry", "FAIL"):
+        assert need in retry, f"step 5r lost {need!r}"
+
+
 def test_functional_skill_covers_control_layer_stop_holes() -> None:
     step = _skill_text("functional-test").split("\n5g.")[1].split("\n6.")[0]
     for need in ("raise", "`X`", "mid-tick", "new process", "held", "FAIL"):
