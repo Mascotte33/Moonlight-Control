@@ -7,9 +7,18 @@
     fail_msg: pass -e firmware_hex=<path to the pinned .hex on this PC>
     quiet: true
 
+- name: Refuse a run without a pinned sha256
+  ansible.builtin.assert:
+    that:
+      - firmware_flash_sha256 is match('^[0-9a-fA-F]{64}$')
+    fail_msg: pass -e firmware_sha256=<sha256 of the pinned .hex>
+    quiet: true
+
 - name: Read the firmware hex on the PC
   ansible.builtin.stat:
     path: "{{ firmware_flash_source }}"
+    get_checksum: true
+    checksum_algorithm: sha256
   delegate_to: localhost
   become: false
   register: firmware_flash_hex_stat
@@ -21,6 +30,15 @@
       - firmware_flash_hex_stat.stat.isreg
       - firmware_flash_hex_stat.stat.size > 0
     fail_msg: "{{ firmware_flash_source }} is missing or empty; nothing changed"
+    quiet: true
+
+- name: Refuse a hex that does not match the pinned sha256
+  ansible.builtin.assert:
+    that:
+      - firmware_flash_hex_stat.stat.checksum == firmware_flash_sha256 | lower
+    fail_msg: >-
+      {{ firmware_flash_source }} has sha256 {{ firmware_flash_hex_stat.stat.checksum }}, not the
+      pinned {{ firmware_flash_sha256 }}; nothing changed
     quiet: true
 
 - name: Read avrdude on the machine
@@ -115,6 +133,8 @@
       - "{{ firmware_flash_port }}"
       - --hex
       - "{{ firmware_flash_dest }}"
+      - --sha256
+      - "{{ firmware_flash_sha256 }}"
       - --avrdude
       - "{{ firmware_flash_avrdude }}"
       - --bootloader-glob

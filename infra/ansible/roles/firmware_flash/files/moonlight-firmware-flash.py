@@ -15,6 +15,7 @@ import tty
 NAME = "moonlight-firmware-flash"
 REFUSED_MISSING, REFUSED_BUSY, REFUSED_NO_ACK = 2, 3, 4
 NO_BOOTLOADER, FLASH_FAILED, NO_PORT, NO_PONG = 5, 6, 7, 8
+REFUSED_MISMATCH = 9
 POLL_S = 0.05
 PING_S = 1.0
 AVRDUDE_S = 120
@@ -160,6 +161,10 @@ def run(args: argparse.Namespace) -> int:
         return refuse(REFUSED_MISSING, f"{args.hex} is missing")
     with open(args.hex, "rb") as source:
         digest = hashlib.sha256(source.read()).hexdigest()
+    if digest != args.sha256.strip().lower():
+        return refuse(
+            REFUSED_MISMATCH, f"{args.hex} has sha256 {digest}, not the pinned {args.sha256}"
+        )
     before = set(glob.glob(args.bootloader_glob))
     refused = release_and_touch(args.port, args.reply_timeout)
     if refused:
@@ -186,6 +191,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog=NAME)
     parser.add_argument("--port", required=True)
     parser.add_argument("--hex", required=True)
+    parser.add_argument("--sha256", required=True)
     parser.add_argument("--avrdude", default="avrdude")
     parser.add_argument("--bootloader-glob", default="/dev/ttyACM*")
     parser.add_argument("--bootloader-timeout", type=float, default=8.0)

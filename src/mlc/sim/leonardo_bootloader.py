@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import termios
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -21,8 +22,8 @@ class BootloaderTouch:
     master: int
     path: Path
     target: str
-    on_reset: callable = lambda: None
-    clock: callable = time.monotonic
+    on_reset: Callable[[], None] = lambda: None
+    clock: Callable[[], float] = time.monotonic
     window_s: float = BOOTLOADER_S
     touches: int = 0
     _until: float | None = field(default=None, init=False)

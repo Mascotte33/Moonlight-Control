@@ -1,4 +1,5 @@
 import fcntl
+import hashlib
 import importlib.util
 import json
 import os
@@ -22,6 +23,8 @@ BIN = Path(sys.executable).parent
 GUARD = "Refuse a run without a firmware hex"
 READ_HEX = "Read the firmware hex on the PC"
 MISSING_HEX = "Refuse a missing firmware hex"
+NO_SHA = "Refuse a run without a pinned sha256"
+MISMATCH = "Refuse a hex that does not match the pinned sha256"
 MANAGER = "Read whether the bot user's systemd manager runs"
 STOP = "Stop the bot so its unit releases all inputs"
 STOPPED = "Refuse to flash while the bot still runs"
@@ -29,6 +32,7 @@ FLASH = "Release inputs, flash through the bootloader and require PONG"
 SHOW = "Show the flashed firmware"
 NOT_VERIFIED = "firmware NOT verified"
 HEX = ":00000001FF\n"
+HEX_SHA = hashlib.sha256(HEX.encode()).hexdigest()
 
 
 def load(relative: str):
@@ -167,6 +171,7 @@ exit 0
             "firmware_flash_runtime_dir": str(self.runtime),
             "firmware_flash_script": str(self.script),
             "firmware_flash_dest": str(self.hex),
+            "firmware_flash_sha256": HEX_SHA,
             "firmware_flash_port": str(self.port),
             "firmware_flash_avrdude": str(self.avrdude),
             "firmware_flash_bootloader_glob": str(self.boot / "ttyACM*"),
@@ -353,8 +358,12 @@ def test_the_bot_is_never_started_after_success_or_failure(bench):
             assert event.split()[-2] in ("stop", "is-active"), event
 
 
-def hex_guard(tmp_path: Path, hex_path: str):
-    return play(tmp_path, [GUARD, READ_HEX, MISSING_HEX], {"firmware_hex": hex_path})
+def hex_guard(tmp_path: Path, hex_path: str, sha: str = HEX_SHA):
+    return play(
+        tmp_path,
+        [GUARD, NO_SHA, READ_HEX, MISSING_HEX, MISMATCH],
+        {"firmware_hex": hex_path, "firmware_sha256": sha},
+    )
 
 
 def test_missing_hex_is_refused_on_the_pc(tmp_path):
@@ -379,6 +388,37 @@ def test_present_hex_passes_the_guard(tmp_path):
     (tmp_path / "ok.hex").write_text(HEX)
     done = hex_guard(tmp_path, str(tmp_path / "ok.hex"))
     assert done.returncode == 0, output(done)
+
+
+@pytest.mark.parametrize("sha", ["", "abc", "g" * 64, HEX_SHA + "0"])
+def test_no_or_malformed_sha256_is_refused(tmp_path, sha):
+    (tmp_path / "ok.hex").write_text(HEX)
+    done = hex_guard(tmp_path, str(tmp_path / "ok.hex"), sha)
+    assert done.returncode != 0
+    assert "pass -e firmware_sha256=" in output(done)
+
+
+def test_hex_that_does_not_match_the_pinned_sha256_is_refused_on_the_pc(tmp_path):
+    (tmp_path / "ok.hex").write_text(HEX)
+    done = hex_guard(tmp_path, str(tmp_path / "ok.hex"), "0" * 64)
+    assert done.returncode != 0
+    assert f"has sha256 {HEX_SHA}, not the" in output(done)
+    assert "nothing changed" in output(done)
+
+
+def test_upper_case_pinned_sha256_matches(tmp_path):
+    (tmp_path / "ok.hex").write_text(HEX)
+    done = hex_guard(tmp_path, str(tmp_path / "ok.hex"), HEX_SHA.upper())
+    assert done.returncode == 0, output(done)
+
+
+def test_script_refuses_a_mismatched_hex_before_x_or_flash(bench):
+    done = bench.run(firmware_flash_sha256="0" * 64)
+    assert done.returncode != 0
+    assert f"has sha256 {HEX_SHA}" in output(done)
+    assert "nothing flashed" in output(done)
+    assert not any(e.startswith("avrdude") for e in bench.lines(bench.events))
+    assert bench.lines(bench.serial_log) == []
 
 
 def test_bootloader_that_reuses_the_app_port_name_is_found(tmp_path):
@@ -410,7 +450,7 @@ def test_existing_ports_are_not_mistaken_for_the_bootloader(tmp_path):
 def test_guards_run_before_any_change_and_stop_before_flash():
     order = names()
     first_change = order.index("Create the firmware and script directories")
-    for guard in (GUARD, MISSING_HEX, "Refuse a machine without avrdude"):
+    for guard in (GUARD, NO_SHA, MISSING_HEX, MISMATCH, "Refuse a machine without avrdude"):
         assert order.index(guard) < first_change
     assert order.index(STOP) < order.index(STOPPED) < order.index(FLASH)
     assert order[-2:] == [FLASH, SHOW]
@@ -424,13 +464,19 @@ def test_hex_is_read_on_the_pc_without_become():
     assert read["delegate_to"] == "localhost"
     assert read["become"] is False
     assert load("defaults/main.yml")["firmware_flash_hex"] == "{{ firmware_hex | default('') }}"
+    assert read["ansible.builtin.stat"]["checksum_algorithm"] == "sha256"
+    assert (
+        load("defaults/main.yml")["firmware_flash_sha256"] == "{{ firmware_sha256 | default('') }}"
+    )
 
 
 def test_flash_task_fails_on_any_nonzero_exit():
     flash = task(FLASH)
     assert "failed_when" not in flash
     assert "ignore_errors" not in flash
-    assert flash["ansible.builtin.command"]["argv"][0] == "{{ firmware_flash_script }}"
+    argv = flash["ansible.builtin.command"]["argv"]
+    assert argv[0] == "{{ firmware_flash_script }}"
+    assert argv[argv.index("--sha256") + 1] == "{{ firmware_flash_sha256 }}"
 
 
 def test_role_never_starts_or_enables_a_service():
@@ -453,14 +499,45 @@ def test_playbook_flashes_one_machine_at_a_time_and_is_not_in_site_yml():
     playbook = yaml.safe_load((ANSIBLE / "firmware_flash.yml").read_text())[0]
     assert playbook["serial"] == 1
     assert playbook["max_fail_percentage"] == 0
+    assert playbook["hosts"] == "{{ target }}"
     assert "firmware_flash" not in (ANSIBLE / "site.yml").read_text()
 
 
 def test_syntax_check_passes():
     done = subprocess.run(  # noqa: S603 - fixed argv, no shell
-        [str(BIN / "ansible-playbook"), "--syntax-check", "-i", "localhost,", "firmware_flash.yml"],
+        [
+            str(BIN / "ansible-playbook"),
+            "--syntax-check",
+            "-i",
+            "localhost,",
+            "-e",
+            "target=localhost",
+            "firmware_flash.yml",
+        ],
         cwd=ANSIBLE,
         capture_output=True,
         text=True,
     )
     assert done.returncode == 0, output(done)
+
+
+def test_run_without_target_is_refused_before_any_task(tmp_path):
+    done = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        [
+            str(BIN / "ansible-playbook"),
+            "-i",
+            "localhost,",
+            "-c",
+            "local",
+            "-e",
+            json.dumps({"firmware_hex": str(tmp_path / "x.hex"), "firmware_sha256": HEX_SHA}),
+            "firmware_flash.yml",
+        ],
+        cwd=ANSIBLE,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert done.returncode != 0
+    assert "'target' is undefined" in output(done)
+    assert "TASK [" not in output(done)

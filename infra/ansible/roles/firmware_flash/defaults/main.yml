@@ -1,5 +1,6 @@
 ---
 firmware_flash_hex: "{{ firmware_hex | default('') }}"
+firmware_flash_sha256: "{{ firmware_sha256 | default('') }}"
 firmware_flash_user: "{{ base_autologin_user | default('mascotte') }}"
 firmware_flash_service: moonlight-bot
 firmware_flash_port: /dev/moonlight-arduino

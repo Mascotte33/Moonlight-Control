@@ -8,8 +8,10 @@ Leonardo. It stops the bot through `moonlight-bot.service` (whose `ExecStopPost`
 
 ## Sub-features
 
-- `fw-flash-guard`: no `-e firmware_hex`, a hex that is missing or empty on the PC, or no avrdude on the
-  machine fails before any change (bot still running, no `X`, nothing copied).
+- `fw-flash-guard`: no `-e target`, no `-e firmware_hex`, no or malformed `-e firmware_sha256`, a hex
+  that is missing, empty or not matching the pinned sha256 on the PC, or no avrdude on the machine fails
+  before any change (bot still running, no `X`, nothing copied). The script on the machine checks the
+  sha256 again and refuses before `X` on a mismatch.
 - `fw-flash-stop`: the role stops `moonlight-bot` and fails if it is still `active`, `activating`,
   `deactivating` or `reloading`; nothing reaches the board.
 - `fw-flash-busy`: `/usr/local/libexec/moonlight-firmware-flash` takes the port's flock first; if another
@@ -26,7 +28,8 @@ Leonardo. It stops the bot through `moonlight-bot.service` (whose `ExecStopPost`
 ## How to get to it (user POV)
 
 - From WSL on the PC: `cd infra/ansible && uv run ansible-playbook -i <inventory> firmware_flash.yml -e
-  firmware_hex=<path to the pinned .hex>`. Use `-e target=<host>` for one machine (canary first).
+  target=<host or group> -e firmware_hex=<path to the pinned .hex> -e firmware_sha256=<its sha256>`.
+  `target` is required: flash one canary machine first.
 - Then on the machine, as the bot user: `systemctl --user start moonlight-bot`.
 
 ## Driving it with mlc-verify

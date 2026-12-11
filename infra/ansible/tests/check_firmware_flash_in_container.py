@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sys
 import tempfile
@@ -51,6 +52,7 @@ def flash(name: str, hex_path: str) -> dict:
     extra = {
         "target": "localhost",
         "firmware_hex": hex_path,
+        "firmware_sha256": hashlib.sha256(HEX_BODY.encode()).hexdigest(),
         "firmware_flash_user": USER,
         "firmware_flash_port": PORT,
         "firmware_flash_avrdude": AVRDUDE,
