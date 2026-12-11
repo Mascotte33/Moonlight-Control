@@ -2,6 +2,7 @@
 bot_release_user: "{{ base_autologin_user | default('mascotte') }}"
 bot_release_repo: https://github.com/Mascotte33/Moonlight.git
 bot_release_ref: ""
+bot_release_rollback: false
 bot_release_keep: 3
 bot_release_service: moonlight-bot
 bot_release_home: "{{ ansible_facts.getent_passwd[bot_release_user][4] }}"

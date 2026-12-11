@@ -70,12 +70,13 @@ def install_tools(name: str, bare: Path) -> None:
     on_laptop(name, "chown", f"{USER}:{USER}", f"{HOME}/.local/bin/uv")
 
 
-def play(name: str, ref: str) -> dict:
+def play(name: str, ref: str, **more) -> dict:
     extra = {
         "target": "localhost",
         "bot_release_user": USER,
         "bot_release_repo": BARE,
         "bot_release_ref": ref,
+        **more,
     }
     done = on_laptop(
         name,
@@ -95,6 +96,7 @@ def play(name: str, ref: str) -> dict:
         "last_task": tasks[-1] if tasks else "",
         "changed": int(recap.group(1)) if recap else None,
         "output": done.stdout.splitlines()[-25:],
+        "failed": [line for line in done.stdout.splitlines() if '"msg":' in line],
     }
 
 
@@ -130,10 +132,10 @@ def snapshot(name: str) -> dict:
     }
 
 
-def release(name: str, ref: str, bot_running: bool) -> dict:
+def release(name: str, ref: str, bot_running: bool, **more) -> dict:
     started = start_bot(name) if bot_running else None
     before = len(serial(name))
-    outcome = play(name, ref)
+    outcome = play(name, ref, **more)
     wait_for(lambda: len(serial(name)) >= before + (1 if bot_running else 0), timeout=5)
     return {
         "bot_was_active": started,
@@ -171,11 +173,28 @@ def exercise(name: str, bare: Path, shas: list[str]) -> dict:
     seen["v4"] = release(name, "v4", bot_running=False)
     seen["rollback"] = release(name, seen["v4"]["previous"], bot_running=True)
     seen["after_rollback"] = show(name)
+    seen["flag_rollback"] = release(name, "", bot_running=True, bot_release_rollback=True)
+    seen["flag_rollback_again"] = release(name, "", bot_running=True, bot_release_rollback=True)
+    on_laptop(name, "sh", "-c", f"echo {shas[0]} > {ROOT}/previous")
+    seen["rollback_missing_dir"] = release(name, "", bot_running=True, bot_release_rollback=True)
+    on_laptop(name, "rm", f"{ROOT}/previous")
+    seen["rollback_no_previous"] = release(name, "", bot_running=True, bot_release_rollback=True)
     return seen
 
 
 def releases_of(shas: list[str], *indices: int) -> list[str]:
     return sorted([shas[i] for i in indices] + ["previous"])
+
+
+def refused_before_change(seen: dict, shas: list[str], reason: str) -> bool:
+    return (
+        seen["run"]["rc"] != 0
+        and any(reason in line for line in seen["run"]["failed"])
+        and seen["bot_was_active"]
+        and seen["bot"] == "active"
+        and seen["new_serial"] == []
+        and seen["link"] == f"{ROOT}/{shas[2]}"
+    )
 
 
 def judge(seen: dict, shas: list[str]) -> dict[str, bool]:
@@ -184,6 +203,7 @@ def judge(seen: dict, shas: list[str]) -> dict[str, bool]:
     )
     refused = seen["refused"]
     after = seen["after_refused"]
+    flag, again = seen["flag_rollback"], seen["flag_rollback_again"]
     switches = [v1, v2, back]
     return {
         "bot_service is installed": seen["bot_service_install"]["rc"] == 0,
@@ -242,7 +262,28 @@ def judge(seen: dict, shas: list[str]) -> dict[str, bool]:
         "no temp symlink is left behind": not any(
             s["link_tmp_left"] for s in (v1, v2, v3, v4, back)
         ),
-        "only X ever reaches the firmware": set(back["serial"]) == {"X"},
+        "rollback=true stops the bot, relinks previous and swaps previous": flag["run"]["rc"] == 0
+        and flag["bot_was_active"]
+        and flag["new_serial"] == ["X"]
+        and float(flag["x_written_ns"]) <= float(flag["link_written_ns"])
+        and flag["link"] == f"{ROOT}/{shas[3]}"
+        and flag["previous"] == shas[2],
+        "rollback again ends on the deployed release": again["run"]["rc"] == 0
+        and again["bot_was_active"]
+        and again["new_serial"] == ["X"]
+        and again["link"] == f"{ROOT}/{shas[2]}"
+        and again["previous"] == shas[3]
+        and again["releases"] == releases_of(shas, 1, 2, 3),
+        "rollback never starts the bot": flag["bot"] == "inactive" and again["bot"] == "inactive",
+        "rollback to a missing release dir is refused before any change": refused_before_change(
+            seen["rollback_missing_dir"], shas, f"previous release dir {ROOT}/{shas[0]} is missing"
+        )
+        and seen["rollback_missing_dir"]["previous"] == shas[0],
+        "rollback without previous is refused before any change": refused_before_change(
+            seen["rollback_no_previous"], shas, "no previous release"
+        )
+        and seen["rollback_no_previous"]["previous"] == "",
+        "only X ever reaches the firmware": set(seen["rollback_no_previous"]["serial"]) == {"X"},
     }
 
 

@@ -76,7 +76,8 @@ def test_defaults_need_a_ref_and_keep_three_releases():
 
 
 def test_guard_runs_first_and_requires_a_ref():
-    assert names()[0] == GUARD
+    assert names()[:2] == ["Roll back to the previous release", GUARD]
+    assert task("Roll back to the previous release")["when"] == "bot_release_rollback | bool"
     that = task(GUARD)["ansible.builtin.assert"]["that"]
     assert "bot_release_ref | length > 0" in that
     assert "not bot_release_repo.startswith('-')" in that

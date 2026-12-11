@@ -1,4 +1,8 @@
 ---
+- name: Roll back to the previous release
+  ansible.builtin.include_tasks: rollback.yml
+  when: bot_release_rollback | bool
+
 - name: Refuse an empty or unsafe ref
   ansible.builtin.assert:
     that:
