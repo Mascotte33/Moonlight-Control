@@ -62,6 +62,17 @@ def test_failed_read_neither_reports_nor_ends_the_outage(stack):
     assert len(stale(inbox)) == 1
 
 
+@pytest.mark.parametrize(
+    "reply", ["not json", '[{"commit": {}}]', '["x"]'], ids=["not-json", "no-date", "not-a-row"]
+)
+def test_unreadable_reply_neither_reports_nor_ends_the_outage(stack, reply):
+    run, _, inbox, data, *_ = stack
+    for commits in (MISSING, reply, MISSING):
+        feed(data, commits)
+        run([])
+    assert len(stale(inbox)) == 1
+
+
 def test_postman_ensures_the_agent_tasks_even_when_wsl_is_down(stack):
     run, _, _, data, *_ = stack
     (data / "wsl-fail").write_text("")

@@ -2,8 +2,11 @@ param($State, [scriptblock]$Send, [long]$Now)
 if (-not ($State.PSObject.Properties.Name -contains "tokensStale")) { $State | Add-Member tokensStale $false }
 $raw = gh api "repos/{owner}/{repo}/commits?sha=agent-data&path=tokens.jsonl&per_page=1"
 if ($LASTEXITCODE -ne 0) { return }
-$last = @(($raw -join "`n") | ConvertFrom-Json | ForEach-Object { $_ })[0]
-$age = if ($last) { $Now - ([DateTimeOffset]$last.commit.committer.date).ToUnixTimeSeconds() }
+try {
+    $last = @(($raw -join "`n") | ConvertFrom-Json -ErrorAction Stop | ForEach-Object { $_ })[0]
+    $age = if ($last) { $Now - ([DateTimeOffset]$last.commit.committer.date).ToUnixTimeSeconds() }
+}
+catch { return }
 $exportTimeLimit = 1800
 if ($last -and $age -le 86400 + $exportTimeLimit) { $State.tokensStale = $false; return }
 if ($State.tokensStale) { return }
