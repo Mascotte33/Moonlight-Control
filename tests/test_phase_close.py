@@ -155,6 +155,13 @@ def test_open_issue_without_a_milestone_blocks_only_if_filed_during_the_phase(
     assert len(run(tmp_path, [done, stray])) == (0 if blocks else 1)
 
 
+def test_held_close_out_names_the_holding_issues_in_the_log(tmp_path, capfd):
+    strays = [member(n, "2026-12-13T00:00:00Z", state="open", phase=None) for n in (11, 12)]
+    assert run(tmp_path, [item(10), *strays]) == []
+    log = capfd.readouterr().err
+    assert "Phase 5 close-out held by open issues without a milestone: #11, #12" in log
+
+
 @pytest.mark.parametrize("extra", [{"state": "closed"}, {"pr": True, "state": "open"}])
 def test_closed_issues_and_prs_without_a_milestone_do_not_block(tmp_path, extra):
     other = member(11, "2026-12-13T00:00:00Z", phase=None, **extra)

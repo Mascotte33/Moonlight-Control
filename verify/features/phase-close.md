@@ -10,7 +10,8 @@ one `Phase N close-out` issue and the report PR, with no builder.
   (title, body or `claude/issue-<n>` branch).
 - `close-strays` an open issue with no milestone, created at or after the phase start (`PHASE_STARTS`, else the
   creation time of the phase's first issue), also holds the close-out; closing it or giving it a later milestone
-  lets the next run proceed.
+  lets the next run proceed. The window has no end on purpose (holding more is the safe side), and the run log
+  names the holding issues. An item without `state` or `created_at` is skipped.
 - `close-once` any issue titled `Phase N close-out...`, open or closed, blocks a second one.
 - `close-body` lists the `needs_retro` PRs without a lesson, and merged PRs that had no metrics row yet.
 - `close-report` the generated report files and README block go to branch `claude/issue-<n>` in a draft PR

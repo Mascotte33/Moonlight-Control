@@ -66,15 +66,16 @@ def is_done(members, open_prs, repo):
     return not any(references(pr, repo) & issues for pr in open_prs)
 
 
-def has_unfiled(number, items, starts):
+def unfiled(number, items, starts):
     start = starts.get(number) or max(day for n, day in starts.items() if n < number)
-    return any(
-        i["state"] == "open"
+    return [
+        i["number"]
+        for i in items
+        if i.get("state") == "open"
         and "pull_request" not in i
         and not i.get("milestone")
-        and i["created_at"] >= start
-        for i in items
-    )
+        and (i.get("created_at") or "") >= start
+    ]
 
 
 def exists(number, items):
@@ -196,7 +197,12 @@ def main():
     for number, members in found.items():
         if exists(number, items) or not is_done(members, open_prs, repo):
             continue
-        if has_unfiled(number, items, starts):
+        held = unfiled(number, items, starts)
+        if held:
+            print(
+                f"Phase {number} close-out held by open issues without a milestone: {listed(held)}",
+                file=sys.stderr,
+            )
             continue
         measured = {row.get("pr") for row in rows}
         unmeasured = sorted(merged_prs(number, members, items, repo) - measured)
