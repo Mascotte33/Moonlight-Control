@@ -120,6 +120,7 @@ def build_stack(tmp_path):
         "wait-inbox",
         "ci-runner-switch",
         "dispatch",
+        "claude-scope",
         "update-checkout",
         "verdict",
         "flatten-pages",

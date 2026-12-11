@@ -71,7 +71,9 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   (the last 20 ids are kept in `postman.json` `rotated`). A failed read is skipped and retried on the next run.
 - `board-dispatch` each postman run starts builders for the top `Ready` issues on project board 1 while fewer
   than 2 builders run, moves them to `In progress` and sends `dispatcher | issue #n | READY`. An issue without
-  `## Acceptance criteria`, a test or `## Files` goes back to `Backlog` with `SKIPPED`. An issue whose builder already runs, or of a repo other than
+  `## Acceptance criteria`, a test or `## Files` goes back to `Backlog` with `SKIPPED`; so does one whose `## Files`
+  section lists a path under `.claude/` (builders may not write there; the reason names it). `claude-scope.ps1` is the
+  one rule, also used by `board-sync`, so a refused issue is not promoted again. An issue whose builder already runs, or of a repo other than
   this one and `Mascotte33/Moonlight`, is skipped; a failed board move starts nothing. "Top" is the order `gh project item-list` returns (first 200).
 
 - `moonlight-builder` a `Ready` issue of `Mascotte33/Moonlight` on board 1 starts a builder in the same two slots,
@@ -96,8 +98,8 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   | open, `blocked` or `needs-human`, in Ready | Ready -> Backlog (never Ready or In progress) |
   | open non-draft PR for the issue | In progress -> Review |
   | PR closed unmerged or back to draft, issue open (skipped when 20 open PRs may be truncated) | Review -> In progress |
-  | `agent-ready`, not `machine`/`blocked`/`needs-human`, has `## Acceptance criteria`, a test mention and `## Files` | Backlog -> Ready, oldest first, at most 3 in Ready |
-  | dispatcher (`board-dispatch`) | Ready -> In progress, or back to Backlog when sections are missing |
+  | `agent-ready`, not `machine`/`blocked`/`needs-human`, has `## Acceptance criteria`, a test mention and `## Files` with no `.claude/` path | Backlog -> Ready, oldest first, at most 3 in Ready |
+  | dispatcher (`board-dispatch`) | Ready -> In progress, or back to Backlog when sections are missing or `## Files` lists `.claude/` |
 
   Closed issues missing from the board are not added.
 - `done-24h` the panel hides Done items whose `closedAt` is over 24 h old (`$doneWindowHours` in
