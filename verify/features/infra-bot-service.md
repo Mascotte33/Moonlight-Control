@@ -55,6 +55,8 @@ Preconditions:
 - The bot user needs write access to the Leonardo (`dialout`, from `arduino_udev`), or every release exits 2.
 - With `NotifyAccess=main`, only the bot's main process may send `READY=1` and `WATCHDOG=1`.
 - The script pins 115200 baud: a 1200 baud open/close resets the Leonardo into its bootloader.
+- `moonlight-firmware-flash.py` stops this unit and leaves it stopped when the flash is not verified (see
+  [Firmware flash script](./firmware-flash.md)).
 - When journald reads the release script's stdout only after the script has exited (busy journald, e.g. a
   core dump after a watchdog kill), it cannot read the script's cgroup and logs the line with no
   `_SYSTEMD_USER_UNIT`, so `journalctl --user -u moonlight-bot` misses it. `SYSLOG_IDENTIFIER` and `_UID`

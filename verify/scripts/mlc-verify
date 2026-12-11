@@ -1,4 +1,5 @@
 #!/usr/bin/env -S uv run --quiet python
+import fcntl
 import json
 import os
 import secrets
@@ -630,6 +631,60 @@ def deploy(name: str) -> None:
     sys.exit(0 if all(checks.values()) else 1)
 
 
+def firmware_flash(name: str) -> None:
+    sys.path.insert(0, str(REPO / "tests"))
+    from firmware_flash_bench import Bench
+
+    out = EVIDENCE / time.strftime("flash-%Y%m%d-%H%M%S") / name
+    out.mkdir(parents=True)
+    cases = {
+        "ok": ({}, 0),
+        "missing_hex": ({}, 2),
+        "busy": ({}, 3),
+        "bot_does_not_stop": ({"STUB_STATE": "active"}, 9),
+        "no_pong_after_flash": ({"STUB_AVRDUDE": "silent"}, 8),
+        "port_never_returns": ({"STUB_AVRDUDE": "vanish"}, 7),
+        "avrdude_fails": ({"STUB_AVRDUDE": "fail"}, 6),
+    }
+    report, checks = {}, {}
+    for case, (env, want) in cases.items():
+        scratch = out / case
+        scratch.mkdir()
+        bench = Bench(scratch)
+        holder = None
+        try:
+            if case == "missing_hex":
+                bench.hex.unlink()
+            if case == "busy":
+                holder = os.open(bench.tty, os.O_RDWR | os.O_NOCTTY)
+                fcntl.flock(holder, fcntl.LOCK_EX)
+            started = time.monotonic()
+            done = bench.run(**env)
+            seconds = round(time.monotonic() - started, 2)
+        finally:
+            if holder is not None:
+                os.close(holder)
+            bench.close()
+        verbs = bench.systemctl_verbs()
+        report[case] = {"exit": done.returncode, "stdout": done.stdout, "stderr": done.stderr, "seconds": seconds,
+                        "systemctl": verbs, "avrdude": bench.avrdude_calls(), "serial": bench.firmware()}
+        ok = done.returncode == want
+        if want == 0:
+            ok = ok and verbs == ["stop", "is-active", "start"] and bench.firmware() == ["X -> OK", "P -> PONG"]
+        elif want in (2, 3):
+            ok = ok and verbs == [] and bench.firmware() == [] and "nothing flashed" in done.stderr
+        elif want == 9:
+            ok = ok and "start" not in verbs and bench.firmware() == [] and not bench.avrdude_calls()
+        else:
+            ok = ok and "start" not in verbs and "firmware NOT verified" in done.stderr
+        checks[f"{case} exits {want}"] = ok
+    (out / "report.json").write_text(json.dumps({"checks": checks, **report}, indent=2))
+    summary = "".join(f"{'PASS' if ok else 'FAIL'}  {check}\n" for check, ok in checks.items())
+    (out / "summary.txt").write_text(summary)
+    print(f"{summary}evidence: {out}")
+    sys.exit(0 if all(checks.values()) else 1)
+
+
 def cleanup() -> None:
     if not CURRENT.exists():
         print("nothing to clean")
@@ -668,6 +723,7 @@ mlc-verify power-wake <name>      mlc-power wake against this run's agent: packe
 mlc-verify deploy <name>          mlc-deploy with stubbed ansible-playbook against this run's agent: happy, canary fails, later host fails, rollback
 mlc-verify agent-service <name>   run agent_service.yml in a systemd container: refusals, install, rerun, upgrade, rollback, crash
 mlc-verify panel <cache> <name>    screenshot the panel Progress tab built from evidence cache dir <cache>
+mlc-verify firmware-flash <name>   run moonlight-firmware-flash against the fake Leonardo: ok, refusals, not verified
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 
 
@@ -699,6 +755,7 @@ def main(argv: list[str]) -> None:
         "deploy": lambda: deploy(rest[0]),
         "agent-service": lambda: container_check("check_agent_service_in_container.py", rest[0]),
         "panel": lambda: panel(rest[0], rest[1]),
+        "firmware-flash": lambda: firmware_flash(rest[0]),
         "cleanup": cleanup,
     }
     if op not in actions:

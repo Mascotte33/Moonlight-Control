@@ -144,16 +144,29 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - thin proc
     import pty
     import select
 
+    from mlc.sim.leonardo_bootloader import BootloaderTouch
+
     parser = argparse.ArgumentParser(description="Emulate the Moonlight firmware on a pty.")
     parser.add_argument("--log", type=Path, default=None, help="append every line and its reply")
+    parser.add_argument(
+        "--bootloader",
+        type=Path,
+        default=None,
+        help="path where a 1200-baud touch makes the bootloader port appear for 8 s",
+    )
     args = parser.parse_args(argv)
     master, slave = pty.openpty()
     print(os.ttyname(slave), flush=True)
     emu = FirmwareEmulator()
+    touch = None
+    if args.bootloader:
+        touch = BootloaderTouch(master, args.bootloader, os.ttyname(slave), emu.release_all)
     buf = b""
     while True:
         ready, _, _ = select.select([master], [], [], 0.05)
         emu.tick()
+        if touch:
+            touch.poll()
         if not ready:
             continue
         buf += os.read(master, 1024)
