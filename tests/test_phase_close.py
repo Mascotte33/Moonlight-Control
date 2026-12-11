@@ -178,6 +178,26 @@ def test_existing_close_out_issue_is_not_duplicated(tmp_path, state):
     assert run(tmp_path, [item(10), done]) == []
 
 
+@pytest.mark.parametrize(
+    ("key", "named"),
+    [("state", "number=11 title='broken'"), ("number", "number=None title='broken'")],
+)
+def test_member_missing_a_key_counts_as_not_done_and_is_logged(tmp_path, capfd, key, named):
+    broken = item(11, title="broken")
+    del broken[key]
+    assert run(tmp_path, [item(10), broken]) == []
+    assert f"Skipped milestone member without state or number, so not done: {named}" in (
+        capfd.readouterr().err
+    )
+
+
+def test_merged_pr_without_number_does_not_stop_another_phase(tmp_path):
+    broken = item(40, pr=True, body="Closes #10")
+    del broken["number"]
+    [issue] = run(tmp_path, [broken, item(10, phase=6)])
+    assert issue["--title"] == "Phase 6 close-out"
+
+
 def test_phases_closed_by_hand_before_the_workflow_are_left_alone(tmp_path):
     assert run(tmp_path, [item(10, phase=3)]) == []
 

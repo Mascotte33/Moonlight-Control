@@ -7,7 +7,8 @@ one `Phase N close-out` issue and the report PR, with no builder.
 ## Sub-features
 
 - `close-gate` nothing is created while a milestone item is open or an open PR references a phase issue
-  (title, body or `claude/issue-<n>` branch).
+  (title, body or `claude/issue-<n>` branch). A milestone item without `state` or `number` counts as not done,
+  and the run log names it by number and title; other phases still close out.
 - `close-strays` an open issue with no milestone, created at or after the phase start (`PHASE_STARTS`, else the
   creation time of the phase's first issue), also holds the close-out; closing it or giving it a later milestone
   lets the next run proceed. The window has no end on purpose (holding more is the safe side), and the run log
