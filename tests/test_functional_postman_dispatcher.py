@@ -154,3 +154,20 @@ def test_board_sync_leaves_a_claude_scoped_issue_in_backlog(stack):
 def test_board_sync_promotes_a_scripts_only_issue(stack):
     ready = issue(54, labels=["agent-ready"], body=scoped_body("- scripts/a.ps1\n"))
     assert sync(stack, "Backlog", [ready]) == [("item-54", "o-Ready")]
+
+
+def test_dispatcher_refusal_leaves_the_rest_of_a_mixed_batch_running(stack):
+    run, started, inbox, *_ = stack
+    items = json.loads(
+        board(
+            (61, "Ready", scoped_body("- .claude/agents/lead.md\n")),
+            (62, "Ready", ""),
+            (63, "Ready", READY_BODY),
+            (64, "Ready", READY_BODY),
+        )
+    )
+    del items["items"][1]["content"]["body"]
+    run(board_json=json.dumps(items))
+    assert started() == ["63 0", "64 0"]
+    assert any("issue #61 | SKIPPED" in m and ".claude/" in m for m in inbox())
+    assert any("issue #62 | SKIPPED" in m and "missing" in m for m in inbox())
