@@ -26,6 +26,7 @@ foreach ($item in $ready) {
         if ($body -notmatch "(?m)^## Files") { "a file scope" }
     )
     $blocker = if ($missing) { "not ready, missing " + ($missing -join ", ") }
+    elseif (& (Join-Path $PSScriptRoot "claude-scope.ps1") -Body $body) { "not ready, ## Files lists a path under .claude/, which builders may not write" }
     elseif ($repo -eq $other) {
         $names = @(gh api --paginate "repos/$other/labels?per_page=100" --jq ".[].name")
         if ($LASTEXITCODE -ne 0) { continue }

@@ -5,6 +5,8 @@ from postman_helpers import (
     PWSH,
     READY_BODY,
     board,
+    issue,
+    sync,
 )
 
 pytestmark = pytest.mark.skipif(PWSH is None, reason="pwsh not installed")
@@ -105,3 +107,50 @@ def test_dispatcher_ignores_issues_not_in_ready(stack):
     run(board_json=board((41, "In progress", READY_BODY), (42, "Review", READY_BODY)))
     assert started() == []
     assert inbox() == []
+
+
+def scoped_body(files):
+    return f"## Acceptance criteria\n- x works, a test covers it\n\n## Files\n{files}"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        "- .claude/agents/lead.md\n",
+        "- scripts/a.ps1\n- `.claude/agents/lead.md`\n",
+        "- ./.claude/skills/retro/SKILL.md\r\n",
+        "- .claude\\agents\\lead.md\n",
+        "### Agents\n- .Claude/agents/lead.md\n",
+    ],
+)
+def test_dispatcher_refuses_files_under_claude(stack, files):
+    run, started, inbox, data, *_ = stack
+    run(board_json=board((51, "Ready", scoped_body(files))))
+    assert started() == []
+    assert "950dcb0a" in (data / "edits.txt").read_text()
+    assert any("issue #51 | SKIPPED" in m and ".claude/" in m for m in inbox())
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        scoped_body("- scripts/agents/dispatch.ps1\n- scripts/ci/verdict.py\n"),
+        "never edit .claude/agents/lead.md\n\n" + scoped_body("- scripts/a.ps1\n"),
+        scoped_body("- scripts/a.ps1\n\n## Notes\n- .claude/agents/lead.md is for the auditor\n"),
+        scoped_body("- scripts/a.claude/b.py\n"),
+    ],
+)
+def test_dispatcher_queues_files_outside_claude(stack, body):
+    run, started, *_ = stack
+    run(board_json=board((52, "Ready", body)))
+    assert started() == ["52 0"]
+
+
+def test_board_sync_leaves_a_claude_scoped_issue_in_backlog(stack):
+    refused = issue(53, labels=["agent-ready"], body=scoped_body("- .claude/agents/lead.md\n"))
+    assert sync(stack, "Backlog", [refused]) == []
+
+
+def test_board_sync_promotes_a_scripts_only_issue(stack):
+    ready = issue(54, labels=["agent-ready"], body=scoped_body("- scripts/a.ps1\n"))
+    assert sync(stack, "Backlog", [ready]) == [("item-54", "o-Ready")]
