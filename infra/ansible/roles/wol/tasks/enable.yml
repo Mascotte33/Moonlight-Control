@@ -1,0 +1,41 @@
+---
+- name: Read the Wake-on-LAN modes of the NIC
+  ansible.builtin.command: "{{ wol_ethtool }} {{ wol_nic }}"
+  register: wol_status
+  changed_when: false
+
+- name: Parse the Wake-on-LAN modes
+  ansible.builtin.set_fact:
+    wol_supports: >-
+      {{ wol_status.stdout | regex_findall('Supports Wake-on: *([a-zA-Z]*)') | first | default('', true) }}
+    wol_current: >-
+      {{ wol_status.stdout | regex_findall('(?m)^[^a-zA-Z]*Wake-on: *([a-zA-Z]*)') | first | default('', true) }}
+
+- name: Report that the NIC cannot wake on a magic packet
+  ansible.builtin.debug:
+    msg: >-
+      Wake-on-LAN skipped on {{ inventory_hostname }}: {{ wol_nic }} does not support
+      magic packet wake (g); Supports Wake-on: {{ wol_supports | default('none', true) }}
+  when: "'g' not in wol_supports"
+
+- name: Set Wake-on-LAN magic packet and keep it across reboots
+  when: "'g' in wol_supports"
+  block:
+    - name: Set Wake-on-LAN magic packet now
+      ansible.builtin.command: "{{ wol_ethtool }} -s {{ wol_nic }} wol g"
+      when: wol_current != 'g'
+      changed_when: true
+
+    - name: Install the Wake-on-LAN unit
+      ansible.builtin.template:
+        src: mlc-wol@.service.j2
+        dest: "{{ wol_unit_path }}"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Enable the Wake-on-LAN unit for the NIC
+      ansible.builtin.systemd_service:
+        name: "mlc-wol@{{ wol_nic }}.service"
+        enabled: true
+        daemon_reload: true

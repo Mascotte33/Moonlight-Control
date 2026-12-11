@@ -28,7 +28,8 @@ sleeps, including with the lid closed. Running it twice changes nothing.
 - `base.yml` and `arduino_udev.yml` need no vault password: the encrypted `secrets/vault.yml` is loaded
   only by the tailscale role, and only when the node must join (`include_vars`, falling back to
   `secrets/empty.yml` when the vault file is absent).
-- `site.yml` runs `base.yml`, then `arduino_udev.yml`, then `tailscale.yml`, then `github_runner.yml`. The Leonardo udev rule
+- `site.yml` runs `base.yml`, then `arduino_udev.yml`, then `tailscale.yml`, then `github_runner.yml`, then `wol.yml`
+  ([Wake-on-LAN](./power-wake.md)). The Leonardo udev rule
   and ModemManager masking come from `arduino_udev`, proven by the CI `ansible-role` job, not here.
 
 ## Driving it with mlc-verify

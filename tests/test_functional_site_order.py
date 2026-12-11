@@ -53,9 +53,9 @@ def listed_plays():
     return plays
 
 
-def test_site_runs_base_then_arduino_udev_then_tailscale_then_github_runner_roles():
+def test_site_runs_base_then_arduino_udev_then_tailscale_then_github_runner_then_wol_roles():
     roles = [play["tasks"][0][0] for play in listed_plays()]
-    assert roles == ["base", "arduino_udev", "tailscale", "github_runner"]
+    assert roles == ["base", "arduino_udev", "tailscale", "github_runner", "wol"]
 
 
 def test_every_site_play_resolves_to_the_laptops_group_and_its_hosts():
@@ -122,10 +122,12 @@ def test_site_refused_by_base_preflight_changes_nothing_on_the_machine(fresh_mac
     assert re.search(r"mint-sim +: ok=\d+ +changed=0 .*failed=1", result.stdout)
     assert "TASK [arduino_udev" not in result.stdout
     assert "TASK [tailscale" not in result.stdout
+    assert "TASK [wol" not in result.stdout
     for path in (
         "/etc/lightdm/lightdm.conf.d/99-mlc-base.conf",
         "/etc/udev/rules.d/70-moonlight-arduino.rules",
         "/usr/share/keyrings/tailscale-archive-keyring.gpg",
+        "/etc/systemd/system/mlc-wol@.service",
     ):
         assert docker("exec", CONTAINER, "test", "-e", path).returncode != 0, path
 

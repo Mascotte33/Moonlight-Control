@@ -1,0 +1,14 @@
+---
+- name: Install ethtool
+  ansible.builtin.apt:
+    name: ethtool
+    state: present
+
+- name: Report that no wired NIC was found
+  ansible.builtin.debug:
+    msg: "Wake-on-LAN skipped on {{ inventory_hostname }}: no wired NIC found; set wol_interface"
+  when: wol_nic | length == 0
+
+- name: Enable Wake-on-LAN on the wired NIC
+  ansible.builtin.include_tasks: enable.yml
+  when: wol_nic | length > 0
