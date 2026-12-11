@@ -1,0 +1,129 @@
+---
+- name: Refuse a rollback that also names a ref
+  ansible.builtin.assert:
+    that:
+      - bot_release_ref | length == 0
+    fail_msg: bot_release_rollback goes back to moonlight-releases/previous; drop bot_release_ref
+    quiet: true
+
+- name: Look up the bot user for the rollback
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ bot_release_user }}"
+
+- name: Read where the Moonlight symlink points before the rollback
+  ansible.builtin.stat:
+    path: "{{ bot_release_link }}"
+  register: bot_release_current
+
+- name: Refuse a rollback when Moonlight is not a release symlink
+  ansible.builtin.assert:
+    that:
+      - bot_release_current.stat.lnk_source | default('') == bot_release_root ~ '/' ~ bot_release_old_sha
+      - bot_release_old_sha is match('^[0-9a-f]{40}$')
+    fail_msg: "{{ bot_release_link }} is not a symlink to a release in {{ bot_release_root }}; nothing to roll back from"
+    quiet: true
+
+- name: Read the release to roll back to
+  ansible.builtin.slurp:
+    src: "{{ bot_release_root }}/previous"
+  register: bot_release_previous
+  failed_when: false
+
+- name: Refuse a rollback without a previous release
+  ansible.builtin.assert:
+    that:
+      - bot_release_previous.content is defined
+    fail_msg: "no previous release: {{ bot_release_root }}/previous does not exist"
+    quiet: true
+
+- name: Remember the release to roll back to
+  ansible.builtin.set_fact:
+    bot_release_sha: "{{ bot_release_previous.content | b64decode | trim }}"
+
+- name: Refuse a previous file that does not hold a sha
+  ansible.builtin.assert:
+    that:
+      - bot_release_sha is match('^[0-9a-f]{40}$')
+      - bot_release_sha != bot_release_old_sha
+    fail_msg: "{{ bot_release_root }}/previous holds '{{ bot_release_sha }}', not a sha other than the current release"
+    quiet: true
+
+- name: Read that the previous release was built
+  ansible.builtin.stat:
+    path: "{{ bot_release_dir }}/.git/mlc-release-ok"
+  register: bot_release_target
+
+- name: Refuse a rollback to a missing release dir
+  ansible.builtin.assert:
+    that:
+      - bot_release_target.stat.exists
+    fail_msg: "previous release dir {{ bot_release_dir }} is missing or was never built"
+    quiet: true
+
+- name: Read whether the bot user's systemd manager runs for the rollback
+  ansible.builtin.stat:
+    path: "{{ bot_release_runtime_dir }}/systemd/private"
+  register: bot_release_manager
+
+- name: Stop the bot before the rollback so its unit releases all inputs
+  ansible.builtin.command:  # noqa: command-instead-of-module - the systemd module cannot reach another user's manager
+    argv:
+      - runuser
+      - --user={{ bot_release_user }}
+      - --
+      - env
+      - XDG_RUNTIME_DIR={{ bot_release_runtime_dir }}
+      - systemctl
+      - --user
+      - stop
+      - "{{ bot_release_service }}"
+  register: bot_release_stop
+  changed_when: bot_release_stop.rc == 0
+  failed_when: bot_release_stop.rc not in [0, 5]
+  when: bot_release_manager.stat.exists
+
+- name: Read that the bot is stopped before the rollback
+  ansible.builtin.command:  # noqa: command-instead-of-module - the systemd module cannot reach another user's manager
+    argv:
+      - runuser
+      - --user={{ bot_release_user }}
+      - --
+      - env
+      - XDG_RUNTIME_DIR={{ bot_release_runtime_dir }}
+      - systemctl
+      - --user
+      - is-active
+      - "{{ bot_release_service }}"
+  register: bot_release_active
+  changed_when: false
+  failed_when: bot_release_active.stdout | trim in ['active', 'activating', 'deactivating', 'reloading']
+  when: bot_release_manager.stat.exists
+
+- name: Record the replaced release as previous
+  ansible.builtin.copy:
+    content: "{{ bot_release_old_sha }}\n"
+    dest: "{{ bot_release_root }}/previous"
+    owner: "{{ bot_release_user }}"
+    group: "{{ ansible_facts.getent_passwd[bot_release_user][2] }}"
+    mode: "0644"
+
+- name: Point the Moonlight symlink back at the previous release atomically
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - "{{ bot_release_user }}"
+      - --
+      - sh
+      - -ec
+      - ln -sfn "$1" "$2"; mv -T "$2" "$3"
+      - sh
+      - "{{ bot_release_dir }}"
+      - "{{ bot_release_link_tmp }}"
+      - "{{ bot_release_link }}"
+    chdir: /
+  changed_when: true
+
+- name: End the run after the rollback
+  ansible.builtin.meta: end_host
