@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 import pty
+import select
 import shutil
 import stat
 import subprocess
@@ -111,6 +112,12 @@ class Bench:
         self.mute_master, mute_slave = pty.openpty()
         self.mute = os.ttyname(mute_slave)
         self._mute_slave = mute_slave
+        self.wrong_master, wrong_slave = pty.openpty()
+        self.wrong = os.ttyname(wrong_slave)
+        self._wrong_slave = wrong_slave
+        self._answering = True
+        self._answerer = threading.Thread(target=self._answer_err, daemon=True)
+        self._answerer.start()
         argv = [str(BIN / "mlc-fake-arduino"), "--log", str(self.serial_log)]
         if bootloader:
             argv += ["--bootloader", str(self.boot / "ttyACM9")]
@@ -145,6 +152,7 @@ case "$(cat {self.mode})" in
   fail) exit 1 ;;
   vanish) rm -f {self.port} ;;
   mute) ln -sfn {self.mute} {self.port} ;;
+  wrong) ln -sfn {self.wrong} {self.port} ;;
 esac
 exit 0
 """,
@@ -181,8 +189,16 @@ exit 0
     def close(self):
         self.fake.kill()
         self.fake.wait()
-        os.close(self.mute_master)
-        os.close(self._mute_slave)
+        self._answering = False
+        self._answerer.join()
+        for fd in (self.mute_master, self._mute_slave, self.wrong_master, self._wrong_slave):
+            os.close(fd)
+
+    def _answer_err(self):
+        while self._answering:
+            if select.select([self.wrong_master], [], [], 0.05)[0]:
+                if b"\n" in os.read(self.wrong_master, 1024):
+                    os.write(self.wrong_master, b"ERR\r\n")
 
 
 @pytest.fixture
@@ -268,6 +284,14 @@ def test_no_pong_after_the_flash_is_not_verified(bench):
     assert bench.lines(bench.serial_log) == ["X -> OK"]
 
 
+def test_port_that_answers_p_without_pong_is_not_verified(bench):
+    bench.mode.write_text("wrong\n")
+    done = bench.run()
+    assert done.returncode != 0
+    assert NOT_VERIFIED in output(done)
+    assert "answered b'ERR' to P, not PONG" in output(done)
+
+
 def test_port_that_never_returns_is_not_verified(bench):
     bench.mode.write_text("vanish\n")
     done = bench.run()
@@ -282,6 +306,14 @@ def test_failed_avrdude_is_not_verified(bench):
     assert done.returncode != 0
     assert NOT_VERIFIED in output(done)
     assert "avrdude exited 1" in output(done)
+    assert bench.lines(bench.serial_log) == ["X -> OK"]
+
+
+def test_avrdude_that_cannot_start_is_not_verified(bench):
+    done = bench.run(firmware_flash_avrdude=str(bench.tmp / "no-avrdude"))
+    assert done.returncode != 0
+    assert NOT_VERIFIED in output(done)
+    assert "avrdude did not run" in output(done)
     assert bench.lines(bench.serial_log) == ["X -> OK"]
 
 
