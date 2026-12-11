@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -123,6 +124,7 @@ def build_stack(tmp_path):
         "other-repo-exits",
         "escalation",
         "ci-colour",
+        "lead-rotate",
     )
     for name in (f"{a}.ps1" for a in agents):
         shutil.copy(AGENTS / name, scripts / name)
@@ -213,6 +215,9 @@ def build_stack(tmp_path):
         f'[ -e "{data}/wsl-fail" ] && '
         "{ printf 'T\\0h\\0e\\0\\nError\\n'; exit 1; }\n"
         'case "$*" in\n'
+        f'  *lead-session-tokens*) [ -e "{data}/lead-down" ] && exit 1; '
+        f'[ -e "{data}/lead-glob.txt" ] && exec "{sys.executable}" '
+        f'"{AGENTS}/lead-session-tokens.py" --glob "$(cat "{data}/lead-glob.txt")";;\n'
         f'  *rate_limit_event*) cat "{data}/usage.txt";;\n'
         f'  *pgrep*) cat "{data}/running.txt";;\n'
         f'  *"rm -f"*) [ -e "{data}/rm-fail" ] && exit 1; '
