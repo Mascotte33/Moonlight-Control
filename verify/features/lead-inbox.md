@@ -54,7 +54,8 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   conclusion such as CANCELLED is red) used by the postman and the panel PR cards.
 - `postman-deadline` a postman pass always ends. The decision loop of one PR runs at most 8 rounds, then sends
   `postman | PR #n | STALLED | decision loop hit 8 rounds, ...` once per head and moves on. `deadline.ps1` ends the
-  whole process tree 480 s after the start (under the task's 10 min limit) and sends
+  pass and its children, except the `wsl.exe` builders and auditor it started, 480 s after the start (under the
+  task's 10 min limit) and sends
   `postman | run | STALLED | pass still running after 480 s, ended`. `run-hidden.vbs` starts PowerShell with
   `-NonInteractive`, so a prompt fails instead of waiting. Issue state is added to `postman.json` with
   `PSObject.Properties.Add`, never `Add-Member`, which reads numbers such as 256 as a member type and prompts.

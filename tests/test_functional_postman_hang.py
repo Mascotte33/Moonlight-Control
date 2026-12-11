@@ -88,6 +88,19 @@ def test_hung_pass_ends_itself_and_the_next_run_works(stack):
     assert (data / "merged.txt").read_text().split() == ["15"]
 
 
+def test_deadline_still_ends_the_pass_when_the_inbox_cannot_be_written(stack):
+    run, _, _, _, scripts, state, _ = stack
+    (state / "inbox").write_text("not a directory")
+    stub_escalation(scripts, "Start-Sleep -Seconds 300")
+    run([pr(review="APPROVE", test="PASS")], code=-9, extra=["-DeadlineSec", "10"], timeout=90)
+
+
+def test_deadline_spares_the_builders_the_pass_started():
+    deadline = (AGENTS / "deadline.ps1").read_text()
+    assert "Name<>'wsl.exe'" in deadline
+    assert "/PID $own" not in deadline
+
+
 def test_default_deadline_is_shorter_than_the_task_time_limit():
     deadline = re.search(r"\$DeadlineSec = (\d+)", (AGENTS / "postman.ps1").read_text())
     task = (AGENTS / "install-postman-task.ps1").read_text()
