@@ -29,7 +29,8 @@ Leonardo. It stops the bot through `moonlight-bot.service` (whose `ExecStopPost`
 
 - From WSL on the PC: `cd infra/ansible && uv run ansible-playbook -i <inventory> firmware_flash.yml -e
   target=<host or group> -e firmware_hex=<path to the pinned .hex> -e firmware_sha256=<its sha256>`.
-  `target` is required: flash one canary machine first.
+  `target` is required (a guard play on the PC refuses an empty or missing one before any machine is
+  touched): flash one canary machine first.
 - Then on the machine, as the bot user: `systemctl --user start moonlight-bot`.
 
 ## Driving it with mlc-verify

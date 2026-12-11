@@ -1,6 +1,19 @@
 ---
+- name: Refuse a firmware flash without an explicit target
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require -e target
+      ansible.builtin.assert:
+        that:
+          - target is defined
+          - target | string | trim | length > 0
+        fail_msg: pass -e target=<host or group>; flash one canary machine first
+        quiet: true
+
 - name: Flash a pinned Moonlight firmware hex onto the Leonardo with the bot stopped
-  hosts: "{{ target }}"
+  hosts: "{{ target | default('firmware_flash_no_target') }}"
   become: true
   serial: 1
   max_fail_percentage: 0

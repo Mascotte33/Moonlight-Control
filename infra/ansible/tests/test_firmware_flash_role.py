@@ -496,48 +496,36 @@ def test_nothing_in_the_role_turns_live_on():
 
 
 def test_playbook_flashes_one_machine_at_a_time_and_is_not_in_site_yml():
-    playbook = yaml.safe_load((ANSIBLE / "firmware_flash.yml").read_text())[0]
-    assert playbook["serial"] == 1
-    assert playbook["max_fail_percentage"] == 0
-    assert playbook["hosts"] == "{{ target }}"
+    guard, flash = yaml.safe_load((ANSIBLE / "firmware_flash.yml").read_text())
+    assert guard["hosts"] == "localhost"
+    assert flash["serial"] == 1
+    assert flash["max_fail_percentage"] == 0
+    assert flash["hosts"] == "{{ target | default('firmware_flash_no_target') }}"
+    assert flash["roles"] == [{"role": "firmware_flash"}]
     assert "firmware_flash" not in (ANSIBLE / "site.yml").read_text()
 
 
-def test_syntax_check_passes():
-    done = subprocess.run(  # noqa: S603 - fixed argv, no shell
-        [
-            str(BIN / "ansible-playbook"),
-            "--syntax-check",
-            "-i",
-            "localhost,",
-            "-e",
-            "target=localhost",
-            "firmware_flash.yml",
-        ],
+def playbook(*args: str, timeout: int = 120):
+    return subprocess.run(  # noqa: S603 - fixed argv, no shell
+        [str(BIN / "ansible-playbook"), "-i", "localhost,", *args, "firmware_flash.yml"],
         cwd=ANSIBLE,
         capture_output=True,
         text=True,
+        timeout=timeout,
     )
+
+
+@pytest.mark.parametrize("extra", [[], ["-e", "target=localhost"]])
+def test_syntax_check_passes_with_and_without_target(extra):
+    done = playbook("--syntax-check", *extra)
     assert done.returncode == 0, output(done)
 
 
-def test_run_without_target_is_refused_before_any_task(tmp_path):
-    done = subprocess.run(  # noqa: S603 - fixed argv, no shell
-        [
-            str(BIN / "ansible-playbook"),
-            "-i",
-            "localhost,",
-            "-c",
-            "local",
-            "-e",
-            json.dumps({"firmware_hex": str(tmp_path / "x.hex"), "firmware_sha256": HEX_SHA}),
-            "firmware_flash.yml",
-        ],
-        cwd=ANSIBLE,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
+@pytest.mark.parametrize("target", [{}, {"target": ""}, {"target": "  "}])
+def test_run_without_target_is_refused_before_any_role_task(tmp_path, target):
+    extra = {"firmware_hex": str(tmp_path / "x.hex"), "firmware_sha256": HEX_SHA, **target}
+    done = playbook("-c", "local", "-e", json.dumps(extra))
     assert done.returncode != 0
-    assert "'target' is undefined" in output(done)
-    assert "TASK [" not in output(done)
+    assert "pass -e target=" in output(done)
+    assert GUARD not in output(done)
+    assert "firmware_flash :" not in output(done)
