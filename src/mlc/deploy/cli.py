@@ -74,7 +74,6 @@ def deploy(args: argparse.Namespace, hosts: list[Host], token: str, ansible: Ans
     for host in hosts:
         if reported_live_mode(host, token) is True:
             return _fail(f"refusing to deploy: {host.name} reports live_mode true")
-        failure = None
         rc = ansible.deploy(args.command, host.name, args.ref)
         if rc != 0:
             failure = f"playbook: {PLAYBOOKS[args.command]} exited {rc}"

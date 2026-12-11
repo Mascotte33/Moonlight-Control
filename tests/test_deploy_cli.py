@@ -421,3 +421,15 @@ def test_inventory_that_is_not_a_mapping_exits_2(tmp_path, stubs, capsys):
     assert deploy("bot", "v1", inv) == 2
     assert "exactly one host in group 'canary'" in capsys.readouterr().err
     assert stubs() == []
+
+
+def test_bot_that_does_not_start_rolls_back_that_host(tmp_path, agents, stubs, monkeypatch, capsys):
+    import mlc.deploy.ansible_run as ansible_run
+
+    monkeypatch.setattr(ansible_run.Ansible, "start_bot", lambda self, host: 4)
+    assert deploy("bot", "v1", inventory(tmp_path, agents)) == 1
+    assert summary(stubs()) == [
+        ("deploy", "bot_release.yml", "laptop2"),
+        ("rollback", "bot_release.yml", "laptop2"),
+    ]
+    assert "laptop2 failed check start-bot: moonlight-bot start exited 4" in capsys.readouterr().err
