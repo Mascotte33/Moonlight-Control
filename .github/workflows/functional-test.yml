@@ -47,7 +47,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: >-
-            --model ${{ steps.gate.outputs.risk == 'high' && 'claude-opus-5-5' || 'claude-sonnet-5-5' }}
+            --model claude-sonnet-5-5
             --effort medium
             --max-turns 80
             --allowedTools "Bash(gh pr comment *),Bash(gh pr view *),Bash(gh pr diff *),Bash(uv *),Bash(curl *),Bash(git *),Bash(verify/scripts/mlc-verify *),Read,Write,Edit,Glob,Grep"
@@ -82,7 +82,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           allowed_bots: claude
           claude_args: >-
-            --model ${{ steps.gate.outputs.risk == 'high' && 'claude-opus-5-5' || 'claude-sonnet-5-5' }}
+            --model claude-sonnet-5-5
             --effort medium
             --max-turns 30
             --allowedTools "Bash(gh pr comment *),Bash(gh pr view *),Bash(gh pr diff *),Bash(uv *),Bash(curl *),Bash(git *),Bash(verify/scripts/mlc-verify *),Read,Write,Edit,Glob,Grep"
