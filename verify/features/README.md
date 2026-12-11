@@ -44,7 +44,7 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Bot state snapshot](./bot-state.md): the live state the dashboard will show.
 - [Bot commands and E-STOP](./bot-commands.md): pause, resume, stop, estop and safety blocking, sent to the socket or through the agent `POST /command`.
 - [Firmware serial protocol](./firmware-protocol.md): replies, release-all, watchdog.
-- [Firmware flash script](./firmware-flash.md): stop the bot, `X`, 1200-baud touch, avrdude, `PONG`; refusals before any change.
+- [Firmware flash script](./firmware-flash.md): stop the bot, `X`, 1200-baud touch, avrdude, `PONG`; refusals before any change; `firmware_flash.yml` installs and runs it, failing the play when not verified.
 - [Weekly progress GIF](./progress-gif.md): the scheduled recording of the fake stack.
 - [Machine base role](./infra-base.md): X11 autologin, no blanking or lock, no lid sleep, idempotent.
 - [CI VM role](./infra-ci-vm.md): docker on loopback, pwsh, pinned uv and three `Restart=always` runners on `mlc-ci`.

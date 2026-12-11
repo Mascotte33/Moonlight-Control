@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: firmware_flash
+  namespace: moonlight
+  author: Moonlight Control
+  description: installs and runs moonlight-firmware-flash to flash a firmware hex onto the Leonardo
+  license: proprietary
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []

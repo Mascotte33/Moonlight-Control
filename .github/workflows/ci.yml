@@ -82,6 +82,7 @@ jobs:
       - run: uv run python infra/ansible/tests/check_bot_service_in_container.py
       - run: uv run python infra/ansible/tests/check_bot_release_in_container.py
       - run: uv run python infra/ansible/tests/check_wol_in_container.py
+      - run: uv run python infra/ansible/tests/check_firmware_flash_in_container.py
   agent-service-role:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
