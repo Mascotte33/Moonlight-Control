@@ -20,8 +20,7 @@ pause and estop releases all inputs; `live_mode` is false in every automated run
 ## Conclusions so far
 
 Can AI agents build, test and ship this while a human only decides? **For code, yes. For real hardware, not proven yet.**
-- Phase 3 met all four quality targets; phase 4 met three, missing green CI on the first run (see the table
-  below). 145 PRs merged across phases 1 to 4.
+- Phases 3 and 4 met all four quality targets (see the table below). 145 PRs merged across phases 1 to 4.
 - The first phase was the worst: agents spent most effort fixing their own pipeline. Fix rounds fell from 2.8 to 0.2 per PR.
 - What worked: small concrete issues, fresh short sessions, a test or rule after every mistake, an independent review.
 - What is still open: the agent, dashboard and bot together on a real worker, a real Telegram alert, and cost per
@@ -115,7 +114,7 @@ The tester and reviewer workflows need the repository secret `CLAUDE_CODE_OAUTH_
 | --- | --- | --- | --- | --- | --- |
 | When (2026) | 23 Nov to 7 Dec | 7 Dec | 7 to 8 Dec | 10 Dec | |
 | Merged PRs | 84 | 8 | 37 | 9 | |
-| Green CI on the first run | 86% | 88% | 92% | 67% | 80% or more |
+| Green CI on the first run | 86% | 88% | 92% | 100% | 80% or more |
 | Fix rounds per PR | 2.8 | 1.2 | 0.2 (about 1.0 counted the old way) | 0.2 | 1 or less |
 | Blocking findings per PR | 3.3 | 0.25 | 0.14 | 0.11 | 0.5 or less |
 | Functional FAIL per PR | 0.43 | 0.13 | 0.11 | 0.00 | 0.3 or less |
@@ -158,7 +157,7 @@ included. The window holds 11 merged PRs in this repo, about $5.6 each against $
 | A rebase onto main broke the setup of two E-STOP tests after they were reviewed | Tester step 5n: tests assert their precondition and are re-run on the new head (#236) |
 | The test tool built the respawned agent's environment separately from the launch one | Test that compares them (#236) |
 | The canary found what the fake stack could not: no working directory, and ready only after calibration | #240 and [Moonlight#228](https://github.com/Mascotte33/Moonlight/pull/228) |
-| All 3 PRs not green on the first run had their first CI run cancelled, not failed | Open: the metric counts a cancelled run as not green |
+| All 3 PRs not green on the first run had their first CI run cancelled, not failed | Fixed in #249: a cancelled run no longer counts; rows for #233, #238 and #242 recomputed |
 
 The phase 3 cost fixes did not show a lower cost per PR. Per CI run the reviewer got cheaper ($0.19 against $0.28)
 and the tester dearer ($0.59 against $0.32).
@@ -291,25 +290,31 @@ because per-run cost is not recorded there yet; use the cost tables above.
 
 ### Generated phase report
 
-|  | PRs | First-run green | Fix rounds | Per PR | Blocking | FAIL |
-| --- | --- | --- | --- | --- | --- | --- |
-| Phase 1 | 84 | 72 of 84 | 234 | 2.8 | 278 | 36 |
-| Phase 2 | 8 | 7 of 8 | 10 | 1.2 | 2 | 1 |
-| Phase 3 | 44 | 40 of 44 | 8 | 0.2 | 5 | 5 |
-| Phase 4 | 9 | 6 of 9 | 2 | 0.2 | 1 | 0 |
-| Since 2026-11-30 | 97 | 88 of 97 | 73 | 0.8 | 23 | 10 |
+|  | PRs | First-run green | Fix rounds | Per PR | Blocking | FAIL | Cost $ |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Phase 1 | 84 | 72 of 84 | 234 | 2.8 | 278 | 36 | 55.01 |
+| Phase 2 | 8 | 7 of 8 | 10 | 1.2 | 2 | 1 | 9.16 |
+| Phase 3 | 44 | 40 of 44 | 8 | 0.2 | 5 | 5 | 54.43 |
+| Phase 4 | 26 | 25 of 26 | 3 | 0.1 | 1 | 1 | 29.51 |
+| Since 2026-11-30 | 114 | 107 of 114 | 74 | 0.6 | 23 | 11 | 144.49 |
 
 **Phase 3 vs phase 4**
 
 | Metric | Phase 3 | Phase 4 | Difference |
 | --- | --- | --- | --- |
-| PRs | 44 | 9 | -35 |
-| First-run green % | 91 | 67 | -24 |
-| Fix rounds per PR | 0.2 | 0.2 | +0 |
+| PRs | 44 | 26 | -18 |
+| First-run green % | 91 | 96 | +5 |
+| Fix rounds per PR | 0.2 | 0.1 | -0.1 |
 | Blocking findings | 5 | 1 | -4 |
-| Functional FAIL | 5 | 0 | -5 |
+| Functional FAIL | 5 | 1 | -4 |
+| builder $ | 52.57 | 16.91 | -35.66 |
+| lead $ | 0 | 0 | +0 |
+| reviewer $ | 0.48 | 6.17 | +5.69 |
+| tester $ | 1.38 | 6.43 | +5.05 |
 
 ![Quality per day](docs/report/quality.svg)
+
+![Cost per agent per phase](docs/report/cost.svg)
 
 <!-- phase-report:end -->
 

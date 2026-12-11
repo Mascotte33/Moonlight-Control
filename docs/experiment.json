@@ -138,21 +138,21 @@
    "from": 3,
    "rows": [
     {
-     "after": 9,
+     "after": 26,
      "before": 44,
-     "diff": -35,
+     "diff": -18,
      "metric": "PRs"
     },
     {
-     "after": 67,
+     "after": 96,
      "before": 91,
-     "diff": -24,
+     "diff": 5,
      "metric": "First-run green %"
     },
     {
-     "after": 0.2,
+     "after": 0.1,
      "before": 0.2,
-     "diff": 0.0,
+     "diff": -0.1,
      "metric": "Fix rounds per PR"
     },
     {
@@ -162,15 +162,15 @@
      "metric": "Blocking findings"
     },
     {
-     "after": 0,
+     "after": 1,
      "before": 5,
-     "diff": -5,
+     "diff": -4,
      "metric": "Functional FAIL"
     },
     {
-     "after": 0,
-     "before": 0,
-     "diff": 0,
+     "after": 16.91,
+     "before": 52.57,
+     "diff": -35.66,
      "metric": "builder $"
     },
     {
@@ -180,15 +180,15 @@
      "metric": "lead $"
     },
     {
-     "after": 0,
-     "before": 0,
-     "diff": 0,
+     "after": 6.17,
+     "before": 0.48,
+     "diff": 5.69,
      "metric": "reviewer $"
     },
     {
-     "after": 0,
-     "before": 0,
-     "diff": 0,
+     "after": 6.43,
+     "before": 1.38,
+     "diff": 5.05,
      "metric": "tester $"
     }
    ],
@@ -267,7 +267,7 @@
   {
    "blocking_findings": 3,
    "cost": {
-    "builder": 0,
+    "builder": 2.36,
     "lead": 0,
     "reviewer": 0,
     "tester": 0
@@ -284,7 +284,7 @@
   {
    "blocking_findings": 24,
    "cost": {
-    "builder": 0,
+    "builder": 1.26,
     "lead": 0,
     "reviewer": 0,
     "tester": 0
@@ -301,7 +301,7 @@
   {
    "blocking_findings": 2,
    "cost": {
-    "builder": 0,
+    "builder": 22.3,
     "lead": 0,
     "reviewer": 0,
     "tester": 0
@@ -318,7 +318,7 @@
   {
    "blocking_findings": 6,
    "cost": {
-    "builder": 0,
+    "builder": 24.38,
     "lead": 0,
     "reviewer": 0,
     "tester": 0
@@ -335,7 +335,7 @@
   {
    "blocking_findings": 0,
    "cost": {
-    "builder": 0,
+    "builder": 1.38,
     "lead": 0,
     "reviewer": 0,
     "tester": 0
@@ -352,7 +352,7 @@
   {
    "blocking_findings": 1,
    "cost": {
-    "builder": 0,
+    "builder": 1.82,
     "lead": 0,
     "reviewer": 0,
     "tester": 0
@@ -369,7 +369,7 @@
   {
    "blocking_findings": 9,
    "cost": {
-    "builder": 0,
+    "builder": 12.49,
     "lead": 0,
     "reviewer": 0,
     "tester": 0
@@ -386,7 +386,7 @@
   {
    "blocking_findings": 4,
    "cost": {
-    "builder": 0,
+    "builder": 40.84,
     "lead": 0,
     "reviewer": 0,
     "tester": 0
@@ -403,7 +403,7 @@
   {
    "blocking_findings": 0,
    "cost": {
-    "builder": 0,
+    "builder": 3.61,
     "lead": 0,
     "reviewer": 0,
     "tester": 0
@@ -420,18 +420,35 @@
   {
    "blocking_findings": 1,
    "cost": {
-    "builder": 0,
+    "builder": 22.58,
     "lead": 0,
-    "reviewer": 0,
-    "tester": 0
+    "reviewer": 5.08,
+    "tester": 7.27
    },
    "day": "2026-12-10",
-   "first_run_green": 7,
+   "first_run_green": 16,
    "fix_rounds": 3,
-   "fix_rounds_per_pr": 0.3,
+   "fix_rounds_per_pr": 0.2,
    "functional_fail": 1,
-   "green_rate": 64,
+   "green_rate": 94,
    "phase": 3,
+   "prs": 17
+  },
+  {
+   "blocking_findings": 0,
+   "cost": {
+    "builder": 0.64,
+    "lead": 0,
+    "reviewer": 1.57,
+    "tester": 0.54
+   },
+   "day": "2026-12-11",
+   "first_run_green": 10,
+   "fix_rounds": 1,
+   "fix_rounds_per_pr": 0.1,
+   "functional_fail": 1,
+   "green_rate": 91,
+   "phase": 4,
    "prs": 11
   }
  ],
@@ -439,7 +456,7 @@
   "1": {
    "blocking_findings": 278,
    "cost": {
-    "builder": 0,
+    "builder": 55.01,
     "lead": 0,
     "reviewer": 0,
     "tester": 0
@@ -454,7 +471,7 @@
   "2": {
    "blocking_findings": 2,
    "cost": {
-    "builder": 0,
+    "builder": 9.16,
     "lead": 0,
     "reviewer": 0,
     "tester": 0
@@ -469,10 +486,10 @@
   "3": {
    "blocking_findings": 5,
    "cost": {
-    "builder": 0,
+    "builder": 52.57,
     "lead": 0,
-    "reviewer": 0,
-    "tester": 0
+    "reviewer": 0.48,
+    "tester": 1.38
    },
    "first_run_green": 40,
    "fix_rounds": 8,
@@ -484,33 +501,33 @@
   "4": {
    "blocking_findings": 1,
    "cost": {
-    "builder": 0,
+    "builder": 16.91,
     "lead": 0,
-    "reviewer": 0,
-    "tester": 0
+    "reviewer": 6.17,
+    "tester": 6.43
    },
-   "first_run_green": 6,
-   "fix_rounds": 2,
-   "fix_rounds_per_pr": 0.2,
-   "functional_fail": 0,
-   "green_rate": 67,
-   "prs": 9
+   "first_run_green": 25,
+   "fix_rounds": 3,
+   "fix_rounds_per_pr": 0.1,
+   "functional_fail": 1,
+   "green_rate": 96,
+   "prs": 26
   }
  },
  "since": {
   "blocking_findings": 23,
   "cost": {
-   "builder": 0,
+   "builder": 130.03,
    "lead": 0,
-   "reviewer": 0,
-   "tester": 0
+   "reviewer": 6.65,
+   "tester": 7.81
   },
-  "first_run_green": 88,
-  "fix_rounds": 73,
-  "fix_rounds_per_pr": 0.8,
-  "functional_fail": 10,
-  "green_rate": 91,
-  "prs": 97,
+  "first_run_green": 107,
+  "fix_rounds": 74,
+  "fix_rounds_per_pr": 0.6,
+  "functional_fail": 11,
+  "green_rate": 94,
+  "prs": 114,
   "since": "2026-11-30"
  }
 }
