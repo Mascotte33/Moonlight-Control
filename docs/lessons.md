@@ -11,6 +11,11 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-11 — Close-out gate read issue fields directly, so one stray item hid every phase (PR #262)
+- What happened: The new milestone-less-issue gate in `phase-close.py` read `state` and `created_at` with `[]`. The functional tester fed one issue without those keys, the script exited 1, and no close-out opened for any phase. A fix round switched the reads to `.get` and logged which issues hold a phase.
+- Root cause: The builder's tests covered only well-formed issue items. The step 5d malformed-item case was not run before the first push, so the direct reads went out untested.
+- Prevention: test added (tests/test_functional_phase_close_strays_254.py: test_stray_issue_without_state_does_not_hide_the_other_rows and test_stray_issue_without_created_at_does_not_hide_the_other_rows, merged with #262). Pending: a skill step in functional-test 5d asking for one missing-key test per direct key read before the first push; `.claude/` was not writable in the retro session, so the auditor or a human applies it. Sibling still open: `is_done` in the same script reads `item["state"]` directly.
+
 ## 2026-12-10 — Parity test checked a fixed key list, so a new key on one side passed (PR #236)
 - What happened: The env-parity test compared only six hard-coded `AGENT_KEYS` between launch and respawn. The reviewer showed that a new `MLC_*` key added to `launch` but not to respawn would pass. Fixed in a fix round by comparing every `MLC_*` key from both sides.
 - Root cause: A hand-written key list is a second copy of the thing being checked, so it misses exactly the keys that were added later.
