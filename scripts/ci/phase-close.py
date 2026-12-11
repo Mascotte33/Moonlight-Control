@@ -60,7 +60,14 @@ def references(pr, repo):
 
 
 def is_done(members, open_prs, repo):
-    if any(item["state"] == "open" for item in members):
+    broken = [i for i in members if i.get("state") is None or i.get("number") is None]
+    for item in broken:
+        print(
+            f"Skipped milestone member without state or number, so not done: "
+            f"number={item.get('number')} title={item.get('title')!r}",
+            file=sys.stderr,
+        )
+    if broken or any(item["state"] == "open" for item in members):
         return False
     issues = {item["number"] for item in members if "pull_request" not in item}
     return not any(references(pr, repo) & issues for pr in open_prs)
@@ -99,6 +106,7 @@ def merged_prs(number, members, items, repo):
         i["number"]
         for i in items
         if (i.get("pull_request") or {}).get("merged_at")
+        and i.get("number") is not None
         and (i["number"] in own or references(i, repo) & issues)
     }
 
