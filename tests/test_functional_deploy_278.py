@@ -79,3 +79,44 @@ def test_unreachable_host_is_not_counted_live_and_fails_its_own_check(
     out = capsys.readouterr()
     assert "laptop1: could not read live_mode from /state" in out.out
     assert "laptop1 failed check health" in out.err
+
+
+@pytest.mark.parametrize("ref", ["a" * 40 + "\n", " " + "a" * 40, "g" * 40, "a" * 39])
+def test_agent_ref_that_is_not_a_bare_lowercase_sha_exits_2_before_any_call(
+    tmp_path, agents, stubs, ref, capsys
+):
+    with pytest.raises(SystemExit) as exc:
+        deploy("agent", ref, inventory(tmp_path, agents))
+    assert exc.value.code == 2
+    assert "40-character lowercase commit sha" in capsys.readouterr().err
+    assert stubs() == []
+
+
+def test_bot_ref_is_still_a_release_tag_not_a_sha(tmp_path, agents, stubs):
+    assert deploy("bot", "v1.2.0", inventory(tmp_path, agents)) == 0
+    assert [c for c in summary(stubs()) if c[0] == "deploy"][0] == (
+        "deploy",
+        "bot_release.yml",
+        "laptop2",
+    )
+
+
+def test_live_mode_on_a_host_not_yet_deployed_stops_before_the_next_host(
+    tmp_path, agents, stubs, monkeypatch, capsys
+):
+    deployed = []
+    real_deploy = ansible_run.Ansible.deploy
+
+    def record(self, kind, host, ref):
+        deployed.append(host)
+        return real_deploy(self, kind, host, ref)
+
+    def last_host_live_after_canary(host, token, timeout=3.0):
+        return host.name == "laptop4" and "laptop2" in deployed
+
+    monkeypatch.setattr(ansible_run.Ansible, "deploy", record)
+    monkeypatch.setattr(cli, "reported_live_mode", last_host_live_after_canary)
+    monkeypatch.setattr(cli, "wait_until_checked", lambda host, token, timeout: None)
+    assert deploy("agent", "c" * 40, inventory(tmp_path, agents)) == 1
+    assert summary(stubs()) == [("deploy", "agent_service.yml", "laptop2")]
+    assert "refusing to deploy: laptop4 reports live_mode true" in capsys.readouterr().err
