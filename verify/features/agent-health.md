@@ -23,6 +23,7 @@ did not finish within 1 s, e.g. a hung file system or a FIFO in place of the sta
   work without the secret.
 - `mlc-power wake <host>` polls `/health` on the host's `ansible_host` to tell that a woken laptop is
   up ([Wake-on-LAN](./power-wake.md)).
+- `mlc-deploy` needs `agent: ok` from `/health` on each host after a release ([deploy](./deploy.md)).
 
 ## Driving it with mlc-verify
 

@@ -561,6 +561,75 @@ def power_wake(name: str) -> None:
     sys.exit(0 if all(checks.values()) else 1)
 
 
+DEPLOY_STUB = """#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ["DEPLOY_STUB_LOG"], "a") as log:
+    log.write(json.dumps([os.path.basename(sys.argv[0]), *sys.argv[1:]]) + "\\n")
+"""
+
+
+def deploy_case(rd: Path, case: str, ports: dict, argv: list[str]) -> dict:
+    hosts = "".join(f"        {h}:\n          ansible_host: 127.0.0.1\n          agent_service_port: {p}\n"
+                    for h, p in ports.items())
+    inv = rd / f"deploy-{case}.yml"
+    inv.write_text(f"all:\n  children:\n    laptops:\n      hosts:\n{hosts}    canary:\n      hosts:\n        laptop2:\n")
+    stub_bin = rd / "deploy-bin"
+    stub_bin.mkdir(exist_ok=True)
+    for name in ("ansible-playbook", "ansible"):
+        (stub_bin / name).write_text(DEPLOY_STUB)
+        (stub_bin / name).chmod(0o755)
+    log = rd / f"deploy-{case}.calls"
+    log.unlink(missing_ok=True)
+    env = {**os.environ, "PATH": f"{stub_bin}{os.pathsep}{os.environ['PATH']}", "DEPLOY_STUB_LOG": str(log),
+           "MLC_TOKEN": token(meta())}
+    full = [str(Path(sys.executable).parent / "mlc-deploy"), *argv, "--inventory", str(inv)]
+    done = subprocess.run(full, cwd=REPO, env=env, capture_output=True, text=True, check=False)  # noqa: S603 - argv built here
+    calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    steps = []
+    for call in calls:
+        if call[0] == "ansible":
+            steps.append(f"start-bot {call[1]}")
+        else:
+            extra = call[call.index("-e") + 1]
+            steps.append(f"{'rollback' if '_rollback' in extra else 'deploy'} {call[call.index('--limit') + 1]}")
+    return {"argv": full, "exit": done.returncode, "stdout": done.stdout, "stderr": done.stderr, "steps": steps}
+
+
+def deploy(name: str) -> None:
+    m = meta()
+    rd = run_dir()
+    good, dead = m["port"], free_port()
+    hosts = ("laptop1", "laptop2", "laptop3", "laptop4")
+    every = dict.fromkeys(hosts, good)
+    cases = {
+        "happy": deploy_case(rd, "happy", every, ["bot", "v1"]),
+        "canary_fails": deploy_case(rd, "canary", every | {"laptop2": dead}, ["bot", "v1", "--check-timeout", "2"]),
+        "later_fails": deploy_case(rd, "later", every | {"laptop3": dead}, ["agent", "a" * 40, "--check-timeout", "2"]),
+        "rollback": deploy_case(rd, "rollback", every, ["rollback", "agent"]),
+    }
+    state = get(m, "/state")
+    checks = {
+        "happy: canary first, then one host at a time, exit 0": cases["happy"]["exit"] == 0
+        and cases["happy"]["steps"] == [s for h in ("laptop2", "laptop1", "laptop3", "laptop4")
+                                         for s in (f"deploy {h}", f"start-bot {h}")],
+        "canary fails: canary rolled back, nothing else touched, exit 1": cases["canary_fails"]["exit"] == 1
+        and cases["canary_fails"]["steps"] == ["deploy laptop2", "start-bot laptop2", "rollback laptop2"]
+        and "laptop2 failed check health" in cases["canary_fails"]["stderr"],
+        "later host fails: that host rolled back, laptop4 untouched, exit 1": cases["later_fails"]["exit"] == 1
+        and cases["later_fails"]["steps"] == ["deploy laptop2", "deploy laptop1", "deploy laptop3", "rollback laptop3"]
+        and "laptop3 failed check health" in cases["later_fails"]["stderr"],
+        "rollback: every host, canary first, exit 0": cases["rollback"]["exit"] == 0
+        and cases["rollback"]["steps"] == ["rollback laptop2", "rollback laptop1", "rollback laptop3", "rollback laptop4"],
+        "live_mode still false on the agent": state["snapshot"]["bot"]["live_mode"] is False,
+    }
+    out = EVIDENCE / m["run_id"] / f"{name}.json"
+    out.write_text(json.dumps({"checks": checks, "state_after": state, **cases}, indent=2))
+    for check, ok in checks.items():
+        print(f"{'PASS' if ok else 'FAIL'}  {check}")
+    print(f"evidence: {out}")
+    sys.exit(0 if all(checks.values()) else 1)
+
+
 def cleanup() -> None:
     if not CURRENT.exists():
         print("nothing to clean")
@@ -596,6 +665,7 @@ mlc-verify bot-service <name>     install the bot user unit in a systemd contain
 mlc-verify bot-release <name>     install pinned releases from a local bare repo in a systemd container; stop releases, relink, prune
 mlc-verify wol <name>             run the wol role in a systemd container: skip without g, set g, idempotent, kept after reboot
 mlc-verify power-wake <name>      mlc-power wake against this run's agent: packet + awake, dead agent timeout, no wol_mac
+mlc-verify deploy <name>          mlc-deploy with stubbed ansible-playbook against this run's agent: happy, canary fails, later host fails, rollback
 mlc-verify agent-service <name>   run agent_service.yml in a systemd container: refusals, install, rerun, upgrade, rollback, crash
 mlc-verify panel <cache> <name>    screenshot the panel Progress tab built from evidence cache dir <cache>
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
@@ -626,6 +696,7 @@ def main(argv: list[str]) -> None:
         "bot-release": lambda: container_check("check_bot_release_in_container.py", rest[0]),
         "wol": lambda: container_check("check_wol_in_container.py", rest[0]),
         "power-wake": lambda: power_wake(rest[0]),
+        "deploy": lambda: deploy(rest[0]),
         "agent-service": lambda: container_check("check_agent_service_in_container.py", rest[0]),
         "panel": lambda: panel(rest[0], rest[1]),
         "cleanup": cleanup,
