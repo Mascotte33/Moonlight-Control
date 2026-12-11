@@ -513,6 +513,54 @@ def container_check(script: str, evidence: str) -> None:
     sys.exit(result.returncode)
 
 
+def power_wake_case(rd: Path, inventory: str, agent_port: int, timeout: str) -> dict:
+    inv = rd / "power-inventory.yml"
+    inv.write_text(inventory)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.settimeout(1)
+        argv = ["uv", "run", "--quiet", "mlc-power", "wake", "laptop1", "--inventory", str(inv),
+                "--broadcast", "127.0.0.1", "--wol-port", str(listener.getsockname()[1]),
+                "--agent-port", str(agent_port), "--timeout", timeout]
+        started = time.monotonic()
+        done = subprocess.run(argv, cwd=REPO, capture_output=True, text=True, check=False)  # noqa: S603 - argv built here
+        elapsed = round(time.monotonic() - started, 2)
+        try:
+            packet = listener.recvfrom(1024)[0].hex()
+        except TimeoutError:
+            packet = None
+    return {"inventory": inventory, "argv": argv, "exit": done.returncode, "stdout": done.stdout,
+            "stderr": done.stderr, "seconds": elapsed, "packet_hex": packet}
+
+
+def power_wake(name: str) -> None:
+    m = meta()
+    rd = run_dir()
+    host = "laptops:\n  hosts:\n    laptop1:\n      ansible_host: 127.0.0.1\n"
+    mac = "      wol_mac: 'aa:bb:cc:dd:ee:0f'\n"
+    cases = {
+        "awake": power_wake_case(rd, host + mac, m["port"], "10"),
+        "timeout": power_wake_case(rd, host + mac, free_port(), "3"),
+        "no_wol_mac": power_wake_case(rd, host, m["port"], "10"),
+    }
+    expected_packet = ("ff" * 6) + ("aabbccddee0f" * 16)
+    checks = {
+        "awake exits 0 with the magic packet": cases["awake"]["exit"] == 0
+        and cases["awake"]["packet_hex"] == expected_packet,
+        "dead agent exits 1 after the timeout": cases["timeout"]["exit"] == 1
+        and cases["timeout"]["seconds"] >= 3,
+        "no wol_mac exits 2, no packet": cases["no_wol_mac"]["exit"] == 2
+        and cases["no_wol_mac"]["packet_hex"] is None
+        and "has no wol_mac" in cases["no_wol_mac"]["stderr"],
+    }
+    out = EVIDENCE / m["run_id"] / f"{name}.json"
+    out.write_text(json.dumps({"checks": checks, **cases}, indent=2))
+    for check, ok in checks.items():
+        print(f"{'PASS' if ok else 'FAIL'}  {check}")
+    print(f"evidence: {out}")
+    sys.exit(0 if all(checks.values()) else 1)
+
+
 def cleanup() -> None:
     if not CURRENT.exists():
         print("nothing to clean")
@@ -546,6 +594,8 @@ mlc-verify hil <name> [live] [agent] run mlc-hil-smoke on a fresh emulator again
 mlc-verify ansible <name>         converge the base role twice in a Mint-like container, verify
 mlc-verify bot-service <name>     install the bot user unit in a systemd container; stop, crash, watchdog each release
 mlc-verify bot-release <name>     install pinned releases from a local bare repo in a systemd container; stop releases, relink, prune
+mlc-verify wol <name>             run the wol role in a systemd container: skip without g, set g, idempotent, kept after reboot
+mlc-verify power-wake <name>      mlc-power wake against this run's agent: packet + awake, dead agent timeout, no wol_mac
 mlc-verify panel <cache> <name>    screenshot the panel Progress tab built from evidence cache dir <cache>
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 
@@ -573,6 +623,8 @@ def main(argv: list[str]) -> None:
         "ansible": lambda: ansible(rest[0]),
         "bot-service": lambda: container_check("check_bot_service_in_container.py", rest[0]),
         "bot-release": lambda: container_check("check_bot_release_in_container.py", rest[0]),
+        "wol": lambda: container_check("check_wol_in_container.py", rest[0]),
+        "power-wake": lambda: power_wake(rest[0]),
         "panel": lambda: panel(rest[0], rest[1]),
         "cleanup": cleanup,
     }

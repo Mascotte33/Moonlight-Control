@@ -1,0 +1,12 @@
+---
+wol_detected_nic: >-
+  {%- set ns = namespace(nic='') -%}
+  {%- for name in ansible_facts.interfaces | default([]) | sort -%}
+  {%- set nic = ansible_facts[name | replace('-', '_')] | default({}) -%}
+  {%- if not ns.nic and nic.type | default('') == 'ether' and nic.module is defined
+        and name is not match('^(wl|ww)') -%}
+  {%- set ns.nic = name -%}
+  {%- endif -%}
+  {%- endfor -%}
+  {{ ns.nic }}
+wol_nic: "{{ wol_interface if wol_interface | length > 0 else wol_detected_nic }}"

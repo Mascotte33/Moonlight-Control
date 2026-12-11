@@ -70,6 +70,7 @@ def test_site_prepares_the_laptop_before_joining_the_tailnet():
         "arduino_udev.yml",
         "tailscale.yml",
         "github_runner.yml",
+        "wol.yml",
     ]
 
 

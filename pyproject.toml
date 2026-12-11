@@ -11,6 +11,7 @@ dependencies = [
     "jsonschema>=4.22",
     "websockets>=13",
     "mss>=10.2",
+    "pyyaml>=6",
 ]
 
 [dependency-groups]
@@ -31,6 +32,7 @@ mlc-fake-arduino = "mlc.sim.fake_arduino:main"
 mlc-agent = "mlc.agent.app:main"
 mlc-hil-smoke = "mlc.hil.smoke:main"
 mlc-contract-check = "mlc.conformance.cli:run"
+mlc-power = "mlc.power.cli:main"
 
 [build-system]
 requires = ["hatchling"]

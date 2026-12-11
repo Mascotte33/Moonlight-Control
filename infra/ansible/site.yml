@@ -10,3 +10,6 @@
 
 - name: GitHub Actions runner on Moonlight laptops
   ansible.builtin.import_playbook: github_runner.yml
+
+- name: Wake-on-LAN on Moonlight laptops
+  ansible.builtin.import_playbook: wol.yml

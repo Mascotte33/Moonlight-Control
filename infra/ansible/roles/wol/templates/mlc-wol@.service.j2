@@ -1,0 +1,11 @@
+[Unit]
+Description=Wake-on-LAN magic packet on %i
+After=network-online.target NetworkManager.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart={{ wol_ethtool }} -s %i wol g
+
+[Install]
+WantedBy=multi-user.target

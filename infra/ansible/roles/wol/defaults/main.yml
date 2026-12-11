@@ -1,0 +1,4 @@
+---
+wol_interface: ""
+wol_ethtool: /usr/sbin/ethtool
+wol_unit_path: /etc/systemd/system/mlc-wol@.service

@@ -1,0 +1,6 @@
+---
+- name: Wake-on-LAN on Moonlight laptops
+  hosts: "{{ target | default('laptops') }}"
+  become: true
+  roles:
+    - role: wol
