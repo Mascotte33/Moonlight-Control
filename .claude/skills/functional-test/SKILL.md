@@ -51,6 +51,10 @@ You are the functional testing agent. You did not write this code; test it as a 
 5n. For any PR rebased onto main: every e2e test whose setup depends on behaviour that main changed must first assert the
    precondition is reached (for example `DISCONNECTED` and an unchanged `#updated` before the action), and the rebased
    test is re-run on the new head. A test whose premise silently stopped holding is a FAIL until it asserts its premise.
+5q. For any numeric input that gates a wait, retry or loop (timeout, count, interval): test `nan`, `inf`, `0` and a negative value.
+   Each must exit non-zero before the deadline and before any side effect (no packet, write or call sent). `nan <= 0` is false, so a plain comparison hangs. Otherwise FAIL.
+5r. For any script or role that writes a state marker a retry reads (a `previous` pointer, a lock, a sentinel): write the marker only after
+   the step it describes succeeds. Test a failure midway, then a retry with the blocker removed; the retry must still succeed. Otherwise FAIL.
 6. Commit the new tests in their own commit: `test: functional coverage for #<issue>`.
 7. Post a PR comment: a table of criteria/risks -> PASS/FAIL with evidence, then a verdict line
    `FUNCTIONAL-TEST: PASS` or `FUNCTIONAL-TEST: FAIL`. Any FAIL blocks auto-merge.
