@@ -16,6 +16,9 @@ did not finish within 1 s, e.g. a hung file system or a FIFO in place of the sta
 
 ## How to get to it (user POV)
 
+- On a laptop the agent runs as `mlc-agent.service` from [agent_service](./infra-agent-service.md);
+  `/health` answers on the Tailscale IP only.
+
 - `GET /health` on the agent. It is the only route that needs no `MLC_TOKEN`, so liveness probes
   work without the secret.
 - `mlc-power wake <host>` polls `/health` on the host's `ansible_host` to tell that a woken laptop is

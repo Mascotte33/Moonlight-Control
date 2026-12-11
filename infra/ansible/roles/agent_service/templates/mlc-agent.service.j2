@@ -1,0 +1,15 @@
+[Unit]
+Description=Moonlight Control agent
+StartLimitIntervalSec={{ agent_service_start_limit_interval_sec }}
+StartLimitBurst={{ agent_service_start_limit_burst }}
+
+[Service]
+Type=simple
+WorkingDirectory={{ agent_service_current }}
+EnvironmentFile={{ agent_service_env_file }}
+ExecStart={{ agent_service_current }}/.venv/bin/mlc-agent
+Restart=on-failure
+RestartSec={{ agent_service_restart_sec }}
+
+[Install]
+WantedBy=default.target

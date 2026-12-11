@@ -1,0 +1,20 @@
+---
+agent_service_user: "{{ base_autologin_user | default('mascotte') }}"
+agent_service_ref: "{{ agent_ref | default('') }}"
+agent_service_rollback: "{{ agent_rollback | default(false) }}"
+agent_service_repo: https://github.com/Mascotte33/Moonlight-Control.git
+agent_service_bind: tailscale
+agent_service_port: 8787
+agent_service_token: "{{ vault_mlc_agent_token | default('') }}"
+agent_service_name: mlc-agent
+agent_service_unit_dir: /etc/systemd/user
+agent_service_env_file: /etc/moonlight-control/mlc-agent.env
+agent_service_restart_sec: 5
+agent_service_start_limit_interval_sec: 600
+agent_service_start_limit_burst: 5
+agent_service_start_timeout: 60
+agent_service_uv_version: 0.13.10
+agent_service_uv_sha256: bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c
+agent_service_uv_dir: /opt/mlc-uv
+agent_service_uv_cache: /var/cache/mlc-uv
+agent_service_python: /usr/bin/python3

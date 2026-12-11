@@ -1,0 +1,38 @@
+---
+- name: Read the current release link
+  ansible.builtin.stat:
+    path: "{{ agent_service_current }}"
+    follow: false
+  register: agent_service_rollback_current
+
+- name: Read the previous release link
+  ansible.builtin.stat:
+    path: "{{ agent_service_previous }}"
+    follow: false
+  register: agent_service_rollback_previous
+
+- name: Read the previous release's agent
+  ansible.builtin.stat:
+    path: "{{ agent_service_rollback_previous.stat.lnk_target | default(agent_service_previous) }}/.venv/bin/mlc-agent"
+  register: agent_service_rollback_agent
+
+- name: Require an installed previous release to roll back to
+  ansible.builtin.assert:
+    that:
+      - agent_service_rollback_current.stat.islnk | default(false)
+      - agent_service_rollback_previous.stat.islnk | default(false)
+      - agent_service_rollback_agent.stat.exists
+    fail_msg: there is no installed previous release under {{ agent_service_releases }} to roll back to
+    quiet: true
+
+- name: Point current at the previous release
+  ansible.builtin.include_tasks: link.yml
+  vars:
+    agent_service_link: "{{ agent_service_current }}"
+    agent_service_link_target: "{{ agent_service_rollback_previous.stat.lnk_target }}"
+
+- name: Keep the rolled-back release as previous
+  ansible.builtin.include_tasks: link.yml
+  vars:
+    agent_service_link: "{{ agent_service_previous }}"
+    agent_service_link_target: "{{ agent_service_rollback_current.stat.lnk_target }}"

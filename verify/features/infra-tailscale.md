@@ -18,6 +18,8 @@ of about two minutes, so a laptop on bad Wi-Fi still converges.
   token, or one the agent would refuse (under 32 characters, non-ASCII or with spaces), stops the run
   before the env file is written; the message names `vault_mlc_agent_token` and never shows the token,
   even with `--diff -vvv`.
+- `tailscale-agent-service`: the agent's user unit reads its own copy of the bind and token from
+  [agent_service](./infra-agent-service.md), which also takes the IP from `tailscale ip -4`.
 - `tailscale-idempotent`: a second run reports `changed=0`, with or without the vault key once joined.
 
 ## How to get to it (user POV)

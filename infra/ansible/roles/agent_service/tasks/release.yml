@@ -1,0 +1,67 @@
+---
+- name: Install git and CA certificates
+  ansible.builtin.apt:
+    name:
+      - git
+      - ca-certificates
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the pinned uv directory
+  ansible.builtin.file:
+    path: "{{ agent_service_uv | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download the pinned uv
+  ansible.builtin.get_url:
+    url: https://github.com/astral-sh/uv/releases/download/{{ agent_service_uv_version }}/uv-x86_64-unknown-linux-gnu.tar.gz
+    dest: "{{ agent_service_uv | dirname }}/uv.tar.gz"
+    checksum: sha256:{{ agent_service_uv_sha256 }}
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Unpack the pinned uv
+  ansible.builtin.unarchive:
+    src: "{{ agent_service_uv | dirname }}/uv.tar.gz"
+    dest: "{{ agent_service_uv | dirname }}"
+    remote_src: true
+    extra_opts:
+      - --strip-components=1
+    creates: "{{ agent_service_uv }}"
+    owner: root
+    group: root
+
+- name: Create the releases directory
+  ansible.builtin.file:
+    path: "{{ agent_service_releases }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Check out this repo at the pinned ref
+  ansible.builtin.git:
+    repo: "{{ agent_service_repo }}"
+    dest: "{{ agent_service_releases }}/{{ agent_service_ref }}"
+    version: "{{ agent_service_ref }}"
+    update: false
+
+- name: Install the release's locked dependencies
+  ansible.builtin.command:
+    argv:
+      - "{{ agent_service_uv }}"
+      - sync
+      - --frozen
+      - --no-dev
+      - --python
+      - "{{ agent_service_python }}"
+    chdir: "{{ agent_service_releases }}/{{ agent_service_ref }}"
+    creates: "{{ agent_service_releases }}/{{ agent_service_ref }}/.venv/bin/mlc-agent"
+  environment:
+    UV_CACHE_DIR: "{{ agent_service_uv_cache }}"
+    UV_PYTHON_DOWNLOADS: never

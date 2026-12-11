@@ -1,0 +1,9 @@
+---
+agent_service_home: "{{ ansible_facts.getent_passwd[agent_service_user][4] }}"
+agent_service_uid: "{{ ansible_facts.getent_passwd[agent_service_user][1] }}"
+agent_service_runtime_dir: /run/user/{{ agent_service_uid }}
+agent_service_releases: "{{ agent_service_home }}/mlc-releases"
+agent_service_current: "{{ agent_service_releases }}/current"
+agent_service_previous: "{{ agent_service_releases }}/previous"
+agent_service_uv: "{{ agent_service_uv_dir }}/{{ agent_service_uv_version }}/uv"
+agent_service_wants_dir: "{{ agent_service_home }}/.config/systemd/user/default.target.wants"

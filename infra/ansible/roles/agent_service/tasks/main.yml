@@ -1,0 +1,33 @@
+---
+- name: Check the ref and the rollback switch
+  ansible.builtin.import_tasks: guards.yml
+
+- name: Resolve the bind address
+  ansible.builtin.import_tasks: bind.yml
+
+- name: Load and check the agent token
+  ansible.builtin.import_tasks: token.yml
+
+- name: Prepare the agent user's systemd manager
+  ansible.builtin.import_tasks: user.yml
+
+- name: Install the release at the pinned ref
+  ansible.builtin.include_tasks: release.yml
+  when: not agent_service_rollback | bool
+
+- name: Switch the current release to the pinned ref
+  ansible.builtin.include_tasks: switch.yml
+  when: not agent_service_rollback | bool
+
+- name: Switch back to the previous release
+  ansible.builtin.include_tasks: rollback.yml
+  when: agent_service_rollback | bool
+
+- name: Install the agent environment and user unit
+  ansible.builtin.import_tasks: unit.yml
+
+- name: Apply unit and release changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Keep the agent running
+  ansible.builtin.import_tasks: running.yml

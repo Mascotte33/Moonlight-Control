@@ -1,0 +1,20 @@
+---
+- name: Load the agent token from Ansible Vault
+  ansible.builtin.include_vars:
+    file: "{{ agent_service_vault_file }}"
+  vars:
+    agent_service_vault_file: >-
+      {{ lookup('ansible.builtin.first_found',
+      [playbook_dir ~ '/secrets/vault.yml', playbook_dir ~ '/secrets/empty.yml'],
+      skip=True) }}
+  when: agent_service_token | length == 0 and agent_service_vault_file | length > 0
+  no_log: true
+
+- name: Require an agent token the agent accepts
+  ansible.builtin.assert:
+    that:
+      - agent_service_token | string is regex('[!-~]{32,}', match_type='fullmatch')
+    fail_msg: >-
+      agent_service_token is missing, shorter than 32 characters or not ASCII without spaces;
+      put `openssl rand -hex 32` in vault_mlc_agent_token (Ansible Vault)
+    quiet: true
