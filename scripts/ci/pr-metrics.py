@@ -126,7 +126,7 @@ def summarize(
     commits: list | None = None,
 ) -> dict:
     ci = sorted(
-        (r for r in runs if r["name"] == "CI" and r["conclusion"] != "skipped"),
+        (r for r in runs if r["name"] == "CI" and r["conclusion"] not in ("skipped", "cancelled")),
         key=lambda r: r["created_at"],
     )
     bodies = [c.get("body") or "" for c in comments]

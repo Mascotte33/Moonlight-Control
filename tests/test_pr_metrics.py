@@ -142,6 +142,24 @@ def test_skipped_draft_runs_are_not_fix_rounds():
     assert row["needs_retro"] is False
 
 
+def test_cancelled_run_before_success_is_a_first_pass():
+    runs = [run("CI", "cancelled", "1"), run("CI", "success", "2")]
+    row = pr_metrics.summarize(INFO, runs, [])
+    assert row["first_pass_ci"] is True
+    assert row["fix_rounds"] == 0
+    assert row["needs_retro"] is False
+
+
+def test_failed_run_before_success_is_not_a_first_pass():
+    runs = [run("CI", "failure", "1"), run("CI", "success", "2")]
+    assert pr_metrics.summarize(INFO, runs, [])["first_pass_ci"] is False
+
+
+def test_failure_after_a_cancelled_run_is_not_a_first_pass():
+    runs = [run("CI", "cancelled", "1"), run("CI", "failure", "2"), run("CI", "success", "3")]
+    assert pr_metrics.summarize(INFO, runs, [])["first_pass_ci"] is False
+
+
 ISSUE_INFO = {**INFO, "head": {"ref": "claude/issue-5"}}
 
 
@@ -505,3 +523,24 @@ def test_functional_mixed_batch_counts_each_pr_run_once():
 def test_functional_non_workflow_run_events_on_the_branch_still_count():
     own = {**run("Independent review", "success", "2"), "event": "pull_request"}
     assert agent_runs([own]) == 1
+
+
+def test_only_cancelled_runs_give_no_first_pass_and_no_crash():
+    runs = [run("CI", "cancelled", "1"), run("CI", "cancelled", "2")]
+    row = pr_metrics.summarize(INFO, runs, [])
+    assert row["first_pass_ci"] is False
+    assert row["fix_rounds"] == 0
+
+
+def test_cancelled_runs_do_not_add_fix_rounds_when_commits_fetch_fails():
+    runs = [run("CI", "cancelled", "1"), run("CI", "cancelled", "2"), run("CI", "success", "3")]
+    row = pr_metrics.summarize(INFO, runs, [], commits=None)
+    assert row["fix_rounds"] == 0
+    assert row["first_pass_ci"] is True
+
+
+def test_cancelled_run_in_other_workflow_and_unfinished_ci_run():
+    runs = [run("Other", "cancelled", "1"), run("CI", None, "2"), run("CI", "success", "3")]
+    row = pr_metrics.summarize(INFO, runs, [])
+    assert row["first_pass_ci"] is False
+    assert row["fix_rounds"] == 1
