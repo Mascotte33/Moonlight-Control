@@ -11,6 +11,11 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-11 — Live-mode guard checked only the next host, and agent ref skipped the role's sha rule (PR #291)
+- What happened: The reviewer approved, but the functional tester FAILed two criteria: a host that turned live after the canary was deployed did not stop the rollout, and `mlc-deploy agent main` was accepted and rolled the canary down one release. One fix round added both guards and tests.
+- Root cause: The builder read "refuse while any host is live" as the host about to be deployed, and checked the ref in the CLI with a looser rule than the `agent_service` guard. No test put the failure on a host other than the first, and no test compared the CLI ref rule with the role's guard.
+- Prevention: check added to skill functional-test (step 5s: "any"/"every" criteria put the failing case on the last item and check that the guard reads every item before each action); pinned in tests/test_self_improvement_docs.py: test_functional_skill_covers_any_item_in_a_set. The ref-parity case is covered by the existing step 5p; no new test yet, open for the auditor.
+
 ## 2026-12-11 — Numeric timeout and multi-group host vars slipped past the builder's tests (PR #284)
 - What happened: The functional tester failed two criteria on the wake role. A host in two inventory groups took the other group's `wol_mac` and `ansible_host`, and `mlc-power wake --timeout nan` never exited. Two fix rounds were needed.
 - Root cause: The builder's tests never passed a non-finite number to a wait loop, and `nan <= 0` is always false, so the hang went unseen.
