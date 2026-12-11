@@ -48,6 +48,7 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Machine base role](./infra-base.md): X11 autologin, no blanking or lock, no lid sleep, idempotent.
 - [CI VM role](./infra-ci-vm.md): docker on loopback, pwsh, pinned uv and three `Restart=always` runners on `mlc-ci`.
 - [Bot service role](./infra-bot-service.md): user unit with watchdog and restart; `X` on every stop.
+- [Bot release role](./infra-bot-release.md): pinned Moonlight ref in `~/moonlight-releases/<sha>`, `X` before the symlink switch, keeps 3.
 - [Machine Tailscale role](./infra-tailscale.md): retried install, tagged join, agent bind, idempotent.
 - [Panel Progress tab](./progress-panel.md): feature map, latest evidence and merged-PR timeline in the local panel.
 - [Panel Board tab](./panel-board.md): GitHub project board columns and cards in the local panel.

@@ -1,0 +1,6 @@
+---
+- name: Install a pinned Moonlight release and point ~/Moonlight at it
+  hosts: "{{ target | default('laptops') }}"
+  become: true
+  roles:
+    - role: bot_release

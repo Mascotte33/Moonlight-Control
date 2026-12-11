@@ -500,11 +500,11 @@ def ansible(evidence: str) -> None:
     sys.exit(result.returncode)
 
 
-def bot_service(evidence: str) -> None:
+def container_check(script: str, evidence: str) -> None:
     out = EVIDENCE / time.strftime("ansible-%Y%m%d-%H%M%S") / evidence
     out.mkdir(parents=True)
     result = subprocess.run(  # noqa: S603 - fixed argv, no shell
-        ["uv", "run", "--quiet", "python", str(REPO / "infra" / "ansible" / "tests" / "check_bot_service_in_container.py")],  # noqa: S607 - uv on PATH
+        ["uv", "run", "--quiet", "python", str(REPO / "infra" / "ansible" / "tests" / script)],  # noqa: S607 - uv on PATH
         cwd=REPO, capture_output=True, text=True, check=False,
     )
     (out / "report.json").write_text(result.stdout)
@@ -545,6 +545,7 @@ mlc-verify contract <name>         run mlc-contract-check against this run's bot
 mlc-verify hil <name> [live] [agent] run mlc-hil-smoke on a fresh emulator against this run's agent
 mlc-verify ansible <name>         converge the base role twice in a Mint-like container, verify
 mlc-verify bot-service <name>     install the bot user unit in a systemd container; stop, crash, watchdog each release
+mlc-verify bot-release <name>     install pinned releases from a local bare repo in a systemd container; stop releases, relink, prune
 mlc-verify panel <cache> <name>    screenshot the panel Progress tab built from evidence cache dir <cache>
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 
@@ -570,7 +571,8 @@ def main(argv: list[str]) -> None:
         "contract": lambda: contract(rest[0]),
         "hil": lambda: hil(*rest[:3]),
         "ansible": lambda: ansible(rest[0]),
-        "bot-service": lambda: bot_service(rest[0]),
+        "bot-service": lambda: container_check("check_bot_service_in_container.py", rest[0]),
+        "bot-release": lambda: container_check("check_bot_release_in_container.py", rest[0]),
         "panel": lambda: panel(rest[0], rest[1]),
         "cleanup": cleanup,
     }

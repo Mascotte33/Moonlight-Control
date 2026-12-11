@@ -74,9 +74,10 @@ jobs:
   ansible-role:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - run: uv run python infra/ansible/tests/check_arduino_udev_in_container.py
       - run: uv run python infra/ansible/tests/check_bot_service_in_container.py
+      - run: uv run python infra/ansible/tests/check_bot_release_in_container.py

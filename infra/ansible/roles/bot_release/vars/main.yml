@@ -1,0 +1,5 @@
+---
+bot_release_runtime_dir: /run/user/{{ ansible_facts.getent_passwd[bot_release_user][1] }}
+bot_release_dir: "{{ bot_release_root }}/{{ bot_release_sha }}"
+bot_release_link_tmp: "{{ bot_release_link | dirname }}/.{{ bot_release_link | basename }}.new"
+bot_release_old_sha: "{{ bot_release_current.stat.lnk_source | default('') | basename }}"
