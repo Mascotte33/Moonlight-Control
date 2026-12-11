@@ -131,6 +131,7 @@ def build_stack(tmp_path):
         "ci-colour",
         "lead-rotate",
         "tokens-stale",
+        "deadline",
     )
     for name in (f"{a}.ps1" for a in agents):
         shutil.copy(AGENTS / name, scripts / name)
@@ -280,7 +281,7 @@ def build_stack(tmp_path):
         HELD_JQ=HELD_JQ,
     )
 
-    def run(prs=None, code=0, extra=(), **files):
+    def run(prs=None, code=0, extra=(), stdin=None, timeout=120, **files):
         if prs is not None:
             (data / "prs.json").write_text(json.dumps(prs))
         for name, text in files.items():
@@ -296,9 +297,10 @@ def build_stack(tmp_path):
                 *extra,
             ],
             env=env,
+            stdin=stdin,
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=timeout,
         )
         assert result.returncode == code, result.stdout + result.stderr
         return result
