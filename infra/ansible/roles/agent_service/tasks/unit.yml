@@ -40,7 +40,7 @@
       - "{{ agent_service_wants_dir }}"
     creates: "{{ agent_service_wants_dir }}"
 
-- name: Start the agent with the user's systemd manager
+- name: Enable the agent in the user's default target
   ansible.builtin.file:
     src: "{{ agent_service_unit_dir }}/{{ agent_service_name }}.service"
     dest: "{{ agent_service_wants_dir }}/{{ agent_service_name }}.service"
