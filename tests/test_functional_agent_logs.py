@@ -108,6 +108,32 @@ def test_rotated_file_is_read_fresh_each_request(tmp_path):
     assert client.get("/logs", headers=AUTH).json()["lines"] == ["new"]
 
 
+def assert_consecutive(body):
+    complete = body["lines"][:-1] if body.get("partial") else body["lines"]
+    assert all(line.startswith("line ") for line in complete)
+    numbers = [int(line.split()[1]) for line in complete]
+    assert numbers == list(range(numbers[0], numbers[0] + len(complete)))
+    if body.get("partial"):
+        assert f"line {numbers[-1] + 1}".startswith(body["lines"][-1])
+
+
+@pytest.mark.parametrize("half", ["l", "line ", "line 133", "line 1339", "line 1339\r"])
+def test_half_written_last_line_is_returned_and_flagged(tmp_path, half):
+    path = tmp_path / "bot.log"
+    path.write_bytes(("".join(f"line {i}\n" for i in range(1339)) + half).encode())
+    body = get(tmp_path, path, "?lines=50").json()
+    assert body["partial"] is True
+    assert len(body["lines"]) == 50
+    assert body["lines"][-1] == half.rstrip("\r")
+    assert_consecutive(body)
+    with path.open("a") as handle:
+        handle.write("line 1339\n"[len(half.rstrip("\r")) :])
+    body = get(tmp_path, path, "?lines=50").json()
+    assert "partial" not in body
+    assert body["lines"][-1] == "line 1339"
+    assert_consecutive(body)
+
+
 def test_concurrent_appends_do_not_break_reads(tmp_path):
     path = tmp_path / "bot.log"
     path.write_text("".join(f"line {i}\n" for i in range(1000)))
@@ -128,9 +154,7 @@ def test_concurrent_appends_do_not_break_reads(tmp_path):
         for _ in range(20):
             body = client.get("/logs?lines=50", headers=AUTH).json()
             assert len(body["lines"]) == 50
-            assert all(line.startswith("line ") for line in body["lines"])
-            numbers = [int(line.split()[1]) for line in body["lines"]]
-            assert numbers == list(range(numbers[0], numbers[0] + 50))
+            assert_consecutive(body)
     finally:
         stop.set()
         thread.join()
@@ -140,7 +164,7 @@ def test_crlf_and_utf8_split_across_block_boundary(tmp_path):
     path = tmp_path / "bot.log"
     prefix = b"a" * (logs.BLOCK_BYTES - 1)
     path.write_bytes(prefix + "ż\r\n".encode() + b"tail\r\n")
-    lines, truncated = logs.read_tail(path, 2)
+    lines, truncated, _ = logs.read_tail(path, 2)
     assert lines == ["a" * (logs.BLOCK_BYTES - 1) + "ż", "tail"]
     assert truncated is False
 
@@ -160,7 +184,7 @@ def test_exactly_requested_lines_at_block_boundary(tmp_path):
     path = tmp_path / "bot.log"
     row = b"r" * 1023 + b"\n"
     path.write_bytes(row * 64 * 3)
-    lines, truncated = logs.read_tail(path, 64)
+    lines, truncated, _ = logs.read_tail(path, 64)
     assert lines == ["r" * 1023] * 64
     assert truncated is False
 
