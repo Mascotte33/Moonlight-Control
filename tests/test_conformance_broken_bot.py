@@ -106,7 +106,7 @@ def test_reply_with_wrong_id_fails(capsys, ipc_root):
 
 def test_bot_accepting_invalid_and_wrong_version_commands_fails(capsys, ipc_root):
     with StubBot(ipc_root, reply=ok_reply) as stub:
-        code, out, _ = run(stub, capsys)
+        code, out, _ = run(stub, capsys, "--timeout", "2")
     assert code == 1
     assert "FAIL  invalid command gets ok:false" in out
     assert "FAIL  wrong schema_version gets ok:false" in out
