@@ -66,6 +66,11 @@
     path: "{{ bot_release_runtime_dir }}/systemd/private"
   register: bot_release_manager
 
+- name: Warn that no user manager runs so nothing was stopped
+  ansible.builtin.debug:
+    msg: "WARNING: {{ bot_release_user }}'s systemd manager is not running; {{ bot_release_service }} was not stopped and no X was sent"
+  when: not bot_release_manager.stat.exists
+
 - name: Stop the bot before the rollback so its unit releases all inputs
   ansible.builtin.command:  # noqa: command-instead-of-module - the systemd module cannot reach another user's manager
     argv:
@@ -100,14 +105,6 @@
   failed_when: bot_release_active.stdout | trim in ['active', 'activating', 'deactivating', 'reloading']
   when: bot_release_manager.stat.exists
 
-- name: Record the replaced release as previous
-  ansible.builtin.copy:
-    content: "{{ bot_release_old_sha }}\n"
-    dest: "{{ bot_release_root }}/previous"
-    owner: "{{ bot_release_user }}"
-    group: "{{ ansible_facts.getent_passwd[bot_release_user][2] }}"
-    mode: "0644"
-
 - name: Point the Moonlight symlink back at the previous release atomically
   ansible.builtin.command:
     argv:
@@ -124,6 +121,14 @@
       - "{{ bot_release_link }}"
     chdir: /
   changed_when: true
+
+- name: Record the replaced release as previous
+  ansible.builtin.copy:
+    content: "{{ bot_release_old_sha }}\n"
+    dest: "{{ bot_release_root }}/previous"
+    owner: "{{ bot_release_user }}"
+    group: "{{ ansible_facts.getent_passwd[bot_release_user][2] }}"
+    mode: "0644"
 
 - name: End the run after the rollback
   ansible.builtin.meta: end_host

@@ -22,8 +22,9 @@ through `moonlight-bot.service` before it switches, so the unit's `ExecStopPost`
 - `bot-release-idempotent`: a second run with the same ref reports `changed=0` and does not stop the bot.
 - `bot-release-rollback`: `-e bot_release_rollback=true` (no `bot_release_ref`) stops `moonlight-bot` (its
   `ExecStopPost` sends `X`, fails if it is still active), points `~/Moonlight` at the sha in
-  `~/moonlight-releases/previous` the same atomic way and writes the sha it replaced to `previous`, so a
-  second rollback returns to the deployed release. The bot is left stopped; nothing is built or pruned.
+  `~/moonlight-releases/previous` the same atomic way and only after the relink writes the sha it replaced to
+  `previous`, so a failed relink can be retried and a second rollback returns to the deployed release. With no
+  user systemd manager running it prints a `WARNING` that the bot was not stopped and no `X` was sent. The bot is left stopped; nothing is built or pruned.
 - `bot-release-rollback-guard`: before any change (bot still running, no `X`, link and `previous` as they
   were) a rollback fails and names the reason when `previous` is missing (`no previous release`), does not
   hold a 40-hex sha other than the current one, or its release dir is missing or lacks `.git/mlc-release-ok`

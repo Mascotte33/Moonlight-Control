@@ -278,3 +278,36 @@ def test_rollback_with_a_stop_error_switches_nothing(laptop):
     done = laptop.rollback()
     assert done.returncode != 0
     assert laptop.state()[:2] == (str(laptop.root / sha("a")), sha("b") + "\n")
+
+
+def test_previous_is_written_only_after_the_relink():
+    names = [t["name"] for t in yaml.safe_load((ROLE / "tasks" / "rollback.yml").read_text())]
+    assert names.index("Point the Moonlight symlink back at the previous release atomically") < (
+        names.index("Record the replaced release as previous")
+    )
+
+
+def test_a_failed_relink_keeps_previous_so_a_retry_rolls_back(laptop):
+    laptop.link.symlink_to(laptop.built(sha("a")))
+    laptop.built(sha("b"))
+    (laptop.root / "previous").write_text(sha("b") + "\n")
+    stuck = laptop.home / ".Moonlight.new"
+    stuck.mkdir()
+    (stuck / "keep").touch()
+    assert laptop.rollback().returncode != 0
+    assert laptop.state()[:2] == (str(laptop.root / sha("a")), sha("b") + "\n")
+    shutil.rmtree(stuck)
+    retry = laptop.rollback()
+    assert retry.returncode == 0, output(retry)
+    assert laptop.state()[:2] == (str(laptop.root / sha("b")), sha("a") + "\n")
+
+
+def test_rollback_without_a_user_manager_warns_that_nothing_was_stopped(laptop):
+    laptop.link.symlink_to(laptop.built(sha("a")))
+    laptop.built(sha("b"))
+    (laptop.root / "previous").write_text(sha("b") + "\n")
+    (laptop.tmp / "run" / "systemd" / "private").unlink()
+    done = laptop.rollback()
+    assert done.returncode == 0, output(done)
+    assert "moonlight-bot was not stopped and no X was sent" in output(done)
+    assert laptop.systemctl() == []
