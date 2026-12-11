@@ -17,10 +17,10 @@ def write(path, text):
         path.write_text(text, encoding="utf-8")
 
 
-def generate(root, metrics_text):
+def generate(root, metrics_text, later=()):
     root = Path(root)
     changes = report_process.parse_changes((root / "docs/plan.md").read_text(encoding="utf-8"))
-    report = report_data.build(report_data.read_rows(metrics_text), changes)
+    report = report_data.build(report_data.read_rows(metrics_text), changes, later)
     phases = {int(p): s for p, s in report["phases"].items()}
     write(root / "docs/report/quality.svg", report_charts.quality_chart(report["days"], changes))
     write(root / "docs/report/cost.svg", report_charts.cost_chart(phases))

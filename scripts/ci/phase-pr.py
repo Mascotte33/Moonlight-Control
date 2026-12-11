@@ -35,7 +35,7 @@ def derived_starts(phases):
         created = [
             i["created_at"]
             for i in members
-            if "pull_request" not in i and i["created_at"] > previous
+            if "pull_request" not in i and i.get("created_at", "") > previous
         ]
         if created:
             previous = min(created)
@@ -43,23 +43,10 @@ def derived_starts(phases):
     return starts
 
 
-def relabel(rows, starts):
-    out = []
-    for row in rows:
-        merged = row.get("merged_at")
-        if isinstance(merged, str):
-            phase = row.get("phase") or phase_of(merged)
-            for number, start in starts:
-                if merged >= start:
-                    phase = number
-            row = {**row, "phase": phase}
-        out.append(row)
-    return out
-
-
 def open_pr(root, repo, number, issue, phases, rows, closes, gh):
-    rows = relabel(rows, derived_starts(phases))
-    if not any(row.get("phase") == number for row in rows):
+    later = derived_starts(phases)
+    merged = [row["merged_at"] for row in rows if isinstance(row.get("merged_at"), str)]
+    if not any(phase_of(stamp, later) == number for stamp in merged):
         raise ValueError(f"no metrics row for phase {number}")
     branch = f"claude/issue-{issue}"
     title = f"Phase {number} close-out: report and README (#{issue})"
@@ -67,7 +54,8 @@ def open_pr(root, repo, number, issue, phases, rows, closes, gh):
         tree = Path(scratch) / "tree"
         git(root, "worktree", "add", "-q", "-b", branch, str(tree), "HEAD")
         try:
-            load_generator().generate(tree, "".join(json.dumps(r) + "\n" for r in rows))
+            text = "".join(json.dumps(r) + "\n" for r in rows)
+            load_generator().generate(tree, text, later)
             git(tree, "add", "-A")
             git(tree, *IDENTITY, "commit", "-q", "-m", title)
             git(tree, "push", "-q", "origin", branch)

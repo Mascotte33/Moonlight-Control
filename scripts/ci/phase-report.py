@@ -45,7 +45,7 @@ def cost_per_agent(token_rows):
 
 def aggregate(pr_rows, token_rows, by):
     key_pr = {
-        "phase": lambda r: r.get("phase") or phase_of(r["merged_at"]),
+        "phase": lambda r: phase_of(r["merged_at"]),
         "day": lambda r: r["merged_at"][:10],
     }
     key_tok = {"phase": lambda r: phase_of(moment(r)), "day": lambda r: moment(r)[:10]}

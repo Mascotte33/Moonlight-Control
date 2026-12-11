@@ -19,8 +19,8 @@ def read_rows(text):
     return rows
 
 
-def row_phase(row):
-    return row.get("phase") or phase_of(row["merged_at"])
+def row_phase(row, later=()):
+    return phase_of(row["merged_at"], later)
 
 
 def row_cost(row, role):
@@ -52,14 +52,15 @@ def grouped(rows, key):
     return dict(sorted(groups.items()))
 
 
-def by_phase(rows):
-    return {p: stats(g) for p, g in grouped(rows, row_phase).items()}
+def by_phase(rows, later=()):
+    groups = grouped(rows, lambda r: row_phase(r, later))
+    return {p: stats(g) for p, g in groups.items()}
 
 
-def by_day(rows):
+def by_day(rows, later=()):
     out = []
     for day, group in grouped(rows, lambda r: r["merged_at"][:10]).items():
-        out.append({"day": day, "phase": row_phase(group[0]), **stats(group)})
+        out.append({"day": day, "phase": row_phase(group[0], later), **stats(group)})
     return out
 
 
@@ -89,11 +90,11 @@ def comparison(phases):
     return [{"from": numbers[-2], "to": numbers[-1], "rows": table}]
 
 
-def build(rows, changes):
-    phases = by_phase(rows)
+def build(rows, changes, later=()):
+    phases = by_phase(rows, later)
     return {
         "phases": {str(p): s for p, s in phases.items()},
-        "days": by_day(rows),
+        "days": by_day(rows, later),
         "since": since(rows),
         "comparison": comparison(phases),
         "changes": changes,

@@ -11,7 +11,7 @@ issues, the `Phase close-out` workflow opens one `Phase N close-out` issue and t
 - `close-body` lists the `needs_retro` PRs without a lesson, and merged PRs that had no metrics row yet.
 - `close-report` the generated report files and README block go to branch `claude/issue-<n>` in a draft PR
   labelled `phase-close`. A phase newer than `PHASE_STARTS` starts at the creation time of its first issue,
-  applied to the rows at generation time. The PR says `Closes #<n>` unless a retro or a metrics row is
+  applied to the rows' `merged_at` for the report and the retro list; a stored `phase` is ignored. The PR says `Closes #<n>` unless a retro or a metrics row is
   outstanding, then `Refs #<n>`.
 - `close-ready` the postman's `ready-close-out.ps1` marks that draft ready under the owner's `gh` login, which
   starts CI, the tester and the reviewer (a `GITHUB_TOKEN` PR does not start them).
