@@ -10,6 +10,8 @@ errors on malformed input. Emulated so it is testable without hardware.
 - `fw-reject` unknown or malformed lines reply `ERR`.
 - `fw-release-on-stop` every bot stop, crash or watchdog kill sends `X` through `moonlight-release-inputs`
   (see [Bot service role](./infra-bot-service.md)).
+- `fw-release-before-flash` the flash script sends `X` and needs `OK` before the 1200-baud touch (see
+  [Firmware flash script](./firmware-flash.md)).
 
 ## How to get to it (user POV)
 
