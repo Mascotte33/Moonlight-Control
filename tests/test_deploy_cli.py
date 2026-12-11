@@ -7,14 +7,18 @@ import subprocess
 import sys
 import sysconfig
 import tempfile
+import threading
 import time
 import urllib.request
 from contextlib import ExitStack, contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
+from mlc.deploy.checks import failed_check, reported_live_mode
 from mlc.deploy.cli import run
+from mlc.deploy.hosts import Host
 
 TOKEN = secrets.token_urlsafe(32)
 STUB = """#!{python}
@@ -347,3 +351,73 @@ def test_entry_point_is_installed():
     )
     assert done.returncode == 0
     assert "{bot,agent,rollback}" in done.stdout
+
+
+def test_ansible_that_cannot_start_counts_as_a_failed_playbook(
+    tmp_path, agents, stubs, monkeypatch, capsys
+):
+    import mlc.deploy.ansible_run as ansible_run
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("ansible-playbook")
+
+    monkeypatch.setattr(ansible_run.subprocess, "run", missing)
+    assert deploy("bot", "v1", inventory(tmp_path, agents)) == 1
+    err = capsys.readouterr().err
+    assert "laptop2 failed check playbook: bot_release.yml exited 127" in err
+    assert "rollback exited 127" in err
+
+
+@contextmanager
+def odd_agent(replies):
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = replies[self.path]
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield Host("odd", "127.0.0.1", server.server_port)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(5)
+
+
+@pytest.mark.parametrize(
+    ("health", "state", "failure", "live"),
+    [
+        ("[]", "{}", "health: GET /health did not answer a JSON object", None),
+        ("not json", "{}", "health: GET /health failed", None),
+        ('{"agent": "ok"}', '{"status": "ok"}', "state: live_mode is None, not false", None),
+        ('{"agent": "ok"}', '{"status": "ok", "snapshot": []}', "live_mode is None", None),
+        ('{"agent": "ok"}', '{"status": "ok", "snapshot": {"bot": 1}}', "live_mode is None", None),
+        (
+            '{"agent": "ok"}',
+            '{"status": "ok", "snapshot": {"bot": {"live_mode": "false"}}}',
+            "live_mode is 'false'",
+            None,
+        ),
+        ('{"agent": "ok"}', '{"snapshot": {"bot": {"live_mode": false}}}', "status is None", False),
+        ('{"agent": "down"}', "{}", "health: agent is 'down'", None),
+    ],
+)
+def test_malformed_agent_replies_fail_the_check_without_crashing(health, state, failure, live):
+    with odd_agent({"/health": health, "/state": state}) as host:
+        assert failure in failed_check(host, TOKEN, 2)
+        assert reported_live_mode(host, TOKEN, 2) is live
+
+
+def test_inventory_that_is_not_a_mapping_exits_2(tmp_path, stubs, capsys):
+    inv = tmp_path / "inv.yml"
+    inv.write_text("- laptop1\n- laptop2\n")
+    assert deploy("bot", "v1", inv) == 2
+    assert "exactly one host in group 'canary'" in capsys.readouterr().err
+    assert stubs() == []
