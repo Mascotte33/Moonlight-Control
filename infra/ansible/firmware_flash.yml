@@ -1,0 +1,8 @@
+---
+- name: Flash a pinned Moonlight firmware hex onto the Leonardo with the bot stopped
+  hosts: "{{ target | default('laptops') }}"
+  become: true
+  serial: 1
+  max_fail_percentage: 0
+  roles:
+    - role: firmware_flash

@@ -1,0 +1,4 @@
+---
+firmware_flash_source: "{{ firmware_flash_hex | realpath }}"
+firmware_flash_dest: "{{ firmware_flash_dir }}/moonlight.hex"
+firmware_flash_runtime_dir: /run/user/{{ ansible_facts.getent_passwd[firmware_flash_user][1] }}

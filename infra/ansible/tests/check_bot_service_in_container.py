@@ -38,9 +38,8 @@ def wait_for(check, timeout: float = 20.0) -> bool:
 def prepare(name: str) -> None:
     on_laptop(name, "useradd", "-m", USER)
     on_laptop(name, "install", "-d", "-o", USER, "-g", USER, FW, "/opt/sim")
-    run(
-        ["docker", "cp", str(REPO / "src" / "mlc" / "sim" / "fake_arduino.py"), f"{name}:/opt/sim/"]
-    )
+    for module in ("fake_arduino.py", "leonardo_bootloader.py"):
+        run(["docker", "cp", str(REPO / "src" / "mlc" / "sim" / module), f"{name}:/opt/sim/"])
     on_laptop(name, "loginctl", "enable-linger", USER)
     uid = on_laptop(name, "id", "-u", USER).stdout.strip()
     if not wait_for(

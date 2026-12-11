@@ -1,0 +1,131 @@
+---
+- name: Refuse a run without a firmware hex
+  ansible.builtin.assert:
+    that:
+      - firmware_flash_hex | length > 0
+      - firmware_flash_hex == firmware_flash_hex | trim
+    fail_msg: pass -e firmware_hex=<path to the pinned .hex on this PC>
+    quiet: true
+
+- name: Read the firmware hex on the PC
+  ansible.builtin.stat:
+    path: "{{ firmware_flash_source }}"
+  delegate_to: localhost
+  become: false
+  register: firmware_flash_hex_stat
+
+- name: Refuse a missing firmware hex
+  ansible.builtin.assert:
+    that:
+      - firmware_flash_hex_stat.stat.exists
+      - firmware_flash_hex_stat.stat.isreg
+      - firmware_flash_hex_stat.stat.size > 0
+    fail_msg: "{{ firmware_flash_source }} is missing or empty; nothing changed"
+    quiet: true
+
+- name: Read avrdude on the machine
+  ansible.builtin.stat:
+    path: "{{ firmware_flash_avrdude }}"
+  register: firmware_flash_avrdude_stat
+
+- name: Refuse a machine without avrdude
+  ansible.builtin.assert:
+    that:
+      - firmware_flash_avrdude_stat.stat.exists
+      - firmware_flash_avrdude_stat.stat.executable
+    fail_msg: "{{ firmware_flash_avrdude }} is missing; install avrdude; nothing changed"
+    quiet: true
+
+- name: Look up the bot user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ firmware_flash_user }}"
+
+- name: Read whether the bot user's systemd manager runs
+  ansible.builtin.stat:
+    path: "{{ firmware_flash_runtime_dir }}/systemd/private"
+  register: firmware_flash_manager
+
+- name: Create the firmware and script directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ firmware_flash_dir }}"
+    - "{{ firmware_flash_script | dirname }}"
+
+- name: Copy the pinned firmware hex
+  ansible.builtin.copy:
+    src: "{{ firmware_flash_source }}"
+    dest: "{{ firmware_flash_dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the flash script
+  ansible.builtin.copy:
+    src: moonlight-firmware-flash.py
+    dest: "{{ firmware_flash_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Stop the bot so its unit releases all inputs
+  ansible.builtin.command:  # noqa: command-instead-of-module - the systemd module cannot reach another user's manager
+    argv:
+      - runuser
+      - --user={{ firmware_flash_user }}
+      - --
+      - env
+      - XDG_RUNTIME_DIR={{ firmware_flash_runtime_dir }}
+      - systemctl
+      - --user
+      - stop
+      - "{{ firmware_flash_service }}"
+  register: firmware_flash_stop
+  changed_when: firmware_flash_stop.rc == 0
+  failed_when: firmware_flash_stop.rc not in [0, 5]
+  when: firmware_flash_manager.stat.exists
+
+- name: Refuse to flash while the bot still runs
+  ansible.builtin.command:  # noqa: command-instead-of-module - the systemd module cannot reach another user's manager
+    argv:
+      - runuser
+      - --user={{ firmware_flash_user }}
+      - --
+      - env
+      - XDG_RUNTIME_DIR={{ firmware_flash_runtime_dir }}
+      - systemctl
+      - --user
+      - is-active
+      - "{{ firmware_flash_service }}"
+  register: firmware_flash_active
+  changed_when: false
+  failed_when: firmware_flash_active.stdout | trim in ['active', 'activating', 'deactivating', 'reloading']
+  when: firmware_flash_manager.stat.exists
+
+- name: Release inputs, flash through the bootloader and require PONG
+  ansible.builtin.command:
+    argv:
+      - "{{ firmware_flash_script }}"
+      - --port
+      - "{{ firmware_flash_port }}"
+      - --hex
+      - "{{ firmware_flash_dest }}"
+      - --avrdude
+      - "{{ firmware_flash_avrdude }}"
+      - --bootloader-glob
+      - "{{ firmware_flash_bootloader_glob }}"
+      - --bootloader-timeout
+      - "{{ firmware_flash_bootloader_timeout }}"
+      - --return-timeout
+      - "{{ firmware_flash_return_timeout }}"
+  register: firmware_flash_result
+  changed_when: firmware_flash_result.rc == 0
+
+- name: Show the flashed firmware
+  ansible.builtin.debug:
+    msg: "{{ firmware_flash_result.stdout }}"
