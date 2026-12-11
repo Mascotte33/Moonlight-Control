@@ -25,6 +25,8 @@ timing and tripped safety rules.
 
 - `GET /state` on the agent with `Authorization: Bearer <MLC_TOKEN>`.
 - `WS /ws/state` on the agent with the same header (the dashboard's live view).
+- `mlc-deploy` reads `/state` on every host: it refuses to run while one reports `live_mode` true, and a
+  host passes only with `status: ok` and `live_mode` false ([deploy](./deploy.md)).
 
 ## Driving it with mlc-verify
 
