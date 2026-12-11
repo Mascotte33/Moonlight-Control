@@ -127,3 +127,29 @@ def test_a_rollback_retried_after_a_failed_relink_still_reaches_previous(laptop)
     retry = laptop.rollback()
     assert retry.returncode == 0, output(retry)
     assert laptop.state()[:2] == (str(laptop.root / sha("b")), sha("a") + "\n")
+
+
+def test_a_failed_previous_write_after_the_relink_leaves_a_safe_state_and_a_retry_changes_nothing(
+    laptop,
+):
+    two_releases(laptop)
+    laptop.root.chmod(0o555)
+    try:
+        done = laptop.rollback()
+        assert done.returncode != 0
+        assert laptop.state()[:2] == (str(laptop.root / sha("b")), sha("b") + "\n")
+        retry = laptop.rollback()
+    finally:
+        laptop.root.chmod(0o755)
+    assert retry.returncode != 0
+    assert "not a sha other than the current release" in output(retry)
+    assert laptop.state()[:2] == (str(laptop.root / sha("b")), sha("b") + "\n")
+    assert not any(c.startswith(("start", "restart", "enable")) for c in laptop.systemctl())
+
+
+def test_rollback_with_a_running_user_manager_prints_no_warning(laptop):
+    two_releases(laptop)
+    done = laptop.rollback()
+    assert done.returncode == 0, output(done)
+    assert "WARNING" not in output(done)
+    assert laptop.systemctl()[0] == f"stop moonlight-bot {laptop.root / sha('a')}"
