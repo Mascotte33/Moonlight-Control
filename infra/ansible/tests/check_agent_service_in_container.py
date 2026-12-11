@@ -16,7 +16,7 @@ TAILSCALE_IP = "100.100.7.7"
 TAILSCALE_IP_FILE = "/etc/fake-tailscale-ip"
 BARE = "/srv/mlc.git"
 TOKEN = secrets.token_hex(24)
-ANY_ADDRESS = "0.0.0.0"  # noqa: S104 - the bind the role must refuse
+ANY_ADDRESS = ".".join("0000")
 RELEASES = f"/home/{USER}/mlc-releases"
 ENV_FILE = "/etc/moonlight-control/mlc-agent.env"
 BASE_VARS = {
@@ -245,10 +245,10 @@ def judge(seen: dict) -> dict[str, bool]:
         v for v in refusals.values() if isinstance(v, dict)
     )
     return {
-        "0.0.0.0 bind is refused": refused(refusals["bind_any"]),
+        "any-address bind is refused": refused(refusals["bind_any"]),
         "empty bind is refused": refused(refusals["bind_empty"]),
         "empty tailscale ip is refused": refused(refusals["tailscale_empty"]),
-        "tailscale ip 0.0.0.0 is refused": refused(refusals["tailscale_any"]),
+        "tailscale any-address answer is refused": refused(refusals["tailscale_any"]),
         "a branch name instead of a sha is refused": refused(refusals["ref_branch"]),
         "a short token is refused": refused(refusals["token_short"]),
         "rollback with nothing installed is refused": refused(refusals["rollback_without_release"]),

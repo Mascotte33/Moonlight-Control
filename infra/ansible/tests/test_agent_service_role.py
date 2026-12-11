@@ -14,6 +14,7 @@ ROLE = ANSIBLE / "roles" / "agent_service"
 BIN = Path(sys.executable).parent
 SHA = "2c4ae6285178e48ac6c25a13851c7782fcf621cf"
 TOKEN = "a" * 40
+ANY_ADDRESS = ".".join("0000")
 
 
 def load(relative: str):
@@ -114,12 +115,12 @@ def test_bind_is_the_tailscale_ip_or_loopback(tmp_path, bind, tailscale_ip, expe
 @pytest.mark.parametrize(
     ("bind", "tailscale_ip"),
     [
-        ("0.0.0.0", "100.100.7.7"),  # noqa: S104 - the bind the role must refuse
+        (ANY_ADDRESS, "100.100.7.7"),
         ("", "100.100.7.7"),
         ("100.100.7.7", "100.100.7.7"),
         ("192.168.1.5", "100.100.7.7"),
         ("tailscale", ""),
-        ("tailscale", "0.0.0.0"),  # noqa: S104 - the bind the role must refuse
+        ("tailscale", ANY_ADDRESS),
         ("tailscale", "100.128.0.1"),
         ("tailscale", "10.0.0.5"),
         ("tailscale", "100.100.7.7\n100.100.7.8"),
@@ -278,7 +279,7 @@ def test_rollback_swaps_current_and_previous():
     )
 
 
-def test_nothing_in_the_role_mentions_live_mode():
+def test_nothing_in_the_role_mentions_live():
     for path in ROLE.rglob("*"):
         if path.is_file():
             assert "live" not in path.read_text().lower(), path

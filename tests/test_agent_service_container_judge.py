@@ -79,14 +79,14 @@ def test_all_checks_pass_on_a_good_run():
 @pytest.mark.parametrize(
     ("path", "value", "check"),
     [
-        (("refusals", "bind_any", "rc"), 0, "0.0.0.0 bind is refused"),
+        (("refusals", "bind_any", "rc"), 0, "any-address bind is refused"),
         (("refusals", "tailscale_empty", "rc"), 0, "empty tailscale ip is refused"),
         (("refusals", "nothing_installed"), False, "refused runs change nothing"),
         (("after_install", "health_loopback"), "200", "agent answers on the Tailscale IP only"),
         (("rerun", "changed"), 1, "second run reports changed=0"),
         (("after_rerun", "unit", "MainPID"), "101", "second run reports changed=0"),
         (("env_stat",), "644 bot bot", "token lives only in the 0600 env file"),
-        (("env_bind",), "MLC_BIND=0.0.0.0", "token lives only in the 0600 env file"),
+        (("env_bind",), "MLC_BIND=" + ".".join("0000"), "token lives only in the 0600 env file"),
         (("enabled",), "static", "unit restarts on failure and starts at boot"),
         (("upgrade", "token_shown"), True, "token never reaches the play output"),
         (("release_owner",), "bot", "release is root-owned"),

@@ -55,7 +55,7 @@ Preconditions:
   answers, a branch ref, a short token, a rollback with nothing installed), the install, a rerun, an
   upgrade to the child sha, a rollback, and `kill -9` of the agent. Evidence goes to
   `.verify-evidence/ansible-<ts>/<name>/`: `report.json` (recaps, link targets, unit states, `/health` on
-  the Tailscale IP and on 127.0.0.1, the agent's cwd, env file mode) and `summary.txt`. All 18 checks
+  the Tailscale IP and on 127.0.0.1, the agent's cwd, env file mode) and `summary.txt`. All 18 checks (`any-address` is 0.0.0.0)
   must `PASS`.
 - **Guards alone.** `uv run pytest -q infra/ansible/tests/test_agent_service_role.py` runs the bind,
   ref and token tasks with a fake `tailscale` (no Docker) and checks the role files.
