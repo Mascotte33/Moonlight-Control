@@ -145,8 +145,8 @@ def wait_for_pong(port: str, timeout: float) -> int:
             seen = True
             try:
                 last = ping(port)
-            except OSError as error:
-                last = error.strerror.encode()
+            except (OSError, termios.error) as error:
+                last = str(error.args[-1]).encode()
             if last == b"PONG":
                 return 0
         time.sleep(POLL_S)
