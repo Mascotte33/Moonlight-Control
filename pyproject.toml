@@ -31,7 +31,7 @@ mlc-fake-bot = "mlc.sim.fake_bot:main"
 mlc-fake-arduino = "mlc.sim.fake_arduino:main"
 mlc-agent = "mlc.agent.app:main"
 mlc-hil-smoke = "mlc.hil.smoke:main"
-mlc-contract-check = "mlc.conformance.cli:run"
+mlc-contract-check = "mlc.conformance.entry:run"
 mlc-power = "mlc.power.cli:main"
 mlc-deploy = "mlc.deploy.cli:main"
 

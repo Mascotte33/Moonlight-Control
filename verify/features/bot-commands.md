@@ -15,6 +15,9 @@ A user controls the bot only through commands on its socket; every stop path rel
 - `contract-check` `mlc-contract-check` runs every command and state check against a running bot,
   prints one `PASS`/`FAIL` line per check, exits 0 only if all pass and leaves the bot paused on every
   exit path (Ctrl-C included). It sends no command once any snapshot shows `live_mode: true`.
+- `contract-check-sigterm` SIGTERM exits 143 with the bot paused from the moment the checker's own code
+  starts (the handler is installed before zmq loads); a SIGTERM that lands before the first check runs
+  skips every check and only sends the final pause.
 - `contract-check-resume` an accepted `resume` passes when the bot reaches `running`. If a safety rule
   trips before that, a second `resume` must be refused (or reach `running`). A refusal passes only if a
   fresh `get_snapshot` shows a tripped rule.
@@ -51,6 +54,9 @@ Preconditions:
 - **Contract check.** Launch with a dead-man value: `mlc-verify launch hunt 2`. Run
   `mlc-verify contract contract-check-hunt`, then `mlc-verify cmd get_snapshot after-contract`.
   `exit` is 0, every line is `PASS` (including `dead-man: silent 2 s`), and the bot is `paused`.
+- **Contract check, early SIGTERM.** Launch `hunt`, `resume`, start `.venv/bin/mlc-contract-check` with this
+  run's endpoints and SIGTERM it 10-300 ms later. `exit` is 143, output is `TERMINATED` then
+  `PASS  final pause`, and `get_snapshot` shows `paused`.
 - **Contract check, tripped bot.** Launch `black_frame`, run `mlc-verify contract contract-check-black-frame`.
   `exit` is 0; the resume line passes because the refusal comes with a tripped rule.
 - **Agent command.** Launch `hunt`. Run `mlc-verify post /command '{"cmd":"pause"}' agent-pause`, wait
