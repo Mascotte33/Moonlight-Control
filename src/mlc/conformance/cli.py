@@ -8,7 +8,7 @@ import zmq
 
 from mlc.conformance.checks import suite
 from mlc.conformance.client import BotClient, CheckFailed, LiveModeOn
-from mlc.conformance.entry import terminated_early
+from mlc.conformance.early_term import terminated_early
 from mlc.sim.fake_bot import default_runtime_dir
 
 INTERRUPTED = 130

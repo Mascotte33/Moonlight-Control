@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from conformance_bot import StubBot
 
-from mlc.conformance import cli, entry
+from mlc.conformance import cli, early_term
 
 BIN = Path(sys.executable).parent
 
@@ -31,10 +31,10 @@ def pending_sigterm(*argv: str) -> subprocess.CompletedProcess:
 
 @pytest.fixture
 def recorder():
-    previous = signal.signal(signal.SIGTERM, entry._record)
-    entry._received.clear()
+    previous = signal.signal(signal.SIGTERM, early_term._record)
+    early_term._received.clear()
     yield
-    entry._received.clear()
+    early_term._received.clear()
     signal.signal(signal.SIGTERM, previous)
 
 
@@ -72,7 +72,7 @@ def test_sigterm_during_client_setup_runs_no_check_and_only_pauses(
     assert out.splitlines() == ["TERMINATED", "PASS  final pause: bot left paused"], out
     assert stub.commands() == ["pause"]
     assert stub.bot.state == "paused"
-    assert signal.getsignal(signal.SIGTERM) is entry._record
+    assert signal.getsignal(signal.SIGTERM) is early_term._record
 
 
 def test_pending_sigterm_with_no_bot_does_not_claim_143(ipc_root):

@@ -1,15 +1,7 @@
 import signal
 import sys
 
-_received: list[int] = []
-
-
-def _record(signum: int, frame: object) -> None:
-    _received.append(signum)
-
-
-def terminated_early() -> bool:
-    return bool(_received)
+from mlc.conformance.early_term import _record
 
 
 def run() -> None:
