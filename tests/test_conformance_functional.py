@@ -152,6 +152,24 @@ def test_sigterm_at_any_point_exits_143_and_leaves_bot_paused(bot, delay):
     assert bot_state(args) == "paused"
 
 
+def test_sigterm_before_startup_exits_143_and_leaves_bot_paused(bot):
+    args, _ = bot("--scenario", "hunt")
+    proc = subprocess.Popen(  # noqa: S603
+        [BIN / "mlc-contract-check", *args, "--timeout", "2"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM}),  # noqa: PLW1509
+    )
+    proc.send_signal(signal.SIGTERM)
+    out, err = proc.communicate(timeout=30)
+    assert proc.returncode == 143, out + err
+    assert "TERMINATED" in out and "PASS  final pause: bot left paused" in out, out
+    assert "PASS  " not in out.replace("PASS  final pause", ""), out
+    assert "Traceback" not in out + err
+    assert bot_state(args) == "paused"
+
+
 def test_second_sigterm_during_unconfirmed_final_pause_exits_3(ipc_root):
     proc = check(endpoints(ipc_root), "--timeout", "1")
     time.sleep(0.4)

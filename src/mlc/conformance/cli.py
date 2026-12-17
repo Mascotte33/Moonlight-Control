@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import argparse
 import signal
-import sys
 from pathlib import Path
 
 import zmq
 
 from mlc.conformance.checks import suite
 from mlc.conformance.client import BotClient, CheckFailed, LiveModeOn
+from mlc.conformance.entry import terminated_early
 from mlc.sim.fake_bot import default_runtime_dir
 
 INTERRUPTED = 130
@@ -74,10 +74,13 @@ def main(argv: list[str] | None = None) -> int:
     except zmq.ZMQError as exc:
         print(f"FAIL  endpoints: {exc}; no command sent", flush=True)
         return 2
-    previous_term = signal.signal(signal.SIGTERM, _terminate)
+    previous_term = signal.getsignal(signal.SIGTERM)
     failed = 0
     code = 0
     try:
+        signal.signal(signal.SIGTERM, _terminate)
+        if terminated_early():
+            raise Terminated
         for index, (name, check) in enumerate(suite(args.pc_silent_after)):
             try:
                 check(client)
@@ -108,7 +111,3 @@ def main(argv: list[str] | None = None) -> int:
         failed += 1
     print(f"{'FAIL' if failed else 'PASS'}  {failed} check(s) failed", flush=True)
     return 1 if failed else 0
-
-
-def run() -> None:
-    sys.exit(main())
