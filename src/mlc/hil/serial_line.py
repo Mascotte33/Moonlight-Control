@@ -7,6 +7,10 @@ import time
 import tty
 from pathlib import Path
 
+# The Leonardo's USB CDC can deliver a reply queued before open a few ms after the port opens.
+SETTLE_S = 0.2
+DRAIN_MAX_S = 1.0
+
 
 class SerialTimeoutError(RuntimeError):
     pass
@@ -24,8 +28,25 @@ class SerialLine:
         attrs[4] = attrs[5] = termios.B115200
         termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
         termios.tcflush(self.fd, termios.TCIOFLUSH)
+        self.settled = False
+
+    def discard_stale(self) -> bytes:
+        quiet_s = 0.0 if self.settled else SETTLE_S
+        self.settled = True
+        deadline = time.monotonic() + DRAIN_MAX_S
+        dropped = b""
+        while time.monotonic() < deadline:
+            ready, _, _ = select.select([self.fd], [], [], quiet_s)
+            if not ready:
+                break
+            chunk = os.read(self.fd, 1024)
+            if not chunk:
+                break
+            dropped += chunk
+        return dropped
 
     def exchange(self, line: str) -> str:
+        self.discard_stale()
         os.write(self.fd, (line + "\n").encode())
         deadline = time.monotonic() + self.timeout_s
         buf = b""
