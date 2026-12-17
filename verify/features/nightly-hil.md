@@ -13,6 +13,9 @@ a malformed probe and `X` (release all). It never sends game input.
   unlocked X11 session exists (bot not blind).
 - `hil-firmware-smoke` `X`→`OK`, `P`→`PONG`, `Q`→`ERR`, `X`→`OK`; any failure stops the run and still sends
   a final `X`.
+- `hil-stale-reply` bytes already waiting on the port are discarded before every command, and the first
+  command waits 0.2 s of quiet first, so a stale `OK` cannot shift every reply by one. The discard stops
+  after 1 s of noise and never blocks the write, so `X` still goes out.
 - `hil-release-on-exit` every exit path (normal, exception, Ctrl-C, SIGTERM) sends `X` before the port
   closes; the interrupt is re-raised after the release, so the run still fails.
 - `hil-dashboard-served` after the firmware smoke, `python -m mlc.hil.dashboard_check` checks that the
@@ -45,6 +48,10 @@ Preconditions:
   port with no agent it exits 1.
 - **Loopback only.** `mlc-verify hil hil-loopback false http://0.0.0.0:8787`. `exit=1` with
   `agent must be on 127.0.0.1` before any check.
+- **Stale reply discarded.** Open a pty, start `mlc-hil-smoke --port <pty>` (token and
+  `MLC_LIVE_MODE=false` set), wait until the slave is raw (`ECHO` cleared), write `OK\r\n` on the master,
+  then answer with `FirmwareEmulator`. Replies are `OK PONG ERR OK`, `released: True`, exit 0. On main
+  the same run prints `> P < OK (want PONG)`, `> X < PONG (want OK)`, `released: False`.
 - **Workflow lint.** `uv run actionlint .github/workflows/nightly-hil.yml` exits 0.
 - **Missing report fails.** After `hil-loopback` (no report written), the `Require smoke report` command
   `test -s <out>/hil-smoke.json` exits 1; after `hil-smoke` it exits 0.
