@@ -7,7 +7,7 @@ import time
 import tty
 from pathlib import Path
 
-# The Leonardo's USB CDC can deliver a reply queued before open a few ms after the port opens.
+# tcflush clears only the host's buffer; bytes still in flight from the board land after it.
 SETTLE_S = 0.2
 DRAIN_MAX_S = 1.0
 
