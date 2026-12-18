@@ -24,9 +24,20 @@ LINK = f"{HOME}/Moonlight"
 BARE = "/opt/moonlight.git"
 PWNED = f"{HOME}/pwned"
 UNIT = "moonlight-bot.service"
+BUILD_TASK = "Check out the release and sync its environment"
 PYPROJECT = """[project]
 name = "moonlight-fake"
 version = "{version}"
+requires-python = ">=3.12"
+dependencies = []
+"""
+NOLOCK_PYPROJECT = """[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "moonlight-fake"
+version = "0"
 requires-python = ">=3.12"
 dependencies = []
 """
@@ -58,6 +69,12 @@ def make_repo(work: Path) -> tuple[Path, list[str]]:
         git(src, "commit", "-q", "-m", f"v{version}")
         git(src, "tag", "-a", f"v{version}", "-m", f"v{version}")
         shas.append(git(src, "rev-parse", "HEAD"))
+    git(src, "switch", "-q", "-c", "nolock")
+    git(src, "rm", "-q", "uv.lock")
+    (src / "pyproject.toml").write_text(NOLOCK_PYPROJECT)
+    git(src, "commit", "-q", "-am", "moonlight layout without uv.lock")
+    git(src, "tag", "-a", "nolock", "-m", "nolock")
+    git(src, "switch", "-q", "main")
     git(work, "clone", "-q", "--bare", str(src), "bare.git")
     return work / "bare.git", shas
 
@@ -169,6 +186,8 @@ def exercise(name: str, bare: Path, shas: list[str]) -> dict:
     seen["v1"] = release(name, "v1", bot_running=True)
     seen["v1_again"] = release(name, "v1", bot_running=False)
     seen["v2"] = release(name, shas[1], bot_running=True)
+    seen["nolock"] = release(name, "nolock", bot_running=True)
+    user_systemctl(name, "stop", UNIT)
     seen["v3"] = release(name, "v3", bot_running=False)
     seen["v4"] = release(name, "v4", bot_running=False)
     seen["rollback"] = release(name, seen["v4"]["previous"], bot_running=True)
@@ -204,6 +223,7 @@ def judge(seen: dict, shas: list[str]) -> dict[str, bool]:
     refused = seen["refused"]
     after = seen["after_refused"]
     flag, again = seen["flag_rollback"], seen["flag_rollback_again"]
+    nolock = seen["nolock"]
     switches = [v1, v2, back]
     return {
         "bot_service is installed": seen["bot_service_install"]["rc"] == 0,
@@ -232,6 +252,14 @@ def judge(seen: dict, shas: list[str]) -> dict[str, bool]:
         and v1["venv_cfg"] == f"{ROOT}/{shas[0]}/.venv/pyvenv.cfg",
         "a full sha installs and links the release": v2["run"]["rc"] == 0
         and v2["link"] == f"{ROOT}/{shas[1]}",
+        "a ref without uv.lock changes nothing": nolock["run"]["rc"] != 0
+        and any("has no uv.lock" in line for line in nolock["run"]["failed"])
+        and BUILD_TASK in nolock["run"]["last_task"]
+        and nolock["bot_was_active"]
+        and nolock["bot"] == "active"
+        and nolock["new_serial"] == []
+        and nolock["link"] == f"{ROOT}/{shas[1]}"
+        and nolock["releases"] == v2["releases"],
         "a second run with the same ref changes nothing": v1_again["run"]["rc"] == 0
         and v1_again["run"]["changed"] == 0
         and v1_again["new_serial"] == [],
