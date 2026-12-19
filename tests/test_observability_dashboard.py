@@ -60,7 +60,8 @@ def test_table_has_every_fleet_column_and_alert_list_exists():
     kinds = {p["type"] for p in dash["panels"]}
     assert kinds == {"table", "alertlist"}
     table = next(p for p in dash["panels"] if p["type"] == "table")
-    renamed = set(table["transformations"][1]["options"]["renameByName"].values())
+    organize = next(t for t in table["transformations"] if t["id"] == "organize")
+    renamed = set(organize["options"]["renameByName"].values())
     assert {
         "Host",
         "Bot status",

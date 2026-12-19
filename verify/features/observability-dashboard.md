@@ -22,7 +22,7 @@ Preconditions: none; this is static configuration, checked without Grafana.
 
 - `uv run pytest -q tests/test_observability_dashboard.py` passes (valid JSON, allowed metrics only, no host, data source uid matches).
 - `python3 -c "import json;json.load(open('infra/observability/grafana/dashboards/fleet.json'))"` exits 0.
-- `mlc-verify launch hunt`, then `mlc-verify http /health dashboard-health` (`ok`) confirms the agent the metrics come from is up.
+- Once #312 lands: `mlc-verify launch hunt`, then scrape the agent `/metrics` and grep it for every metric name in `fleet.json`.
 
 ## Gotchas
 
