@@ -7,7 +7,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_price import cost_usd  # noqa: E402 - sibling script, not a package
 
-ROLE_EFFORT = {"lead": "medium", "builder": "high"}
+EFFORT_PATTERN = re.compile(r"--effort (\w+)")
+LAUNCH_SCRIPTS = {"builder": "start-builder.ps1"}
+LEAD_EFFORT = "medium"
 QUIET_SECONDS = 3600
 ISSUE_PATTERN = re.compile(r"[Ii]ssue (Moonlight)?#(\d+)")
 OTHER_REPO = "Mascotte33/Moonlight"
@@ -28,6 +30,17 @@ def is_finished(session, now):
     return now - session["mtime"] >= QUIET_SECONDS
 
 
+def launch_effort(role):
+    if role == "lead":
+        return LEAD_EFFORT
+    try:
+        text = (Path(__file__).resolve().parent / LAUNCH_SCRIPTS[role]).read_text(encoding="utf-8")
+    except (KeyError, OSError):
+        return None
+    found = EFFORT_PATTERN.search(text)
+    return found.group(1) if found else None
+
+
 def transcript_row(role, session):
     issue = None if role == "lead" else ISSUE_PATTERN.search(session["prompt"])
     stamp = ended_at(session)
@@ -39,7 +52,7 @@ def transcript_row(role, session):
         "issue": int(issue.group(2)) if issue else None,
         "pr": None,
         "model": session["model"],
-        "effort": ROLE_EFFORT[role],
+        "effort": launch_effort(role),
         "turns": session["turns"],
         "tokens": session["tokens"],
         "cache_read_tokens": session["cache_read_tokens"],

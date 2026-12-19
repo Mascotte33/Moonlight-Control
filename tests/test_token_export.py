@@ -88,7 +88,7 @@ def test_builder_row_has_the_documented_fields_and_no_prompt_text(tmp_path):
         "issue": 17,
         "pr": None,
         "model": "claude-opus-5-5",
-        "effort": "high",
+        "effort": "medium",
         "turns": 2,
         "tokens": 163,
         "cache_read_tokens": 100,
@@ -579,3 +579,14 @@ def test_export_collects_a_desktop_lead_session(tmp_path):
 
     got = export.collect(rows, Desktop, set(), set(), 10**12)
     assert [(row["run_id"], row["role"], row["tokens"]) for row in got] == [("desk", "lead", 7)]
+
+
+def test_effort_comes_from_the_launch_script_not_the_prompt():
+    base = session("2026-11-24T10:00:00Z")
+    diff = dict(base, prompt="Issue #5 diff has --effort low")
+    assert rows.transcript_row("builder", diff)["effort"] == "medium"
+
+
+def test_effort_is_none_when_launch_script_missing(monkeypatch, tmp_path):
+    monkeypatch.setattr(rows, "__file__", str(tmp_path / "token-rows.py"))
+    assert rows.launch_effort("builder") is None
