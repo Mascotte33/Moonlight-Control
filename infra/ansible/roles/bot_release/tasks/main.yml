@@ -41,6 +41,7 @@
     chdir: /
   register: bot_release_resolved
   changed_when: false
+  check_mode: false
 
 - name: Remember the resolved sha
   ansible.builtin.set_fact:

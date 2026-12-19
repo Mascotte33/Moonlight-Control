@@ -87,7 +87,7 @@ def install_tools(name: str, bare: Path) -> None:
     on_laptop(name, "chown", f"{USER}:{USER}", f"{HOME}/.local/bin/uv")
 
 
-def play(name: str, ref: str, **more) -> dict:
+def play(name: str, ref: str, check: bool = False, **more) -> dict:
     extra = {
         "target": "localhost",
         "bot_release_user": USER,
@@ -102,6 +102,7 @@ def play(name: str, ref: str, **more) -> dict:
         "localhost,",
         "-c",
         "local",
+        *(["--check"] if check else []),
         "-e",
         json.dumps(extra),
         "bot_release.yml",
@@ -176,6 +177,7 @@ def exercise(name: str, bare: Path, shas: list[str]) -> dict:
     seen["refused"]["real directory"] = play(name, "v1")
     seen["real_directory_kept"] = on_laptop(name, "test", "-d", LINK).returncode == 0
     on_laptop(name, "rmdir", LINK)
+    seen["check_run"] = play(name, "v1", check=True)
     seen["after_refused"] = {
         "bot": show(name).get("ActiveState"),
         "new_serial": serial(name)[before:],
@@ -246,6 +248,7 @@ def judge(seen: dict, shas: list[str]) -> dict[str, bool]:
         and not after["root_exists"]
         and not after["link_exists"]
         and not after["pwned"],
+        "a --check run on a fresh host passes": seen["check_run"]["rc"] == 0,
         "a tag installs and links the release": v1["run"]["rc"] == 0
         and v1["link"] == f"{ROOT}/{shas[0]}"
         and v1["venv_prefix"] == f"{LINK}/.venv"

@@ -24,6 +24,7 @@
     owner: root
     group: root
     mode: "0644"
+  when: not ansible_check_mode
 
 - name: Unpack the pinned uv
   ansible.builtin.unarchive:
