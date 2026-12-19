@@ -27,6 +27,9 @@ with open(os.environ["STUB_LOG"], "a") as log:
     log.write(json.dumps([os.path.basename(sys.argv[0]), *sys.argv[1:]]) + "\\n")
 fail = os.environ.get("STUB_FAIL_DEPLOY", "")
 rollback = any("_rollback" in arg for arg in sys.argv)
+bad = os.environ.get("STUB_FAIL_ROLLBACK", "")
+if rollback and bad and bad in sys.argv:
+    sys.exit(4)
 sys.exit(3 if fail and fail in sys.argv and not rollback else 0)
 """
 
@@ -136,6 +139,7 @@ def stubs(tmp_path, monkeypatch):
     monkeypatch.setenv("STUB_LOG", str(log))
     monkeypatch.setenv("MLC_TOKEN", TOKEN)
     monkeypatch.delenv("STUB_FAIL_DEPLOY", raising=False)
+    monkeypatch.delenv("STUB_FAIL_ROLLBACK", raising=False)
 
     def calls():
         if not log.exists():
@@ -220,6 +224,39 @@ def test_canary_failure_rolls_back_the_canary_and_touches_nothing_else(
     err = capsys.readouterr().err
     assert "laptop2 failed check health" in err
     assert "rolled back" in err
+
+
+def test_agent_deploy_passes_when_the_bot_is_not_running(tmp_path, agents, stubs):
+    inv = inventory(tmp_path, agents, laptop2="nobot")
+    assert deploy("agent", "d" * 40, inv, "--check-timeout", "5") == 0
+    assert ("rollback", "agent_service.yml", "laptop2") not in summary(stubs())
+
+
+def test_agent_check_without_bot_still_needs_a_healthy_agent(tmp_path, agents, stubs, capsys):
+    inv = inventory(tmp_path, agents, laptop2="dead")
+    assert deploy("agent", "d" * 40, inv, "--check-timeout", "1.5") == 1
+    assert "laptop2 failed check health" in capsys.readouterr().err
+
+
+def test_agent_check_still_refuses_a_running_bot_in_live_mode(agents):
+    host = Host("laptop1", "127.0.0.1", agents["live"])
+    assert "live_mode is True" in failed_check(host, TOKEN, 2, bot_optional=True)
+
+
+def test_bot_deploy_still_fails_when_the_bot_is_not_running():
+    host = Host("laptop1", "127.0.0.1", 1)
+    assert failed_check(host, TOKEN, 1, bot_optional=False).startswith("health:")
+
+
+def test_first_install_failure_reports_one_error_and_names_the_state(
+    tmp_path, agents, stubs, monkeypatch, capsys
+):
+    monkeypatch.setenv("STUB_FAIL_ROLLBACK", "laptop2")
+    inv = inventory(tmp_path, agents, laptop2="dead")
+    assert deploy("agent", "e" * 40, inv, "--check-timeout", "1.5") == 1
+    err = capsys.readouterr().err.strip().splitlines()
+    assert len([line for line in err if "mlc-deploy:" in line]) == 1
+    assert "rollback exited 4, so the new release stays installed" in err[-1]
 
 
 def test_later_host_failure_rolls_back_that_host_and_stops(tmp_path, agents, stubs, capsys):
