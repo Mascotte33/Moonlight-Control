@@ -31,6 +31,16 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q -n auto
+  observability:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: >-
+          docker run --rm -v "$PWD/infra/observability:/w:ro" -w /w
+          docker:28.5.1-cli@sha256:9190b0613792e658a7783cf14b2d5ace5941bb68ede7276922ea36ee457d76ad
+          docker compose --env-file .env.example config -q
   ansible:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
