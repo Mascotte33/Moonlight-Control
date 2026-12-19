@@ -18,7 +18,7 @@ IMAGE = (
     "prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996"
 )
 OBS = Path(__file__).resolve().parents[2] / "infra" / "observability"
-TOKEN_IN_CONTAINER = "/run/secrets/mlc-agent-token"  # noqa: S105 - a path, not a token
+TOKEN_IN_CONTAINER = "/run/secrets/agent_token"  # noqa: S105 - a path, not a token
 
 
 def docker(*args: str) -> subprocess.CompletedProcess[str]:
