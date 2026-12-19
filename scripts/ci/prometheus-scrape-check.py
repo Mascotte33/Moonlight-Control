@@ -42,6 +42,8 @@ def mounts(work: Path) -> list[str]:
         "-v",
         f"{work / 'targets'}:/etc/prometheus/targets:ro",
         "-v",
+        f"{OBS / 'rules'}:/etc/prometheus/rules:ro",
+        "-v",
         f"{work / 'token'}:{TOKEN_IN_CONTAINER}:ro",
     ]
 
@@ -123,6 +125,19 @@ def main() -> int:
         print(check.stdout + check.stderr)
         if check.returncode:
             return 1
+        for label, argv in (
+            ("promtool-rules", ["check", "rules", "/etc/prometheus/rules/mlc.yml"]),
+            ("promtool-rules-test", ["test", "rules", "/etc/prometheus/rules/mlc.test.yml"]),
+        ):
+            rules = docker("run", "--rm", *mounts(work), "--entrypoint", "promtool", IMAGE, *argv)
+            save(
+                args.out,
+                label,
+                {"rc": rules.returncode, "stdout": rules.stdout, "stderr": rules.stderr},
+            )
+            print(rules.stdout + rules.stderr)
+            if rules.returncode:
+                return 1
         port = free_port()
         base = f"http://127.0.0.1:{port}"
         started = docker(

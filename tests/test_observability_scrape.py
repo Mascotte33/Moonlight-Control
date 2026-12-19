@@ -112,6 +112,8 @@ def test_no_token_like_value_under_observability():
         "alertmanager.yml",
         "compose.yml",
         "prometheus.yml",
+        "rules/mlc.test.yml",
+        "rules/mlc.yml",
         "targets/agents.json",
     ]
     for path in files:

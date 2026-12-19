@@ -1,0 +1,362 @@
+rule_files:
+  - mlc.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: MlcAgentDown fires after its for and not before
+    interval: 15s
+    input_series:
+      - series: 'up{job="mlc-agent",worker="w1"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: MlcAgentDown
+        exp_alerts: []
+      - eval_time: 75s
+        alertname: MlcAgentDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              host: w1
+              job: mlc-agent
+              worker: w1
+            exp_annotations:
+              summary: "agent down on w1"
+  - name: MlcAgentDown stays quiet when healthy
+    interval: 15s
+    input_series:
+      - series: 'up{job="mlc-agent",worker="w1"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: MlcAgentDown
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: MlcAgentDown
+        exp_alerts: []
+  - name: MlcAgentDown resets when the condition clears before its for
+    interval: 15s
+    input_series:
+      - series: 'up{job="mlc-agent",worker="w1"}'
+        values: '0 0 1+0x20'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MlcAgentDown
+        exp_alerts: []
+  - name: MlcBotStale fires after its for and not before
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_status{status="stale", worker="w1"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: MlcBotStale
+        exp_alerts: []
+      - eval_time: 75s
+        alertname: MlcBotStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: w1
+              status: stale
+              worker: w1
+            exp_annotations:
+              summary: "bot state file is stale on w1"
+  - name: MlcBotStale stays quiet when healthy
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_status{status="stale", worker="w1"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: MlcBotStale
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: MlcBotStale
+        exp_alerts: []
+  - name: MlcBotStale resets when the condition clears before its for
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_status{status="stale", worker="w1"}'
+        values: '1 1 0+0x20'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MlcBotStale
+        exp_alerts: []
+  - name: MlcNoBot fires after its for and not before
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_status{status="no_bot", worker="w1"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: MlcNoBot
+        exp_alerts: []
+      - eval_time: 75s
+        alertname: MlcNoBot
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: w1
+              status: no_bot
+              worker: w1
+            exp_annotations:
+              summary: "no bot state file on w1"
+  - name: MlcNoBot stays quiet when healthy
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_status{status="no_bot", worker="w1"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: MlcNoBot
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: MlcNoBot
+        exp_alerts: []
+  - name: MlcNoBot resets when the condition clears before its for
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_status{status="no_bot", worker="w1"}'
+        values: '1 1 0+0x20'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MlcNoBot
+        exp_alerts: []
+  - name: MlcBotInvalid fires after its for and not before
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_status{status="invalid", worker="w1"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: MlcBotInvalid
+        exp_alerts: []
+      - eval_time: 75s
+        alertname: MlcBotInvalid
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: w1
+              status: invalid
+              worker: w1
+            exp_annotations:
+              summary: "bot state file is invalid on w1"
+  - name: MlcBotInvalid stays quiet when healthy
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_status{status="invalid", worker="w1"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: MlcBotInvalid
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: MlcBotInvalid
+        exp_alerts: []
+  - name: MlcBotInvalid resets when the condition clears before its for
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_status{status="invalid", worker="w1"}'
+        values: '1 1 0+0x20'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MlcBotInvalid
+        exp_alerts: []
+  - name: MlcBotUnreadable fires after its for and not before
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_status{status="unreadable", worker="w1"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: MlcBotUnreadable
+        exp_alerts: []
+      - eval_time: 75s
+        alertname: MlcBotUnreadable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: w1
+              status: unreadable
+              worker: w1
+            exp_annotations:
+              summary: "bot state file is unreadable on w1"
+  - name: MlcBotUnreadable stays quiet when healthy
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_status{status="unreadable", worker="w1"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: MlcBotUnreadable
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: MlcBotUnreadable
+        exp_alerts: []
+  - name: MlcBotUnreadable resets when the condition clears before its for
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_status{status="unreadable", worker="w1"}'
+        values: '1 1 0+0x20'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MlcBotUnreadable
+        exp_alerts: []
+  - name: MlcBotError fires after its for and not before
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_state{state="error", worker="w1"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: MlcBotError
+        exp_alerts: []
+      - eval_time: 75s
+        alertname: MlcBotError
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              host: w1
+              state: error
+              worker: w1
+            exp_annotations:
+              summary: "bot is in error state on w1"
+  - name: MlcBotError stays quiet when healthy
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_state{state="error", worker="w1"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: MlcBotError
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: MlcBotError
+        exp_alerts: []
+  - name: MlcBotError resets when the condition clears before its for
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_state{state="error", worker="w1"}'
+        values: '1 1 0+0x20'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MlcBotError
+        exp_alerts: []
+  - name: MlcBotStopped fires after its for and not before
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_state{state="stopped", worker="w1"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: MlcBotStopped
+        exp_alerts: []
+      - eval_time: 75s
+        alertname: MlcBotStopped
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: w1
+              state: stopped
+              worker: w1
+            exp_annotations:
+              summary: "bot is stopped on w1"
+  - name: MlcBotStopped stays quiet when healthy
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_state{state="stopped", worker="w1"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: MlcBotStopped
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: MlcBotStopped
+        exp_alerts: []
+  - name: MlcBotStopped resets when the condition clears before its for
+    interval: 15s
+    input_series:
+      - series: 'mlc_bot_state{state="stopped", worker="w1"}'
+        values: '1 1 0+0x20'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MlcBotStopped
+        exp_alerts: []
+  - name: MlcSafetyTripped fires after its for and not before
+    interval: 15s
+    input_series:
+      - series: 'mlc_safety_tripped{name="max_deaths", worker="w1"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: MlcSafetyTripped
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: MlcSafetyTripped
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              host: w1
+              name: max_deaths
+              worker: w1
+            exp_annotations:
+              summary: "safety rule max_deaths tripped on w1"
+  - name: MlcSafetyTripped stays quiet when healthy
+    interval: 15s
+    input_series:
+      - series: 'mlc_safety_tripped{name="max_deaths", worker="w1"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: MlcSafetyTripped
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: MlcSafetyTripped
+        exp_alerts: []
+  - name: MlcSafetyTripped resets when the condition clears before its for
+    interval: 15s
+    input_series:
+      - series: 'mlc_safety_tripped{name="max_deaths", worker="w1"}'
+        values: '1 1 0+0x20'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MlcSafetyTripped
+        exp_alerts: []
+  - name: MlcLiveModeOn fires
+    interval: 15s
+    input_series:
+      - series: 'mlc_live_mode{worker="w1"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: MlcLiveModeOn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              host: w1
+              worker: w1
+            exp_annotations:
+              summary: "live mode is on at w1"
+      - eval_time: 1m
+        alertname: MlcLiveModeOn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              host: w1
+              worker: w1
+            exp_annotations:
+              summary: "live mode is on at w1"
+  - name: MlcLiveModeOn stays quiet when healthy
+    interval: 15s
+    input_series:
+      - series: 'mlc_live_mode{worker="w1"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: MlcLiveModeOn
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: MlcLiveModeOn
+        exp_alerts: []
