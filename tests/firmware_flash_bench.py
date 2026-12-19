@@ -12,14 +12,21 @@ SCRIPT = REPO / "infra/ansible/roles/firmware_flash/files/moonlight-firmware-fla
 SYSTEMCTL = """#!{python}
 import json, os, sys
 log = os.environ["STUB_LOG"]
+prior = open(log).read().splitlines() if os.path.exists(log) else []
+after_stop = bool(prior) and json.loads(prior[-1])[-2] == "stop"
 with open(log, "a") as f:
     f.write(json.dumps(["systemctl", *sys.argv[1:]]) + "\\n")
 verb = sys.argv[-2]
 if verb == "stop":
     sys.exit(int(os.environ.get("STUB_STOP_RC", "0")))
 if verb == "is-active":
-    print(os.environ.get("STUB_STATE", "inactive"))
+    state = os.environ.get("STUB_STATE", "inactive")
+    print(state if after_stop else os.environ.get("STUB_BEFORE", "active"))
     sys.exit(0)
+if verb == "start" and os.environ.get("STUB_START_HANG"):
+    import time
+    open(log + ".pid", "w").write(str(os.getpid()))
+    time.sleep(30)
 sys.exit(int(os.environ.get("STUB_START_RC", "0")))
 """
 

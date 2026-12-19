@@ -67,7 +67,7 @@ def test_signal_while_waiting_for_ok_to_x_never_touches_or_flashes(bench, sig):
     assert termios.tcgetattr(bench.silent_master)[5] != termios.B1200
     assert not (bench.boot_dir / "ttyACM9").exists()
     assert bench.avrdude_calls() == []
-    assert bench.systemctl_verbs() == ["stop", "is-active"]
+    assert bench.systemctl_verbs() == ["is-active", "stop", "is-active"]
 
 
 @pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
@@ -79,7 +79,7 @@ def test_signal_while_waiting_for_pong_leaves_bot_stopped(bench, sig):
     _, err = proc.communicate(timeout=5)
     assert proc.returncode != 0
     assert "started" not in err
-    assert bench.systemctl_verbs() == ["stop", "is-active"]
+    assert bench.systemctl_verbs() == ["is-active", "stop", "is-active"]
     assert bench.firmware() == ["X -> OK"]
 
 
@@ -90,7 +90,15 @@ def test_retry_after_a_failed_flash_succeeds_and_starts_the_bot(bench):
     (bench.boot_dir / "ttyACM9").unlink()
     second = bench.run()
     assert second.returncode == 0, second.stderr
-    assert bench.systemctl_verbs() == ["stop", "is-active", "stop", "is-active", "start"]
+    assert bench.systemctl_verbs() == [
+        "is-active",
+        "stop",
+        "is-active",
+        "is-active",
+        "stop",
+        "is-active",
+        "start",
+    ]
     assert bench.firmware() == ["X -> OK", "X -> OK", "P -> PONG"]
     assert len(bench.avrdude_calls()) == 2
 
