@@ -108,6 +108,7 @@ def test_token_is_read_from_a_credentials_file_outside_the_repo():
 def test_no_token_like_value_under_observability():
     files = sorted(p for p in OBS.rglob("*") if p.is_file())
     assert [p.relative_to(OBS).as_posix() for p in files] == [
+        "alertmanager.yml",
         "prometheus.yml",
         "targets/agents.json",
     ]
