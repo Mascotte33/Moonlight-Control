@@ -11,6 +11,11 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-19 — Deploy check relaxed for no_bot, but the feature map still said status: ok (PR #308)
+- What happened: The reviewer approved, but the functional tester FAILed the "CLAUDE.md feature map" criterion: `verify/features/deploy.md` was not updated. `deploy-check` still said every host must report `status: ok`, and `deploy-stop-on-failure` did not describe the new "rollback exited N, so the new release stays installed" outcome. The code and tests were correct; the fix was documentation only.
+- Root cause: The reviewer treated the missing feature-map update as non-blocking, and the builder did not check `verify/features/` for each user-facing string or rule it changed. Nothing in CI reads the feature map against the code, so the gap only showed at the functional test.
+- Prevention: open, not yet applied (this PR touches only docs/lessons.md). Cheapest first: a test that greps each user-facing message literal added under src/mlc/deploy/ and fails if `verify/features/` does not contain it. Fallback: a skill step in functional-test asking the tester to list each changed user-facing message and check it in verify/features/, and a builder step to update the feature map in the same commit. Left for the auditor to pick up.
+
 ## 2026-12-11 — Live-mode guard checked only the next host, and agent ref skipped the role's sha rule (PR #291)
 - What happened: The reviewer approved, but the functional tester FAILed two criteria: a host that turned live after the canary was deployed did not stop the rollout, and `mlc-deploy agent main` was accepted and rolled the canary down one release. One fix round added both guards and tests.
 - Root cause: The builder read "refuse while any host is live" as the host about to be deployed, and checked the ref in the CLI with a looser rule than the `agent_service` guard. No test put the failure on a host other than the first, and no test compared the CLI ref rule with the role's guard.
