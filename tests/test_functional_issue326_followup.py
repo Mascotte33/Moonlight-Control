@@ -99,3 +99,15 @@ def test_dedupe_marker_is_the_one_in_the_created_body(monkeypatch):
 def test_followup_precedes_merge_in_postman_actions():
     text = (Path(__file__).parents[1] / "scripts/agents/escalation.ps1").read_text()
     assert text.index('Add-Action "followup"') < text.index('Add-Action "merge"')
+
+
+@pytest.mark.parametrize(
+    "body",
+    ["NON-BLOCKING: none", "NON-BLOCKING none", "**NON-BLOCKING:** none", "NON-BLOCKINGS foo"],
+)
+def test_none_and_longer_words_are_not_items(body):
+    assert followup.non_blocking_items(body) == []
+
+
+def test_text_after_indented_continuation_and_blank_closes_section():
+    assert followup.non_blocking_items("NON-BLOCKING\n1. a\n\n  cont\n\nplain\n2. b") == ["a"]
