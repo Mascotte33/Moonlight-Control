@@ -171,3 +171,43 @@ def test_dispatcher_refusal_leaves_the_rest_of_a_mixed_batch_running(stack):
     assert started() == ["63 0", "64 0"]
     assert any("issue #61 | SKIPPED" in m and ".claude/" in m for m in inbox())
     assert any("issue #62 | SKIPPED" in m and "missing" in m for m in inbox())
+
+
+ISSUE_279_FILES = (
+    "- scripts/firmware/flash.sh\n- infra/ansible/roles/firmware_flash/tasks/main.yml\n"
+)
+
+
+@pytest.mark.parametrize(
+    "files, reason",
+    [
+        (ISSUE_279_FILES, "split"),
+        ("- `src/a.py`\n- ./infra/ansible/roles/x/tasks/main.yml\n", "split"),
+        ("".join(f"- tests/t{i}.py\n" for i in range(9)), "more than 8"),
+    ],
+)
+def test_dispatcher_refuses_an_oversized_issue(stack, files, reason):
+    run, started, inbox, data, *_ = stack
+    run(board_json=board((71, "Ready", scoped_body(files))))
+    assert started() == []
+    assert "950dcb0a" in (data / "edits.txt").read_text()
+    assert any("issue #71 | SKIPPED" in m and "split" in m and reason in m for m in inbox())
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        "- scripts/firmware/flash.sh\n- tests/test_flash.py\n- verify/features/firmware-flash.md\n",
+        "- infra/ansible/roles/firmware_flash/tasks/main.yml\n- tests/test_role.py\n",
+        "".join(f"- tests/t{i}.py\n" for i in range(8)),
+    ],
+)
+def test_dispatcher_queues_a_right_sized_issue(stack, files):
+    run, started, *_ = stack
+    run(board_json=board((72, "Ready", scoped_body(files))))
+    assert started() == ["72 0"]
+
+
+def test_board_sync_leaves_an_oversized_issue_in_backlog(stack):
+    big = issue(73, labels=["agent-ready"], body=scoped_body(ISSUE_279_FILES))
+    assert sync(stack, "Backlog", [big]) == []

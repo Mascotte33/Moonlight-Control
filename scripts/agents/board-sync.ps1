@@ -22,7 +22,8 @@ function Get-Target($i) {
 function Test-Promotable($i, $body) {
     $i.labels -contains "agent-ready" -and -not $i.held -and $i.labels -notcontains "machine" -and
     $body -match "(?m)^## Acceptance criteria" -and $body -match "(?i)\btests?\b" -and $body -match "(?m)^## Files" -and
-    -not (& (Join-Path $PSScriptRoot "claude-scope.ps1") -Body $body)
+    -not (& (Join-Path $PSScriptRoot "claude-scope.ps1") -Body $body) -and
+    -not (& (Join-Path $PSScriptRoot "oversize-scope.ps1") -Body $body)
 }
 
 function Stop-BoardSync($reason) {

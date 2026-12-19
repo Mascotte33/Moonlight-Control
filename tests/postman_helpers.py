@@ -121,6 +121,7 @@ def build_stack(tmp_path):
         "ci-runner-switch",
         "dispatch",
         "claude-scope",
+        "oversize-scope",
         "update-checkout",
         "verdict",
         "flatten-pages",

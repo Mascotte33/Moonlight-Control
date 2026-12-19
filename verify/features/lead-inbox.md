@@ -73,7 +73,9 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   than 2 builders run, moves them to `In progress` and sends `dispatcher | issue #n | READY`. An issue without
   `## Acceptance criteria`, a test or `## Files` goes back to `Backlog` with `SKIPPED`; so does one whose `## Files`
   section lists a path under `.claude/` (builders may not write there; the reason names it). `claude-scope.ps1` is the
-  one rule, also used by `board-sync`, so a refused issue is not promoted again. An issue whose builder already runs, or of a repo other than
+  one rule, also used by `board-sync`, so a refused issue is not promoted again. An issue whose `## Files` lists both a
+  `scripts/` or `src/` path and an `infra/ansible/roles/` path, or more than 8 files, also goes back to `Backlog` with
+  `SKIPPED | too big, ...; ask the Lead to split it` and no builder (`oversize-scope.ps1`, also used by `board-sync`). An issue whose builder already runs, or of a repo other than
   this one and `Mascotte33/Moonlight`, is skipped; a failed board move starts nothing. "Top" is the order `gh project item-list` returns (first 200).
 
 - `moonlight-builder` a `Ready` issue of `Mascotte33/Moonlight` on board 1 starts a builder in the same two slots,
