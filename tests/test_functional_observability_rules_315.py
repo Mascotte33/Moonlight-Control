@@ -124,3 +124,20 @@ def test_compose_prometheus_sends_alerts_to_the_compose_alertmanager():
     assert "alertmanager:9093" in targets
     mounted = container_paths(compose["services"]["alertmanager"])
     assert "/etc/alertmanager/alertmanager.yml" in mounted
+
+
+def test_compose_alertmanager_mounts_a_config_alertmanager_can_load():
+    compose = yaml.safe_load((OBS / "compose.yml").read_text())
+    sources = [
+        str(v).split(":")[0]
+        for v in compose["services"]["alertmanager"].get("volumes", [])
+        if str(v).split(":")[1] == "/etc/alertmanager/alertmanager.yml"
+    ]
+    assert sources
+    for source in sources:
+        if not source.startswith("./"):
+            continue
+        config = yaml.safe_load((OBS / source).read_text())
+        for receiver in config.get("receivers") or []:
+            for tg in receiver.get("telegram_configs") or []:
+                assert isinstance(tg.get("chat_id"), int), (source, tg.get("chat_id"))
