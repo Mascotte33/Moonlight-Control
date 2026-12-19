@@ -207,4 +207,4 @@ def test_ci_runs_promtool_and_the_file_sd_check_in_a_pinned_prometheus_image():
     assert "scripts/ci/prometheus-scrape-check.py" in runs
     script = (REPO / "scripts" / "ci" / "prometheus-scrape-check.py").read_text()
     assert re.search(r"prom/prometheus:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", script)
-    assert '"check", "config"' in script
+    assert re.search(r'"promtool",\s*IMAGE,\s*"check",\s*"config"', script)

@@ -37,10 +37,13 @@ def free_port() -> int:
 
 def mounts(work: Path) -> list[str]:
     return [
-        "-v", f"{OBS / 'prometheus.yml'}:/etc/prometheus/prometheus.yml:ro",
-        "-v", f"{work / 'targets'}:/etc/prometheus/targets:ro",
-        "-v", f"{work / 'token'}:{TOKEN_IN_CONTAINER}:ro",
-    ]  # fmt: skip
+        "-v",
+        f"{OBS / 'prometheus.yml'}:/etc/prometheus/prometheus.yml:ro",
+        "-v",
+        f"{work / 'targets'}:/etc/prometheus/targets:ro",
+        "-v",
+        f"{work / 'token'}:{TOKEN_IN_CONTAINER}:ro",
+    ]
 
 
 def get(base: str, path: str, **params: str) -> dict:
@@ -101,8 +104,17 @@ def main() -> int:
     name = f"mlc-prom-{secrets.token_hex(4)}"
     try:
         promtool = "/etc/prometheus/prometheus.yml"
-        check = docker("run", "--rm", *mounts(work), "--entrypoint", "promtool", IMAGE,
-                       "check", "config", promtool)  # fmt: skip
+        check = docker(
+            "run",
+            "--rm",
+            *mounts(work),
+            "--entrypoint",
+            "promtool",
+            IMAGE,
+            "check",
+            "config",
+            promtool,
+        )
         save(
             args.out,
             "promtool",
@@ -113,10 +125,19 @@ def main() -> int:
             return 1
         port = free_port()
         base = f"http://127.0.0.1:{port}"
-        started = docker("run", "-d", "--name", name, "--network", "host", *mounts(work), IMAGE,
-                         "--config.file=/etc/prometheus/prometheus.yml",
-                         f"--web.listen-address=127.0.0.1:{port}",
-                         "--storage.tsdb.path=/prometheus")  # fmt: skip
+        started = docker(
+            "run",
+            "-d",
+            "--name",
+            name,
+            "--network",
+            "host",
+            *mounts(work),
+            IMAGE,
+            "--config.file=/etc/prometheus/prometheus.yml",
+            f"--web.listen-address=127.0.0.1:{port}",
+            "--storage.tsdb.path=/prometheus",
+        )
         if started.returncode:
             print(f"FAIL: prometheus did not start: {started.stderr}", file=sys.stderr)
             return 1
