@@ -211,3 +211,22 @@ def test_dispatcher_queues_a_right_sized_issue(stack, files):
 def test_board_sync_leaves_an_oversized_issue_in_backlog(stack):
     big = issue(73, labels=["agent-ready"], body=scoped_body(ISSUE_279_FILES))
     assert sync(stack, "Backlog", [big]) == []
+
+
+@pytest.mark.parametrize(
+    "files, started_ids",
+    [
+        ("- scripts/a.sh\r\n- infra\\ansible\\roles\\x\\main.yml\r\n", []),
+        ("- a\n- b\n\n## Notes\n" + "".join(f"- n{i}\n" for i in range(9)), ["74 0"]),
+        (
+            "- scripts/a.sh\n"
+            + "".join(f"- tests/t{i}.py\n" for i in range(7))
+            + "- infra/ansible/roles/x.yml\n",
+            [],
+        ),
+    ],
+)
+def test_oversize_rule_edge_layouts(stack, files, started_ids):
+    run, started, *_ = stack
+    run(board_json=board((74, "Ready", scoped_body(files))))
+    assert started() == started_ids
