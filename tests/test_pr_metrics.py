@@ -544,3 +544,16 @@ def test_cancelled_run_in_other_workflow_and_unfinished_ci_run():
     row = pr_metrics.summarize(INFO, runs, [])
     assert row["first_pass_ci"] is False
     assert row["fix_rounds"] == 1
+
+
+def test_row_merged_after_phase_5_start_gets_phase_5():
+    base = {
+        "number": 1,
+        "title": "t",
+        "labels": [],
+        "body": "",
+        "created_at": "2026-12-11T10:00:00Z",
+    }
+    late = pr_metrics.summarize({**base, "merged_at": "2026-12-11T11:06:25Z"}, [], [])
+    early = pr_metrics.summarize({**base, "merged_at": "2026-12-11T11:06:24Z"}, [], [])
+    assert (late["phase"], early["phase"]) == (5, 4)

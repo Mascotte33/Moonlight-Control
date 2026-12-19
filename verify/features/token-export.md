@@ -6,6 +6,7 @@ Once a day the Windows PC appends one row per finished lead, builder, tester or 
 ## Sub-features
 
 - `tokens-rows` each row has run_id, date, timestamp (ISO UTC to the second; session end, or CI run start), role, issue, pr (both filled from the repository's PR list when known), model, effort, turns, tokens, cache_read_tokens, input_tokens, output_tokens, cache_write_tokens, cost_usd (lead and builder: token split times model price; tester and reviewer: CI `total_cost_usd`).
+- `tokens-effort` a row's `effort` is the `--effort` of the run (CI log), else of the session text, else the one `start-builder.ps1` launches with; lead rows use `medium`. A session titled `[mlc:operator]` gets role `operator`.
 - `tokens-lead` a Lead session is any chat of the repo or its worktree folders whose title starts `[mlc:lead]` or `lead:phase`, or whose first prompt does, or says `You are the lead agent`. Messages copied into a resumed chat count once. `agent-tokens.py` reports `lead.by_phase` (`tokens` and `sessions` per phase, by message timestamp). A lead row never carries an issue.
 - `tokens-repo` rows of a `Mascotte33/Moonlight` builder carry `repo`, link to that repo's PRs and are left out of this repo's PR metrics; `agent-tokens.py` lists them in `builder_by_issue` as `Moonlight#n`. Rows without `repo` belong to this repo.
 - `metrics-phase` every `metrics.jsonl` row has `phase`; old rows are backfilled on the next merge.

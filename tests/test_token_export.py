@@ -88,7 +88,7 @@ def test_builder_row_has_the_documented_fields_and_no_prompt_text(tmp_path):
         "issue": 17,
         "pr": None,
         "model": "claude-opus-5-5",
-        "effort": "high",
+        "effort": "medium",
         "turns": 2,
         "tokens": 163,
         "cache_read_tokens": 100,
@@ -579,3 +579,18 @@ def test_export_collects_a_desktop_lead_session(tmp_path):
 
     got = export.collect(rows, Desktop, set(), set(), 10**12)
     assert [(row["run_id"], row["role"], row["tokens"]) for row in got] == [("desk", "lead", 7)]
+
+
+def test_effort_comes_from_the_run_not_a_role_table():
+    base = session("2026-11-24T10:00:00Z")
+    low = dict(base, prompt="claude --effort low Issue #5")
+    assert rows.transcript_row("builder", low)["effort"] == "low"
+    assert rows.transcript_row("builder", dict(base, prompt="Issue #5"))["effort"] == "medium"
+
+
+def test_operator_session_maps_to_role_operator():
+    operator = dict(session("2026-11-24T10:00:00Z"), title="[mlc:operator] box", prompt="x")
+    other = dict(operator, title="[mlc:lead]")
+    assert rows.session_role("builder", operator) == "operator"
+    assert rows.session_role("builder", other) == "builder"
+    assert rows.transcript_row("operator", operator)["role"] == "operator"
