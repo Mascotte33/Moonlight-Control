@@ -27,6 +27,7 @@ foreach ($item in $ready) {
     )
     $blocker = if ($missing) { "not ready, missing " + ($missing -join ", ") }
     elseif (& (Join-Path $PSScriptRoot "claude-scope.ps1") -Body $body) { "not ready, ## Files lists a path under .claude/, which builders may not write" }
+    elseif ($oversize = & (Join-Path $PSScriptRoot "oversize-scope.ps1") -Body $body) { "too big, $oversize" }
     elseif ($repo -eq $other) {
         $names = @(gh api --paginate "repos/$other/labels?per_page=100" --jq ".[].name")
         if ($LASTEXITCODE -ne 0) { continue }
