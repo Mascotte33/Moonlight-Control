@@ -33,3 +33,11 @@ def test_rebase_carry_ignores_untrusted_verdicts(tmp_path):
     comments = [("Mascotte33", c) for c in JUDGED]
     got = run_gate(tmp_path, ["src/a.py"], comments, made=make_rebase(tmp_path))
     assert got["carry_review"] == ""
+
+
+def test_rebase_with_unknown_old_head_falls_through_to_agent(tmp_path):
+    repo, _, head = make_rebase(tmp_path)
+    got = run_gate(tmp_path, ["src/a.py"], JUDGED, made=(repo, "f" * 40, head))
+    assert got["carry_review"] == ""
+    assert got["carry_test"] == ""
+    assert got["review_action"] == "agent"
