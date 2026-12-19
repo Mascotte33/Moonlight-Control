@@ -22,6 +22,7 @@ HANG_SOURCES = {
     "/health": "state",
     "/state": "state",
     "/ws/state": "state",
+    "/metrics": "state",
     "/logs": "log",
     "/screenshot": "capture",
     "/openapi.json": "none",
