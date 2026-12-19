@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import re
+import shutil
 
 import pytest
 import yaml
@@ -106,3 +107,52 @@ def test_observability_ci_job_pins_actions_to_full_shas_and_uploads_nothing() ->
     assert uses
     assert all(re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", u) for u in uses), uses
     assert not any("upload" in u for u in uses)
+
+
+def test_ci_keeps_both_observability_jobs_after_the_rebase() -> None:
+    names = re.findall(r"^  ([\w-]+):\s*$", WORKFLOW.read_text(), re.MULTILINE)
+    assert len(names) == len(set(names)), names
+    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    assert "observability" in jobs
+    assert "observability-compose" in jobs
+    compose_runs = " ".join(str(s.get("run", "")) for s in jobs["observability-compose"]["steps"])
+    assert "docker compose --env-file .env.example config -q" in compose_runs
+
+
+def _planted_obs_tree(tmp_path, name: str, text: str):
+    obs = tmp_path / "observability"
+    shutil.copytree(STACK, obs)
+    path = obs / name
+    path.write_text(path.read_text() + text)
+    return obs
+
+
+PLANTED = "Zq7xK2mP" * 4
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("compose.yml", f"\nx-token: {PLANTED}\n"),
+        ("compose.yml", f"\nx-file:\n  GF_X__FILE: {PLANTED}\n"),
+        ("compose.yml", f"\nx-near-digest: img@sha256:{'a' * 64} {PLANTED}\n"),
+        ("compose.yml", f"\nx-long-digest: img@sha256:{'a' * 96}\n"),
+        (".env.example", f"MLC_OBS_AGENT_PLANTED={PLANTED}\n"),
+    ],
+)
+def test_scrape_token_scan_carve_out_still_catches_a_planted_token(
+    tmp_path, monkeypatch, name: str, text: str
+) -> None:
+    import test_observability_scrape as scrape
+
+    assert re.search(r"[A-Za-z0-9_\-]{32,}", PLANTED)
+    monkeypatch.setattr(scrape, "OBS", _planted_obs_tree(tmp_path, name, text))
+    with pytest.raises(AssertionError):
+        scrape.test_no_token_like_value_under_observability()
+
+
+def test_scrape_token_scan_passes_on_the_unmodified_copy(tmp_path, monkeypatch) -> None:
+    import test_observability_scrape as scrape
+
+    monkeypatch.setattr(scrape, "OBS", _planted_obs_tree(tmp_path, "compose.yml", ""))
+    scrape.test_no_token_like_value_under_observability()
