@@ -42,7 +42,7 @@ Preconditions:
 - **Phase labels.** `uv run python -c "import sys; sys.path.insert(0, 'scripts/ci'); from phase import phase_of; print(phase_of('2026-12-10T14:33:53Z'), phase_of('2026-12-10T14:33:54Z'))"` prints `3 4`; the generated table has a
   row per phase, and the PRs of its Phase 4 row equal the rows with `merged_at` from the phase 4 start up to the
   next start. A new phase start applies to all rows at the next generation; `metrics-backfill.py` rewrites the
-  stored `phase` on its next run.
+  stored `phase` on its next run. Phase 5 starts at 2026-12-11T11:06:25Z; `phase_of` of that time prints 5.
 - Record each with `mlc-verify http /health health-ok` as the agent baseline; the generator never touches `live_mode`.
 
 ## Gotchas
