@@ -134,6 +134,7 @@ def assert_refused_without_token(client, ws_url):
     routes = [
         ("GET", "/state"),
         ("GET", "/logs"),
+        ("GET", "/metrics"),
         ("GET", "/screenshot"),
         ("POST", "/command"),
         ("GET", "/openapi.json"),
@@ -193,7 +194,18 @@ def test_agent_and_fake_bot_end_to_end(ipc_root):
                 assert_refused_without_token(client, ws_url)
 
                 served = set(client.get("/openapi.json", headers=auth).json()["paths"])
-                assert served == {"/health", "/state", "/command", "/logs", "/screenshot"}
+                assert served == {
+                    "/health",
+                    "/state",
+                    "/command",
+                    "/logs",
+                    "/metrics",
+                    "/screenshot",
+                }
+                metrics = client.get("/metrics", headers=auth)
+                assert metrics.headers["content-type"].startswith("text/plain; version=0.0.4")
+                assert 'mlc_bot_status{status="ok"} 1\n' in metrics.text
+                assert "mlc_live_mode 0\n" in metrics.text
 
                 seen = [http_state(client, auth)]
                 assert seen[0]["snapshot"]["bot"]["state"] == "running"
