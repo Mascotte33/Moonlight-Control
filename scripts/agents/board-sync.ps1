@@ -1,9 +1,8 @@
-param($Db, $Prs = @(), $Running = @(), [scriptblock]$Send)
+param($Db, $Prs = @(), $Running = @(), [scriptblock]$Send, [int]$PrListLimit = 20)
 $repo = "Mascotte33/Moonlight-Control"
 $project = "PVT_kwHOBhKdj84BtT28"
 $maxReady = 3
 $listLimit = 1000
-$prListLimit = 20
 
 $rules = @(
     @{ name = "closed-done"; to = "Done"; when = { param($i) $i.closed } },
@@ -72,7 +71,7 @@ foreach ($issue in $issues) {
         number = $n; issue = $issue; item = $it; labels = $labels; closed = -not $open
         status = if ($it) { "$($it.status)" } else { "" }
         openPr = @($own | Where-Object { -not $_.isDraft }).Count -gt 0
-        prsTruncated = @($Prs).Count -ge $prListLimit
+        prsTruncated = @($Prs).Count -ge $PrListLimit
         running = @($Running) -contains $n
         held = $labels -contains "blocked" -or $labels -contains "needs-human"
         blockedOrSplit = $labels -contains "blocked" -or $labels -contains "split"

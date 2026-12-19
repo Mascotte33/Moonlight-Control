@@ -226,8 +226,15 @@ def test_board_sync_stops_when_a_list_reaches_its_limit(stack):
 
 
 def test_board_sync_keeps_review_when_the_pr_list_may_be_truncated(stack):
-    prs = [pr(number=100 + n, branch=f"claude/issue-{900 + n}") for n in range(20)]
-    assert sync(stack, "Review", [issue(31)], prs) == []
+    run, _, _, data, *_ = stack
+    prs = [pr(number=100 + n, branch=f"claude/issue-{900 + n}") for n in range(2)]
+    run(
+        prs,
+        extra=("-PrListLimit", "2"),
+        board_json=board_with_labels([(31, "Review", SYNC_BODY)], [issue(31)]),
+        issues_all_json=json.dumps([issue(31)]),
+    )
+    assert edits(data) == []
 
 
 def test_board_sync_keeps_a_reopened_done_issue_in_done(stack):
