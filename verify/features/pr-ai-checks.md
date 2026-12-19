@@ -22,6 +22,9 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   check is failing or pending; a head whose CI checks are all `SKIPPED` (or only other workflows passed) is
   never merged and is reported `STALLED | no CI run 30 min after the head`. `get-open-prs.ps1` names each
   check's workflow from `actions/runs?head_sha=` (matched on `check_suite_id`), one REST call per open PR.
+- `followup-non-blocking` a head with `REVIEW: APPROVE` and `FUNCTIONAL-TEST: PASS` starts no fix round. Before the
+  merge, `scripts/agents/followup-issue.py` lists the NON-BLOCKING items of that head's review comment in one
+  `agent-ready` issue (marker `followup-of: PR #n`, never opened twice). `REVIEW: CHANGES-REQUESTED` still starts a round.
 - `ai-any-actor` the job condition has no actor filter; bot pushes and reruns trigger both jobs.
 - `ai-green-pr-only` both jobs still need `workflow_run.event == pull_request`, CI success and a linked PR
   (the job `if:` is pinned word for word).

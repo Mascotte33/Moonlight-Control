@@ -70,7 +70,7 @@ def test_ci_pending_beside_skipped_draft_run_is_not_reported_as_no_ci():
 def test_ready_run_green_with_verdicts_merges():
     checks = [("python", "CI", "SKIPPED"), ("python", "CI", "SUCCESS")]
     _, actions, _ = decide(_view(checks), facts={"behind": "0"})
-    assert dos(actions) == ["merge"]
+    assert dos(actions) == ["followup", "merge"]
 
 
 def test_docs_only_head_without_green_ci_gets_no_skipped_verdict(tmp_path):

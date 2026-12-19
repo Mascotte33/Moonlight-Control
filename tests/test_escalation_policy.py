@@ -191,12 +191,12 @@ def test_policy_and_colour_make_no_gh_or_wsl_calls():
 
 def test_green_approved_pr_merges():
     _, actions, need = decide(pr(review="APPROVE", test="PASS"))
-    assert dos(actions) == ["merge"] and need is None
+    assert dos(actions) == ["followup", "merge"] and need is None
 
 
 def test_skipped_functional_test_still_merges():
     _, actions, _ = decide(pr(review="APPROVE", test="SKIPPED"))
-    assert dos(actions) == ["merge"]
+    assert dos(actions) == ["followup", "merge"]
 
 
 def test_needs_human_label_blocks_the_merge():
@@ -325,7 +325,7 @@ def test_conflicting_passed_pr_gets_a_rebase_round_not_an_update():
 
 def test_green_passed_pr_behind_main_merges_without_an_update():
     _, actions, need = decide(passed_pr(("SUCCESS",)), facts={"behind": "3"})
-    assert dos(actions) == ["merge"] and need is None
+    assert dos(actions) == ["followup", "merge"] and need is None
 
 
 def test_branch_behind_main_is_updated_before_a_fix_round():
