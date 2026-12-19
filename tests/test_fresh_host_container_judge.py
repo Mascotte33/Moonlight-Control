@@ -4,6 +4,7 @@ from pathlib import Path
 CHECKS = Path(__file__).resolve().parents[1] / "infra" / "ansible" / "tests"
 sys.path.insert(0, str(CHECKS))
 
+import check_fresh_host_in_container as fresh  # noqa: E402  (module lives outside the package)
 from check_fresh_host_in_container import (  # noqa: E402  (module lives outside the package)
     LEFT_STOPPED,
     NO_LOCK,
@@ -134,3 +135,39 @@ def test_a_leaked_token_fails():
     data = seen()
     data["agent"]["deploy"]["token_shown"] = True
     assert failing(data) == {"agent: the token never reaches mlc-deploy output"}
+
+
+def test_a_crashed_laptop_fails_only_its_own_checks():
+    data = seen()
+    data["agent"] = {"error": "RuntimeError: docker exec failed"}
+    failed = failing(data)
+    assert failed == {name for name in judge(data) if name.startswith("agent: ")}
+    assert len(failed) == 5
+
+
+def test_missing_keys_and_wrong_types_fail_instead_of_raising():
+    data = seen()
+    del data["bot"]["nolock"]
+    data["firmware"]["flash"] = "not a dict"
+    data["agent"]["deploy"]["stdout"] = None
+    assert failing(data) == {
+        "bot: a first install of a ref without uv.lock is refused before any change",
+        "firmware: a flash with the bot inactive verifies and leaves it stopped",
+        "agent: mlc-deploy first install with no bot passes its check",
+    }
+
+
+def test_exercise_keeps_the_other_results_when_one_case_raises(monkeypatch):
+    def boom(name, work):
+        raise RuntimeError("docker cp failed")
+
+    def exits(name, work):
+        sys.exit("container start failed")
+
+    monkeypatch.setattr(fresh, "in_laptop", lambda case: case("laptop", None))
+    got = fresh.exercise({"bot": boom, "agent": exits, "firmware": lambda name, work: {"ok": name}})
+    assert got == {
+        "bot": {"error": "RuntimeError: docker cp failed"},
+        "agent": {"error": "SystemExit: container start failed"},
+        "firmware": {"ok": "laptop"},
+    }

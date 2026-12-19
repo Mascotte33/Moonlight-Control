@@ -180,64 +180,124 @@ def firmware_case(name: str, work: Path) -> dict:
     return seen
 
 
-def exercise() -> dict:
-    cases = {"bot": bot_case, "agent": agent_case, "firmware": firmware_case}
+CASES = {"bot": bot_case, "agent": agent_case, "firmware": firmware_case}
+UNTOUCHED = {"bot": "inactive", "serial": [], "releases": [], "link_exists": False}
+
+
+def outcome(future) -> dict:
+    try:
+        return future.result()
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - the helpers sys.exit on a docker failure; one broken laptop must not hide the others' results
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
+
+def exercise(cases: dict = CASES) -> dict:
     with ThreadPoolExecutor(len(cases)) as pool:
         futures = {key: pool.submit(in_laptop, case) for key, case in cases.items()}
-        return {key: future.result() for key, future in futures.items()}
+        return {key: outcome(future) for key, future in futures.items()}
 
 
 def verbs(calls: list[str]) -> list[str]:
     return [c.split()[3] for c in calls if " systemctl " in c and len(c.split()) > 3]
 
 
-def judge(seen: dict) -> dict[str, bool]:
-    b, a, f = seen["bot"], seen["agent"], seen["firmware"]
-    shas, first = b["shas"], a["first_sha"]
-    nolock, installed = b["nolock"], b["first_install"]
-    untouched = {"bot": "inactive", "serial": [], "releases": [], "link_exists": False}
+def bot_installed(b: dict) -> bool:
+    installed = b["first_install"]
+    return (
+        installed["run"]["rc"] == 0
+        and installed["link"] == f"{bot.ROOT}/{b['shas'][0]}"
+        and installed["previous"] == ""
+        and installed["bot"] == "inactive"
+        and installed["new_serial"] == []
+    )
+
+
+def agent_deployed(a: dict) -> bool:
     deployed = a["after_deploy"]
-    flash = f["flash"]
-    return {
-        "bot: fresh host has the unit but no release and the bot inactive": b[
-            "bot_service_install"
-        ]["rc"]
-        == 0
-        and b["before"] == untouched,
-        "bot: a first install of a ref without uv.lock is refused before any change": nolock["rc"]
-        != 0
-        and any(NO_LOCK in line for line in nolock["failed"])
-        and b["after_nolock"] == untouched,
-        "bot: a --check first install passes and changes nothing": b["check"]["rc"] == 0
-        and b["after_check"] == untouched,
-        "bot: a first install with the bot inactive links the release and leaves it stopped": (
-            installed["run"]["rc"] == 0
-            and installed["link"] == f"{bot.ROOT}/{shas[0]}"
-            and installed["previous"] == ""
-            and installed["bot"] == "inactive"
-            and installed["new_serial"] == []
-        ),
-        "agent: a --check first install passes and installs nothing": a["check"]["rc"] == 0
-        and a["check_changed_nothing"],
-        "agent: the deployer venv was built from this commit": a["deployer"]["rc"] == 0,
-        "agent: mlc-deploy first install with no bot passes its check": a["bot_unit"] != 0
-        and a["deploy"]["rc"] == 0
-        and any("laptop1 passed /health and /state" in line for line in a["deploy"]["stdout"])
-        and a["state_status"] == "no_bot",
-        "agent: the first install is the deployed sha with no previous": deployed["current"]
-        == f"{agent.RELEASES}/{first}"
+    return (
+        deployed["current"] == f"{agent.RELEASES}/{a['first_sha']}"
         and deployed["previous"] == ""
-        and deployed["health_tailscale"] == "200",
-        "agent: the token never reaches mlc-deploy output": not a["deploy"]["token_shown"],
-        "firmware: a --check flash passes and touches nothing": f["check"]["rc"] == 0
-        and f["check"]["calls"] == []
-        and not f["check"]["installed"]
-        and not f["check"]["script"],
-        "firmware: a flash with the bot inactive verifies and leaves it stopped": flash["rc"] == 0
+        and deployed["health_tailscale"] == "200"
+    )
+
+
+def flashed_left_stopped(flash: dict) -> bool:
+    return (
+        flash["rc"] == 0
         and flash["serial"] == ["X -> OK", "P -> PONG"]
         and "start" not in verbs(flash["calls"])
-        and any(LEFT_STOPPED in line for line in flash["output"]),
-    }
+        and any(LEFT_STOPPED in line for line in flash["output"])
+    )
+
+
+RULES = {
+    "bot: fresh host has the unit but no release and the bot inactive": (
+        "bot",
+        lambda b: b["bot_service_install"]["rc"] == 0 and b["before"] == UNTOUCHED,
+    ),
+    "bot: a first install of a ref without uv.lock is refused before any change": (
+        "bot",
+        lambda b: (
+            b["nolock"]["rc"] != 0
+            and any(NO_LOCK in line for line in b["nolock"]["failed"])
+            and b["after_nolock"] == UNTOUCHED
+        ),
+    ),
+    "bot: a --check first install passes and changes nothing": (
+        "bot",
+        lambda b: b["check"]["rc"] == 0 and b["after_check"] == UNTOUCHED,
+    ),
+    "bot: a first install with the bot inactive links the release and leaves it stopped": (
+        "bot",
+        bot_installed,
+    ),
+    "agent: a --check first install passes and installs nothing": (
+        "agent",
+        lambda a: a["check"]["rc"] == 0 and a["check_changed_nothing"] is True,
+    ),
+    "agent: the deployer venv was built from this commit": (
+        "agent",
+        lambda a: a["deployer"]["rc"] == 0,
+    ),
+    "agent: mlc-deploy first install with no bot passes its check": (
+        "agent",
+        lambda a: (
+            a["bot_unit"] != 0
+            and a["deploy"]["rc"] == 0
+            and any("laptop1 passed /health and /state" in line for line in a["deploy"]["stdout"])
+            and a["state_status"] == "no_bot"
+        ),
+    ),
+    "agent: the first install is the deployed sha with no previous": ("agent", agent_deployed),
+    "agent: the token never reaches mlc-deploy output": (
+        "agent",
+        lambda a: a["deploy"]["token_shown"] is False,
+    ),
+    "firmware: a --check flash passes and touches nothing": (
+        "firmware",
+        lambda f: (
+            f["check"]["rc"] == 0
+            and f["check"]["calls"] == []
+            and f["check"]["installed"] is False
+            and f["check"]["script"] is False
+        ),
+    ),
+    "firmware: a flash with the bot inactive verifies and leaves it stopped": (
+        "firmware",
+        lambda f: flashed_left_stopped(f["flash"]),
+    ),
+}
+
+
+def holds(family: str, rule, seen: dict) -> bool:
+    try:
+        return bool(rule(seen[family]))
+    except (KeyError, TypeError, IndexError, AttributeError):
+        return False
+
+
+def judge(seen: dict) -> dict[str, bool]:
+    return {name: holds(family, rule, seen) for name, (family, rule) in RULES.items()}
 
 
 def main() -> None:
