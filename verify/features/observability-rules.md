@@ -20,7 +20,7 @@ label, which Alertmanager groups by) and a one-line `summary` naming the host.
 
 ## How to get to it (user POV)
 
-- Alerts show on `http://127.0.0.1:9090/alerts` and go to Telegram through Alertmanager (critical and warning).
+- Alerts show on `http://127.0.0.1:9090/alerts` and go to Telegram through Alertmanager (critical and warning). The compose file mounts `prometheus.yml`, `rules/` and `targets/` read-only. The `mlc_*` rules stay quiet until the agent serves `/metrics` (issue #312).
 - Add an agent condition: add it to `alerts.py`, then a rule in `mlc.yml` and a case in `mlc.test.yml`.
 
 ## Driving it with mlc-verify

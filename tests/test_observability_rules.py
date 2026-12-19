@@ -75,3 +75,22 @@ def test_prometheus_loads_the_rules_and_ci_script_tests_them():
     script = SCRAPE_CHECK.read_text()
     assert '"check", "rules"' in script
     assert '"test", "rules"' in script
+
+
+def test_compose_mounts_every_path_prometheus_yml_references():
+    config = yaml.safe_load(PROMETHEUS.read_text())
+    compose = yaml.safe_load((REPO / "infra" / "observability" / "compose.yml").read_text())
+    mounts = [
+        v.split(":") for v in compose["services"]["prometheus"]["volumes"] if v.startswith("./")
+    ]
+    dests = {m[1]: m[0] for m in mounts}
+    assert dests["/etc/prometheus/prometheus.yml"] == "./prometheus.yml"
+    referenced = list(config["rule_files"])
+    for job in config["scrape_configs"]:
+        for sd in job.get("file_sd_configs", []):
+            referenced.extend(sd["files"])
+    assert referenced
+    for path in referenced:
+        assert any(path.startswith(dest.rstrip("/") + "/") for dest in dests), path
+    for src in dests.values():
+        assert (REPO / "infra" / "observability" / src).exists(), src
