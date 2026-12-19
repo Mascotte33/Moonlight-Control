@@ -29,6 +29,14 @@ playbooks, never sends game input and never sets `live_mode`.
   exactly one host, the canary is not in `laptops`, or `agent_service_port` is not a port. A ref that is
   empty, starts with `-` or holds whitespace is refused by the parser, and an agent ref must be a full
   40-character lowercase sha (what the `agent_service` role accepts).
+- `deploy-fresh-host`: a fresh canary works. CI job `fresh-host` runs
+  `infra/ansible/tests/check_fresh_host_in_container.py` on three clean Ubuntu 24.04 containers and
+  checks each fresh-host case: a first `bot_release` of a ref without `uv.lock` is refused before any
+  change (no release, no `~/Moonlight`, no `X`); `--check` first installs of `bot_release` and
+  `agent_service` pass and install nothing; a first bot install with the bot inactive (no previous
+  release) links the release and leaves the bot stopped; a real `mlc-deploy agent <sha>` first install
+  with no bot passes its check (`no_bot`); a `firmware_flash` with the bot inactive verifies and leaves
+  it stopped, and its `--check` run touches nothing.
 
 ## How to get to it (user POV)
 
@@ -53,6 +61,10 @@ Preconditions:
   (`--check-timeout 2`) and `rollback agent`. Evidence `.verify-evidence/<run>/<name>.json` holds each
   case's argv, exit code, output, the ordered playbook steps and `/state` after. All 5 checks must
   `PASS`.
+- **Fresh host.** `uv run python infra/ansible/tests/check_fresh_host_in_container.py` (needs
+  Docker, about 30 s warm). It prints one `PASS`/`FAIL` line per fresh-host case on stderr and the
+  evidence JSON on stdout; all 11 must `PASS`. It runs `mlc-deploy` from a venv built in the container
+  from the committed `HEAD`, so commit before you run it.
 - **live_mode guard and refusals.** `uv run pytest -q tests/test_deploy_cli.py` runs the same with a
   real fake bot and agents, plus an agent whose state file reports `live_mode` true (no playbook runs),
   live mode turned on mid-rollout, a failing playbook and the bad inventories.
