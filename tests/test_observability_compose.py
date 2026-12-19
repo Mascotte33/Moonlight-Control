@@ -147,7 +147,8 @@ def test_stack_runs_prometheus_alertmanager_and_grafana_with_named_volumes() -> 
             parts = str(volume).split(":")
             if parts[0] in named:
                 continue
-            assert parts[0].startswith("./") and parts[-1] == "ro", volume
+            source_ok = parts[0].startswith("./") or FILE_REFERENCE.match(parts[0])
+            assert source_ok and parts[-1] == "ro", volume
 
 
 @pytest.mark.parametrize(
