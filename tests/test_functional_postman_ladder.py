@@ -196,3 +196,14 @@ def test_pr_with_pending_checks_or_missing_verdicts_is_not_updated(stack):
     unjudged = pr(number=16, head="p2", branch="claude/issue-14", review="APPROVE")
     run([pending, unjudged], annotations_txt="4")
     assert not (data / "updated.txt").exists()
+
+
+def test_failed_followup_is_reported_and_merge_still_runs(stack):
+    run, started, inbox, data, scripts, *_ = stack
+    (scripts / "followup-issue.py").write_text("raise SystemExit(1)\n")
+    run([pr(branch="claude/issue-13", review="APPROVE", test="PASS")])
+    assert (data / "merged.txt").exists()
+    assert (
+        "postman | PR #15 | FAILED | follow-up issue not created | https://example.test/pull/15"
+        in inbox()
+    )

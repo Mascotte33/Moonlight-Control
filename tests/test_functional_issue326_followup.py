@@ -28,8 +28,7 @@ def test_section_ends_at_next_heading_with_bold_headers():
 
 def test_non_dict_and_keyless_rows_do_not_hide_the_review():
     rows = [None, "x", 5, {}, {"body": None, "user": None}, comment(REVIEW)]
-    clean = [r for r in rows if isinstance(r, dict)]
-    assert followup.review_body(clean, HEAD) == REVIEW
+    assert followup.review_body(rows, HEAD) == REVIEW
 
 
 def test_non_dict_row_in_stream_is_survivable(monkeypatch):

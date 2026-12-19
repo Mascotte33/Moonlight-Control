@@ -10,7 +10,7 @@ from verdict import TRUSTED, read_comments, verdict_lines  # noqa: E402
 
 HEADER = re.compile(r"^\s*(?:#+\s*)?\**NON-BLOCKING\b\**:?\**\s*$", re.I)
 INLINE = re.compile(
-    r"^\s*(?:(?:\d+\.|[-*])\s+)?\**NON-BLOCKING\**\s*(?::|\u2014|\u2013|-|(?=\())\**\s*(?!\**none\b)(\S.*)$",
+    r"^\s*(?:(?:\d+\.|[-*])\s+)?\**NON-BLOCKING\b\**\s*(?:[:\u2014\u2013-]\s*)?\**\s*(?!\**none\b)(\S.*)$",
     re.I,
 )
 SAFETY_PATH = re.compile(r"firmware|input|auth|network|contract|ansible|socket|estop", re.I)
@@ -26,10 +26,13 @@ def non_blocking_items(body):
         if not line.strip():
             blank = True
             continue
+        if inside and line[:2].isspace():
+            blank = False
+            continue
         if inside and blank and not ITEM.match(line):
             inside = False
         blank = False
-        inline = INLINE.match(line)
+        inline = None if HEADER.match(line) else INLINE.match(line)
         if inline:
             items.append(inline.group(1).strip())
         elif HEADER.match(line):

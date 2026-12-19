@@ -108,3 +108,44 @@ def test_safety_critical_label_added_for_safety_paths(monkeypatch):
     followup.main("7", HEAD)
     created = next(c for c in calls if c[:2] == ("issue", "create"))
     assert "agent-ready,safety-critical" in created
+
+
+def test_backtick_after_bold_label_is_collected():
+    line = "1. **NON-BLOCKING** `scripts/agents/postman.ps1:51`: the result is dropped"
+    assert followup.non_blocking_items(line) == [
+        "`scripts/agents/postman.ps1:51`: the result is dropped"
+    ]
+
+
+def test_bare_label_line_stays_a_header():
+    assert followup.non_blocking_items("**NON-BLOCKING:**\n1. a\n2. b") == ["a", "b"]
+
+
+def test_indented_continuation_does_not_close_section():
+    body = "NON-BLOCKING\n1. first\n\n   more text\n   - sub\n2. second\n"
+    assert followup.non_blocking_items(body) == ["first", "second"]
+
+
+def _run(monkeypatch, labels):
+    calls = []
+    review = f"REVIEW: APPROVE\n<!-- reviewed-sha: {HEAD} -->\nNON-BLOCKING: a.py:3 fix"
+
+    def fake_gh(*argv):
+        calls.append(argv)
+        if argv[0] == "api":
+            return json.dumps([comment(review)])
+        return json.dumps({"labels": labels}) if argv[:2] == ("pr", "view") else "[]"
+
+    monkeypatch.setattr(followup, "gh", fake_gh)
+    followup.main("7", HEAD)
+    return next(c for c in calls if c[:2] == ("issue", "create"))
+
+
+def test_unlabelled_pr_gets_only_agent_ready(monkeypatch):
+    created = _run(monkeypatch, [])
+    assert "agent-ready" in created
+    assert "agent-ready,safety-critical" not in created
+
+
+def test_source_pr_label_adds_safety_critical(monkeypatch):
+    assert "agent-ready,safety-critical" in _run(monkeypatch, [{"name": "safety-critical"}])
