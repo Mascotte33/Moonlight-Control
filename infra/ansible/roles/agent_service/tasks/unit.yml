@@ -48,4 +48,5 @@
     owner: "{{ agent_service_user }}"
     group: "{{ agent_service_user }}"
     follow: false
+  when: not ansible_check_mode
   notify: Reload the agent user's systemd manager

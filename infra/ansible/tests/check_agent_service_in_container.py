@@ -81,10 +81,10 @@ def prepare(name: str, workdir: Path) -> None:
         name,
         "sh",
         "-c",
-        "apt-get -qq update && apt-get -qq install -y --no-install-recommends iproute2",
+        "apt-get -qq update && apt-get -qq install -y --no-install-recommends iproute2 python3-apt",
     )
     if installed.returncode:
-        sys.exit(f"iproute2 install failed:\n{installed.stderr}")
+        sys.exit(f"prepare install failed:\n{installed.stderr}")
     on_laptop(name, "ip", "addr", "add", f"{TAILSCALE_IP}/32", "dev", "lo")
     set_tailscale_ip(name, TAILSCALE_IP)
     on_laptop(
@@ -104,7 +104,7 @@ def set_tailscale_ip(name: str, value: str) -> None:
     on_laptop(name, "sh", "-c", f"printf '%s\\n' '{value}' > {TAILSCALE_IP_FILE}")
 
 
-def play(name: str, extra_vars: dict) -> dict:
+def play(name: str, extra_vars: dict, check: bool = False) -> dict:
     done = on_laptop(
         name,
         "ansible-playbook",
@@ -112,6 +112,7 @@ def play(name: str, extra_vars: dict) -> dict:
         "localhost,",
         "-c",
         "local",
+        *(["--check"] if check else []),
         "-e",
         json.dumps({**BASE_VARS, **extra_vars}),
         PLAYBOOK,
@@ -205,6 +206,8 @@ def exercise(name: str, workdir: Path) -> dict:
     first, second = make_repo(workdir)
     prepare(name, workdir)
     seen: dict = {"first_sha": first, "second_sha": second, "refusals": refusals(name, first)}
+    seen["check_install"] = play(name, {"agent_ref": first}, check=True)
+    seen["check_changed_nothing"] = nothing_installed(name)
     seen["install"] = play(name, {"agent_ref": first})
     wait_healthy(name)
     seen["after_install"] = snapshot(name)
@@ -254,6 +257,9 @@ def judge(seen: dict) -> dict[str, bool]:
         "a short token is refused": refused(refusals["token_short"]),
         "rollback with nothing installed is refused": refused(refusals["rollback_without_release"]),
         "refused runs change nothing": refusals["nothing_installed"],
+        "a --check run on a fresh host passes and installs nothing": seen["check_install"]["rc"]
+        == 0
+        and seen["check_changed_nothing"],
         "first run installs and starts the pinned release": seen["install"]["rc"] == 0
         and bool(seen["install"]["changed"])
         and install["current"] == first_dir
