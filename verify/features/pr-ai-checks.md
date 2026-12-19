@@ -11,6 +11,7 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   turns ready and again on every push to a ready PR (fix rounds, postman's branch updates). A draft run gets
   its own concurrency group (`ci-draft-<run_id>`), so it never cancels a ready run; ready runs of one PR still
   cancel each other.
+- `feature-docs-gate` `feature-docs.yml` fails a ready PR that changes user-facing paths (`src/mlc/`, ansible roles, group_vars and top-level playbooks, `contract/`, workflows, `mlc-verify`, `phase-report.py`, `phase-close.py`) without touching `verify/features/`. The `no-feature-change` label skips it; the workflow also runs on `labeled`/`unlabeled`, so adding the label re-runs only this check.
 - `ci-main-smoke` a push to main runs only the `smoke` job (`uv sync --locked`, import every console-script
   module). The full suite already passed on the PR head, which postman updates to main before it merges.
 - `ai-green-head` `pr-gate.sh` gets `RUN_ID`/`RUN_SHA` of the triggering CI run and reports `ci_green=true` only

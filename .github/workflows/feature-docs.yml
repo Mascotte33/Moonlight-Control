@@ -1,0 +1,20 @@
+name: Feature docs
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+concurrency:
+  group: feature-docs-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  feature-docs:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: python3 scripts/ci/check-feature-docs.py --base "$BASE" --labels "$LABELS"
