@@ -172,7 +172,11 @@ def untouched(rc: int = 2, output: str = "") -> dict:
 
 def good_seen() -> dict:
     avrdude = f"{USER} avrdude -p atmega32u4 -c avr109 -P x -U flash:w:{INSTALLED}:i"
-    stop = [f"{USER} systemctl --user stop moonlight-bot", f"{USER} systemctl --user is-active m"]
+    stop = [
+        f"{USER} systemctl --user is-active m",
+        f"{USER} systemctl --user stop moonlight-bot",
+        f"{USER} systemctl --user is-active m",
+    ]
     return {
         "no_hex": untouched(output="pass -e firmware_hex=<path>"),
         "missing_hex": untouched(output=REFUSED_HEX),

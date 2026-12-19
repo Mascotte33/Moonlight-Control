@@ -20,6 +20,7 @@ REFUSED_MISSING, REFUSED_BUSY, REFUSED_NO_ACK = 2, 3, 4
 NO_BOOTLOADER, FLASH_FAILED, NO_PORT, NO_PONG = 5, 6, 7, 8
 REFUSED_BOT_RUNNING, BOT_NOT_STARTED = 9, 10
 STOPPED_STATES = {"inactive", "failed"}
+RUNNING_STATES = {"active", "activating", "reloading"}
 POLL_S = 0.05
 PING_S = 1.0
 AVRDUDE_S = 120
@@ -98,6 +99,11 @@ def systemctl(command: list[str], *args: str) -> subprocess.CompletedProcess | N
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
+
+
+def was_active(command: list[str]) -> bool:
+    state = systemctl(command, "is-active")
+    return state is not None and state.stdout.strip() in RUNNING_STATES
 
 
 def stop_bot(command: list[str]) -> str | None:
@@ -204,6 +210,7 @@ def run(args: argparse.Namespace) -> int:
     problem = port_problem(args.port)
     if problem:
         return refuse(*problem)
+    restart = was_active(command)
     not_stopped = stop_bot(command)
     if not_stopped:
         return refuse(REFUSED_BOT_RUNNING, f"{SERVICE} did not stop ({not_stopped})")
@@ -227,6 +234,9 @@ def run(args: argparse.Namespace) -> int:
     if verified:
         return verified
     print(f"{NAME}: flashed {args.hex} through {bootloader}; {args.port} answered PONG")
+    if not restart:
+        print(f"{NAME}: {SERVICE} was not running before the flash; left stopped")
+        return 0
     started = systemctl(command, "start")
     if started is None or started.returncode != 0:
         print(f"{NAME}: firmware verified but {SERVICE} did not start", file=sys.stderr)
