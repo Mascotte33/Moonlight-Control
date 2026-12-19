@@ -52,11 +52,15 @@ def api_url(env: dict) -> str | None:
     return raw.rstrip("/")
 
 
-def telegram_configs(config: dict) -> list[dict]:
+def telegram_configs(config) -> list[dict]:
+    if not isinstance(config, dict):
+        raise RenderError("template must be a YAML mapping")
     found = [
         tg
         for receiver in config.get("receivers") or []
+        if isinstance(receiver, dict)
         for tg in receiver.get("telegram_configs") or []
+        if isinstance(tg, dict)
     ]
     if not found:
         raise RenderError("template has no telegram_configs")
@@ -64,7 +68,10 @@ def telegram_configs(config: dict) -> list[dict]:
 
 
 def render(template: str, env: dict) -> str:
-    config = yaml.safe_load(template)
+    try:
+        config = yaml.safe_load(template)
+    except yaml.YAMLError as exc:
+        raise RenderError(f"template is not valid YAML: {exc}") from exc
     chat = chat_id(env)
     token_path = token_file(env)
     url = api_url(env)
@@ -104,7 +111,11 @@ def main(argv: list[str]) -> int:
     try:
         if inside_repo(args.out):
             raise RenderError("--out must be outside the repository")
-        text = render(args.template.read_text(), dict(os.environ))
+        try:
+            template = args.template.read_text()
+        except OSError as exc:
+            raise RenderError(f"cannot read template {args.template}: {exc.strerror}") from exc
+        text = render(template, dict(os.environ))
     except RenderError as exc:
         print(f"render-alertmanager: {exc}", file=sys.stderr)
         return 2

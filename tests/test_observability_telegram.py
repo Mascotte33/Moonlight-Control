@@ -88,7 +88,7 @@ def free_port() -> int:
 
 
 @contextmanager
-def fake_telegram():
+def fake_telegram(status: int = 200):
     messages: list[dict] = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -103,11 +103,12 @@ def fake_telegram():
             if self.path.endswith("/sendMessage"):
                 messages.append({"path": self.path, **fields})
             reply = {
-                "ok": True,
+                "ok": status == 200,
+                "description": "Bad Request: chat not found",
                 "result": {"message_id": len(messages), "date": 0, "chat": {"id": int(CHAT_ID)}},
             }
             data = json.dumps(reply).encode()
-            self.send_response(200)
+            self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
@@ -294,11 +295,27 @@ def test_render_refuses_an_output_inside_the_repo():
     assert not out.exists()
 
 
-def test_render_refuses_a_template_with_an_inline_token(tmp_path):
+def inline_token_template() -> str:
     template = yaml.safe_load(TEMPLATE.read_text())
     template["receivers"][1]["telegram_configs"][0]["bot_token"] = "x"  # noqa: S105 - fake inline token the renderer must refuse
+    return yaml.safe_dump(template)
+
+
+@pytest.mark.parametrize(
+    ("template", "message"),
+    [
+        (inline_token_template(), "bot_token_file"),
+        ("- a\n- b\n", "YAML mapping"),
+        ("receivers: [1, {name: x, telegram_configs: [2]}]\n", "no telegram_configs"),
+        ("route: [unclosed\n", "not valid YAML"),
+        (TEMPLATE.read_text().replace("${MLC_TELEGRAM_CHAT_ID}", "42"), "chat_id must be"),
+        (None, "cannot read template"),
+    ],
+)
+def test_render_refuses_a_bad_template_and_writes_nothing(tmp_path, template, message):
     bad = tmp_path / "bad.yml"
-    bad.write_text(yaml.safe_dump(template))
+    if template is not None:
+        bad.write_text(template)
     out = tmp_path / "out.yml"
     result = subprocess.run(  # noqa: S603 - fixed script path from the repo
         [sys.executable, str(RENDER), "--out", str(out), "--template", str(bad)],
@@ -308,7 +325,8 @@ def test_render_refuses_a_template_with_an_inline_token(tmp_path):
         timeout=30,
     )
     assert result.returncode == 2
-    assert "bot_token_file" in result.stderr
+    assert message in result.stderr
+    assert "Traceback" not in result.stderr
     assert not out.exists()
 
 
@@ -400,6 +418,39 @@ def test_alertmanager_sends_one_message_per_firing_alert_one_on_resolve_none_sil
                 "worker-3" not in m["text"] and "worker-4" not in m["text"] for m in messages
             )
             assert BOT_TOKEN not in log.read_text()
+
+
+def assert_no_token(text: str) -> None:
+    secret = BOT_TOKEN.split(":", 1)[1]
+    forms = [BOT_TOKEN, secret, BOT_TOKEN.replace(":", "%3a"), BOT_TOKEN.replace(":", "%3A")]
+    assert [form for form in forms if form in text] == [], text[-2000:]
+
+
+@pytest.mark.parametrize("failure", ["http-400", "connection-refused"])
+def test_a_failing_telegram_never_puts_the_token_in_the_log(tmp_path, alertmanager_bin, failure):
+    token, out = secrets_dir(tmp_path)
+    with fake_telegram(status=400) as (telegram_url, messages):
+        if failure == "connection-refused":
+            telegram_url = f"http://127.0.0.1:{free_port()}"
+        env = {
+            "MLC_TELEGRAM_CHAT_ID": CHAT_ID,
+            "MLC_TELEGRAM_BOT_TOKEN_FILE": str(token),
+            "MLC_TELEGRAM_API": telegram_url,
+        }
+        assert render(out, **env).returncode == 0
+        config = yaml.safe_load(out.read_text())
+        config["route"] |= {"group_wait": "1s", "group_interval": "1s"}
+        out.write_text(yaml.safe_dump(config, sort_keys=False, width=1000))
+        storage = tmp_path / "data"
+        storage.mkdir()
+        with running_alertmanager(alertmanager_bin, out, storage) as (port, log):
+            api(port, "/api/v2/alerts", [alert("BotDown", "worker-1", "critical")])
+            wait_for(
+                "a failed notify in the log", lambda: "Notify attempt failed" in log.read_text()
+            )
+            text = log.read_text()
+    assert messages if failure == "http-400" else not messages
+    assert_no_token(text)
 
 
 def test_alertmanager_listens_only_on_loopback(tmp_path, alertmanager_bin):
