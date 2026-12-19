@@ -196,10 +196,6 @@ def judge(seen: dict) -> dict[str, bool]:
     shas, first = b["shas"], a["first_sha"]
     nolock, installed = b["nolock"], b["first_install"]
     untouched = {"bot": "inactive", "serial": [], "releases": [], "link_exists": False}
-    after_nolock = {
-        **b["after_nolock"],
-        "releases": [r for r in b["after_nolock"]["releases"] if r != "previous"],
-    }
     deployed = a["after_deploy"]
     flash = f["flash"]
     return {
@@ -211,13 +207,9 @@ def judge(seen: dict) -> dict[str, bool]:
         "bot: a first install of a ref without uv.lock is refused before any change": nolock["rc"]
         != 0
         and any(NO_LOCK in line for line in nolock["failed"])
-        and after_nolock == untouched,
+        and b["after_nolock"] == untouched,
         "bot: a --check first install passes and changes nothing": b["check"]["rc"] == 0
-        and {
-            **b["after_check"],
-            "releases": [r for r in b["after_check"]["releases"] if r != "previous"],
-        }
-        == untouched,
+        and b["after_check"] == untouched,
         "bot: a first install with the bot inactive links the release and leaves it stopped": (
             installed["run"]["rc"] == 0
             and installed["link"] == f"{bot.ROOT}/{shas[0]}"
@@ -239,7 +231,8 @@ def judge(seen: dict) -> dict[str, bool]:
         "agent: the token never reaches mlc-deploy output": not a["deploy"]["token_shown"],
         "firmware: a --check flash passes and touches nothing": f["check"]["rc"] == 0
         and f["check"]["calls"] == []
-        and not f["check"]["installed"],
+        and not f["check"]["installed"]
+        and not f["check"]["script"],
         "firmware: a flash with the bot inactive verifies and leaves it stopped": flash["rc"] == 0
         and flash["serial"] == ["X -> OK", "P -> PONG"]
         and "start" not in verbs(flash["calls"])
