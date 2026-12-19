@@ -63,3 +63,4 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Phase report generator](./phase-report.md): README phase section, charts, experiment data and review pages generated from `metrics.jsonl`.
 - [Phase close-out issue](./phase-close.md): one `Phase N close-out` issue when a phase's issues and PRs are done.
 - [Prometheus agent scrape](./observability-scrape.md): one `mlc-agent` job on `/metrics` every 15 s, targets from `agents.json` (loopback or Tailscale only), token from a mounted file.
+- [Alertmanager Telegram route](./observability-telegram.md): critical and warning alerts to Telegram, grouped by host, token only from a file outside the repo.
