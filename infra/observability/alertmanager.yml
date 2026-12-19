@@ -1,0 +1,27 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: drop
+  group_by: [host]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - receiver: telegram
+      matchers:
+        - severity=~"critical|warning"
+
+receivers:
+  - name: drop
+  - name: telegram
+    telegram_configs:
+      - api_url: https://api.telegram.org
+        bot_token_file: /etc/alertmanager/telegram_bot_token
+        chat_id: ${MLC_TELEGRAM_CHAT_ID}
+        send_resolved: true
+        parse_mode: ""
+        message: >-
+          {{ with .Alerts.Resolved }}RESOLVED {{ $.GroupLabels.host }}: {{ range $i, $a := . }}{{ if $i }}, {{ end }}{{ $a.Labels.alertname }}{{ with $a.Labels.severity }} ({{ . }}){{ end }}{{ end }}{{ end }}
+          {{- if and .Alerts.Resolved .Alerts.Firing }}{{ "\n" }}{{ end }}
+          {{- with .Alerts.Firing }}FIRING {{ $.GroupLabels.host }}: {{ range $i, $a := . }}{{ if $i }}, {{ end }}{{ $a.Labels.alertname }}{{ with $a.Labels.severity }} ({{ . }}){{ end }}{{ end }}{{ end }}

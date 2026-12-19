@@ -8,6 +8,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -685,6 +686,29 @@ def firmware_flash(name: str) -> None:
     sys.exit(0 if all(checks.values()) else 1)
 
 
+def observability_telegram(evidence: str) -> None:
+    out = EVIDENCE / time.strftime("observability-%Y%m%d-%H%M%S") / evidence
+    out.mkdir(parents=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        rendered = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            [sys.executable, str(REPO / "scripts" / "observability" / "render-alertmanager.py"), "--out",
+             f"{tmp}/alertmanager.yml"],
+            cwd=REPO, env={**os.environ, "MLC_TELEGRAM_CHAT_ID": "-1001234567"}, capture_output=True, text=True,
+            check=False,
+        )
+        if rendered.returncode == 0:
+            shutil.copy(f"{tmp}/alertmanager.yml", out / "alertmanager.rendered.yml")
+    result = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        ["uv", "run", "--quiet", "pytest", "-q", "-p", "no:xdist", "tests/test_observability_telegram.py",  # noqa: S607 - uv on PATH
+         f"--junitxml={out / 'junit.xml'}"],
+        cwd=REPO, capture_output=True, text=True, check=False,
+    )
+    code = rendered.returncode or result.returncode
+    (out / "summary.txt").write_text(f"exit={code}\nrender: {rendered.stdout}{rendered.stderr}\n{result.stdout}{result.stderr}")
+    print(f"exit={code}\n{result.stdout.strip().splitlines()[-1] if result.stdout.strip() else ''}\nevidence: {out}")
+    sys.exit(code)
+
+
 def cleanup() -> None:
     if not CURRENT.exists():
         print("nothing to clean")
@@ -724,6 +748,7 @@ mlc-verify deploy <name>          mlc-deploy with stubbed ansible-playbook again
 mlc-verify agent-service <name>   run agent_service.yml in a systemd container: refusals, install, rerun, upgrade, rollback, crash
 mlc-verify panel <cache> <name>    screenshot the panel Progress tab built from evidence cache dir <cache>
 mlc-verify firmware-flash <name>   run moonlight-firmware-flash against the fake Leonardo: ok, refusals, not verified
+mlc-verify observability-telegram <name> render the Alertmanager config with a fake chat id and run the Telegram route tests; save config, junit, summary
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 
 
@@ -756,6 +781,7 @@ def main(argv: list[str]) -> None:
         "agent-service": lambda: container_check("check_agent_service_in_container.py", rest[0]),
         "panel": lambda: panel(rest[0], rest[1]),
         "firmware-flash": lambda: firmware_flash(rest[0]),
+        "observability-telegram": lambda: observability_telegram(rest[0]),
         "cleanup": cleanup,
     }
     if op not in actions:
