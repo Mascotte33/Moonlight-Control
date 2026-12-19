@@ -1,22 +1,30 @@
 import argparse
-import fnmatch
 import subprocess
 import sys
+from pathlib import PurePosixPath
 
 SKIP_LABEL = "no-feature-change"
-USER_FACING = (
-    "src/mlc/*",
-    "infra/ansible/roles/*",
-    "infra/ansible/*.yml",
-    "verify/scripts/mlc-verify",
+PREFIXES = (
+    "src/mlc/",
+    "infra/ansible/roles/",
+    "infra/ansible/group_vars/",
+    "contract/",
+    ".github/workflows/",
 )
+FILES = (
+    "verify/scripts/mlc-verify",
+    "scripts/ci/phase-report.py",
+    "scripts/ci/phase-close.py",
+)
+ANSIBLE_DIR = PurePosixPath("infra/ansible")
 FEATURES = "verify/features/"
 
 
 def is_user_facing(path):
-    if path.startswith("infra/ansible/") and path.count("/") == 2:
-        return fnmatch.fnmatch(path, "infra/ansible/*.yml")
-    return any(fnmatch.fnmatch(path, p) for p in USER_FACING if "/*.yml" not in p)
+    if path in FILES or path.startswith(PREFIXES):
+        return True
+    p = PurePosixPath(path)
+    return p.parent == ANSIBLE_DIR and p.suffix == ".yml"
 
 
 def check(files, labels):

@@ -31,7 +31,17 @@ def test_label_skips():
 
 @pytest.mark.parametrize(
     "path",
-    ["src/mlc/agent/app.py", "infra/ansible/deploy.yml", "verify/scripts/mlc-verify", ROLE],
+    [
+        "src/mlc/agent/app.py",
+        "infra/ansible/deploy.yml",
+        "verify/scripts/mlc-verify",
+        ROLE,
+        "contract/state.v1.json",
+        "infra/ansible/group_vars/laptops/main.yml",
+        ".github/workflows/nightly-hil.yml",
+        "scripts/ci/phase-report.py",
+        "scripts/ci/phase-close.py",
+    ],
 )
 def test_user_facing_paths(path):
     assert module.is_user_facing(path)
@@ -40,7 +50,7 @@ def test_user_facing_paths(path):
 @pytest.mark.parametrize(
     "path",
     [
-        "infra/ansible/inventory/group_vars/all.yml",
+        "infra/ansible/inventory/all.yml",
         "infra/ansible/tests/x.py",
         "tests/a.py",
         "verify/features/a.md",
@@ -87,3 +97,8 @@ def test_cli_exit_codes(tmp_path):
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-qm", "docs")
     assert run().returncode == 0
+
+
+def test_feature_docs_workflow_reruns_on_label_change():
+    text = (SCRIPT.parents[2] / ".github/workflows/feature-docs.yml").read_text()
+    assert "labeled, unlabeled" in text
