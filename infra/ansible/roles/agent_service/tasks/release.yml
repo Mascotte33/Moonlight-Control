@@ -67,3 +67,4 @@
   environment:
     UV_CACHE_DIR: "{{ agent_service_uv_cache }}"
     UV_PYTHON_DOWNLOADS: never
+  when: not ansible_check_mode
