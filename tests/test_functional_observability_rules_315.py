@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -141,3 +142,29 @@ def test_compose_alertmanager_mounts_a_config_alertmanager_can_load():
         for receiver in config.get("receivers") or []:
             for tg in receiver.get("telegram_configs") or []:
                 assert isinstance(tg.get("chat_id"), int), (source, tg.get("chat_id"))
+
+
+def required_compose_variables() -> set[str]:
+    text = (OBS / "compose.yml").read_text()
+    return set(re.findall(r"\$\{([A-Z0-9_]+):?\?", text))
+
+
+def mlc_verify_observability_source() -> str:
+    source = (REPO / "verify" / "scripts" / "mlc-verify").read_text()
+    start = source.index("\ndef observability(")
+    end = source.index("\ndef ", start + 1)
+    return source[start:end]
+
+
+def test_mlc_verify_observability_sets_every_variable_compose_requires():
+    required = required_compose_variables()
+    assert "MLC_OBS_ALERTMANAGER_CONFIG" in required
+    body = mlc_verify_observability_source()
+    missing = sorted(v for v in required if f'"{v}"' not in body)
+    assert not missing, missing
+
+
+def test_stack_feature_doc_names_every_variable_compose_requires():
+    doc = (REPO / "verify" / "features" / "observability-stack.md").read_text()
+    missing = sorted(v for v in required_compose_variables() if v not in doc)
+    assert not missing, missing
