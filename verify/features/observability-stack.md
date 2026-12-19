@@ -1,0 +1,55 @@
+# Observability stack
+
+`infra/observability/compose.yml` runs Prometheus, Alertmanager and Grafana on the control PC in WSL2
+(Ubuntu-24.04, never the game distro). Images are pinned by version tag and sha256 digest, data lives in
+named volumes, and every published port is `127.0.0.1:<port>:<port>`. No secret is in the repo: the Grafana
+admin password and the agent token are compose secrets read from files outside the repo, mounted read-only
+under `/run/secrets/`.
+
+## Sub-features
+
+- `obs-loopback-ports`: Prometheus `127.0.0.1:9090`, Alertmanager `127.0.0.1:9093`, Grafana
+  `127.0.0.1:3000`; no `network_mode: host`; Alertmanager clustering off (`--cluster.listen-address=`).
+- `obs-pinned-images`: `prom/prometheus:v3.5.0`, `prom/alertmanager:v0.28.1`, `grafana/grafana:12.1.1`,
+  each with its `@sha256:` digest.
+- `obs-secrets-from-files`: `MLC_OBS_GRAFANA_PASSWORD_FILE` and `MLC_OBS_AGENT_TOKEN_FILE` name the files;
+  compose refuses to start without them. Grafana reads `GF_SECURITY_ADMIN_PASSWORD__FILE`.
+- `obs-no-anonymous`: Grafana anonymous access and sign-up off; `/api/search` without credentials is 401.
+- `obs-no-admin-api`: Prometheus runs without `--web.enable-admin-api` and `--web.enable-lifecycle`;
+  reload the config with `docker compose kill -s SIGHUP prometheus` (Alertmanager the same way).
+- `obs-policy-check`: `tests/test_observability_compose.py` fails on a port without a 127.0.0.1 or
+  Tailscale host (checked with `mlc.agent.bind.allowed_bind_host`, the `MLC_BIND` rule), host networking, an
+  unpinned image, a literal password or token, a secret file not taken from an env var, or an admin flag.
+  CI's `observability` job runs `docker compose config` with `.env.example` in a pinned `docker:cli`
+  container; the python job runs the test.
+
+## How to get to it (user POV)
+
+- In the Ubuntu-24.04 WSL distro: put the Grafana password and the agent token in files outside the repo
+  (`chmod 644`, Grafana runs as uid 472), copy `infra/observability/.env.example` to `.env` beside it and
+  point the two `_FILE` paths at them, then `docker compose -f infra/observability/compose.yml up -d`.
+- Open `http://127.0.0.1:3000` on the PC and log in as `admin` with the password from the file.
+
+## Driving it with mlc-verify
+
+Preconditions:
+
+- Docker with the compose plugin; ports 3000, 9090 and 9093 free on the host. No launch run is needed.
+
+- **Up, probe, down.** `verify/scripts/mlc-verify observability <name>` runs `compose config` with
+  `.env.example`, writes a random password and token to a temp dir outside the repo, brings the stack up
+  under its own project name, waits for `/api/health` and `/-/ready`, probes, then `down -v` and deletes the
+  temp dir. Evidence in `.verify-evidence/observability-<ts>/<name>/`: `config.log`, `up.log`, `ps.log`,
+  `listeners.txt` (`ss -ltn` for the three ports), `probes.json`, `down.log` and `summary.txt`, every line
+  `PASS`.
+- What it proves: each port listens on `127.0.0.1` only and is refused on every non-loopback host IP;
+  Grafana is 401 anonymous, 200 with the secret file password, 401 with `admin:admin`; Prometheus answers
+  `admin APIs disabled` and refuses `/-/reload`; both Prometheus and Alertmanager are healthy.
+
+## Gotchas
+
+- The stack has no scrape targets or alert rules yet; the agent token is mounted for the scrape config
+  that comes later.
+- Exposing on the Tailscale IP means changing the host part of a port to a literal `100.64.0.0/10` address;
+  the policy test refuses an env var in the host part because it cannot validate it.
+- `docker compose config` prints interpolated values; it never prints secret file contents.
