@@ -7,6 +7,7 @@ on:
 permissions:
   contents: read
   pull-requests: write
+  statuses: write
   actions: read
   id-token: write
 concurrency:
@@ -36,6 +37,13 @@ jobs:
         run: |
           gh pr comment "$PR" --body "REVIEW: ${{ steps.gate.outputs.carry_review }} (carried over from ${{ steps.gate.outputs.carry_from }}: ${{ steps.gate.outputs.carry_why }})
           <!-- reviewed-sha: ${{ steps.gate.outputs.head }} -->"
+      - if: steps.gate.outputs.review_action == 'carry'
+        env:
+          VALUE: ${{ steps.gate.outputs.carry_review }}
+          HEAD_SHA: ${{ steps.gate.outputs.head }}
+        run: |
+          git show origin/${{ github.event.repository.default_branch }}:scripts/ci/verdict-status.sh > "$RUNNER_TEMP/verdict-status.sh"
+          bash "$RUNNER_TEMP/verdict-status.sh" review "$HEAD_SHA" "$VALUE"
       - id: agent
         if: steps.gate.outputs.review_action == 'agent'
         continue-on-error: true
@@ -70,6 +78,7 @@ jobs:
         run: |
           git show origin/${{ github.event.repository.default_branch }}:scripts/ci/require-review-verdict.sh > "$RUNNER_TEMP/require-review-verdict.sh"
           git show origin/${{ github.event.repository.default_branch }}:scripts/ci/verdict.py > "$RUNNER_TEMP/verdict.py"
+          git show origin/${{ github.event.repository.default_branch }}:scripts/ci/verdict-status.sh > "$RUNNER_TEMP/verdict-status.sh"
           bash "$RUNNER_TEMP/require-review-verdict.sh" "$PR" "${{ steps.gate.outputs.head }}" check
       - id: retry
         if: '!cancelled() && steps.check.outputs.missing == ''true'''
