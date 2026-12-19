@@ -15,6 +15,8 @@ A user controls the bot only through commands on its socket; every stop path rel
 - `contract-check` `mlc-contract-check` runs every command and state check against a running bot,
   prints one `PASS`/`FAIL` line per check, exits 0 only if all pass and leaves the bot paused on every
   exit path (Ctrl-C included). It sends no command once any snapshot shows `live_mode: true`.
+  `--timeout` and `--pc-silent-after` must be finite and positive: `nan`, `inf`, `-inf`, 0 and negatives
+  exit 2 with a usage error before anything is sent.
 - `contract-check-sigterm` SIGTERM exits 143 with the bot paused from the moment the checker's own code
   starts (the handler is installed before zmq loads); a SIGTERM that lands before the first check runs
   skips every check and only sends the final pause.
