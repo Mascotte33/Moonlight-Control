@@ -81,10 +81,10 @@ def prepare(name: str, workdir: Path) -> None:
         name,
         "sh",
         "-c",
-        "apt-get -qq update && apt-get -qq install -y --no-install-recommends iproute2",
+        "apt-get -qq update && apt-get -qq install -y --no-install-recommends iproute2 python3-apt",
     )
     if installed.returncode:
-        sys.exit(f"iproute2 install failed:\n{installed.stderr}")
+        sys.exit(f"prepare install failed:\n{installed.stderr}")
     on_laptop(name, "ip", "addr", "add", f"{TAILSCALE_IP}/32", "dev", "lo")
     set_tailscale_ip(name, TAILSCALE_IP)
     on_laptop(
