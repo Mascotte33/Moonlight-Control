@@ -709,6 +709,128 @@ def observability_telegram(evidence: str) -> None:
     sys.exit(code)
 
 
+OBS_PORTS = {"prometheus": 9090, "alertmanager": 9093, "grafana": 3000}
+
+
+def http_status(url: str, method: str = "GET", auth: str = "") -> int:
+    return http_reply(url, method, auth)[0]
+
+
+def http_reply(url: str, method: str = "GET", auth: str = "") -> tuple[int, str]:
+    req = urllib.request.Request(url, method=method)  # noqa: S310 - fixed loopback URL
+    if auth:
+        req.add_header("Authorization", auth)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:  # noqa: S310 - fixed loopback URL
+            return resp.status, resp.read().decode(errors="replace")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode(errors="replace")
+    except OSError as exc:
+        return 0, str(exc)
+
+
+def wait_ready(urls: list[str], timeout: float = 120) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if all(http_status(u) == 200 for u in urls):
+            return True
+        time.sleep(1)
+    return False
+
+
+def reachable(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=2):
+            return True
+    except OSError:
+        return False
+
+
+def observability(name: str) -> None:
+    import base64
+    import tempfile
+
+    out = EVIDENCE / time.strftime("observability-%Y%m%d-%H%M%S") / name
+    out.mkdir(parents=True)
+    stack = REPO / "infra" / "observability"
+    secret_dir = Path(tempfile.mkdtemp(prefix="mlc-obs-secrets-"))
+    password = secrets.token_urlsafe(18)
+    (secret_dir / "grafana_admin_password").write_text(password)
+    (secret_dir / "agent_token").write_text(secrets.token_urlsafe(24))
+    (secret_dir / "grafana_admin_password").chmod(0o644)
+    (secret_dir / "agent_token").chmod(0o600)
+    env = {
+        **os.environ,
+        "MLC_OBS_GRAFANA_PASSWORD_FILE": str(secret_dir / "grafana_admin_password"),
+        "MLC_OBS_AGENT_TOKEN_FILE": str(secret_dir / "agent_token"),
+    }
+    project = ["docker", "compose", "-p", f"mlc-obs-verify-{os.getpid()}", "-f", str(stack / "compose.yml")]
+
+    def compose(args: list[str], log: str, environ: dict) -> int:
+        r = subprocess.run(project + args, env=environ, capture_output=True, text=True, check=False)  # noqa: S603 - fixed argv
+        (out / log).write_text(f"$ {' '.join(project + args)}\nexit={r.returncode}\n{r.stdout}{r.stderr}")
+        return r.returncode
+
+    checks: dict[str, bool] = {}
+    skipped: list[str] = []
+    example = {**os.environ, **dict(line.split("=", 1) for line in (stack / ".env.example").read_text().split())}
+    checks["compose config with .env.example"] = compose(["config", "-q"], "config.log", example) == 0
+    try:
+        checks["stack up and healthy"] = compose(["up", "-d", "--wait", "--wait-timeout", "120"], "up.log", env) == 0
+        checks["services answer ready"] = wait_ready(
+            ["http://127.0.0.1:3000/api/health", "http://127.0.0.1:9090/-/ready", "http://127.0.0.1:9093/-/ready"]
+        )
+        compose(["ps", "--format", "{{.Service}} {{.Publishers}}"], "ps.log", env)
+        ss = subprocess.run(["ss", "-ltnH"], capture_output=True, text=True, check=False).stdout  # noqa: S607 - system ss
+        listeners = [ln.split()[3] for ln in ss.splitlines() if ln.split()[3].rsplit(":", 1)[1] in {str(p) for p in OBS_PORTS.values()}]
+        (out / "listeners.txt").write_text("\n".join(listeners) + "\n")
+        checks["every stack port listens on 127.0.0.1 only"] = bool(listeners) and all(
+            a.startswith("127.0.0.1:") for a in listeners
+        )
+        host_ips = subprocess.run(["hostname", "-I"], capture_output=True, text=True, check=False).stdout.split()  # noqa: S607 - system hostname
+        lan = [ip for ip in host_ips if ":" not in ip and not ip.startswith("127.")]
+        refused = {f"{ip}:{p}": not reachable(ip, p) for ip in lan for p in OBS_PORTS.values()}
+        if lan:
+            checks["no stack port reachable on a non-loopback host IP"] = all(refused.values())
+        else:
+            skipped.append("no stack port reachable on a non-loopback host IP (host has no non-loopback IPv4)")
+        basic = "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
+        probes = {
+            "grafana anonymous /api/search": http_status("http://127.0.0.1:3000/api/search"),
+            "grafana admin with secret file password /api/search": http_status(
+                "http://127.0.0.1:3000/api/search", auth=basic
+            ),
+            "grafana admin with wrong password": http_status(
+                "http://127.0.0.1:3000/api/search", auth="Basic " + base64.b64encode(b"admin:admin").decode()
+            ),
+            "prometheus admin tsdb snapshot": http_reply(
+                "http://127.0.0.1:9090/api/v1/admin/tsdb/snapshot", method="POST"
+            ),
+            "prometheus lifecycle reload": http_status("http://127.0.0.1:9090/-/reload", method="POST"),
+            "prometheus healthy": http_status("http://127.0.0.1:9090/-/healthy"),
+            "alertmanager healthy": http_status("http://127.0.0.1:9093/-/healthy"),
+        }
+        checks["grafana anonymous refused (401)"] = probes["grafana anonymous /api/search"] == 401
+        checks["grafana admin password comes from the secret file"] = (
+            probes["grafana admin with secret file password /api/search"] == 200
+            and probes["grafana admin with wrong password"] == 401
+        )
+        checks["prometheus admin api off"] = "admin APIs disabled" in probes["prometheus admin tsdb snapshot"][1]
+        checks["prometheus lifecycle api off"] = not 200 <= probes["prometheus lifecycle reload"] < 300
+        checks["prometheus and alertmanager healthy"] = (
+            probes["prometheus healthy"] == 200 and probes["alertmanager healthy"] == 200
+        )
+        (out / "probes.json").write_text(json.dumps({"probes": probes, "lan": refused}, indent=2))
+    finally:
+        compose(["down", "-v"], "down.log", env)
+        shutil.rmtree(secret_dir, ignore_errors=True)
+    summary = "".join(f"{'PASS' if ok else 'FAIL'} {label}\n" for label, ok in checks.items())
+    summary += "".join(f"SKIP {label}\n" for label in skipped)
+    (out / "summary.txt").write_text(summary)
+    print(f"{summary}evidence: {out}")
+    sys.exit(0 if all(checks.values()) else 1)
+
+
 def cleanup() -> None:
     if not CURRENT.exists():
         print("nothing to clean")
@@ -749,6 +871,7 @@ mlc-verify agent-service <name>   run agent_service.yml in a systemd container: 
 mlc-verify panel <cache> <name>    screenshot the panel Progress tab built from evidence cache dir <cache>
 mlc-verify firmware-flash <name>   run moonlight-firmware-flash against the fake Leonardo: ok, refusals, not verified
 mlc-verify observability-telegram <name> render the Alertmanager config with a fake chat id and run the Telegram route tests; save config, junit, summary
+mlc-verify observability <name>    compose config, bring the stack up with temp secrets; loopback-only ports, auth and admin API probes, then down
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 
 
@@ -782,6 +905,7 @@ def main(argv: list[str]) -> None:
         "panel": lambda: panel(rest[0], rest[1]),
         "firmware-flash": lambda: firmware_flash(rest[0]),
         "observability-telegram": lambda: observability_telegram(rest[0]),
+        "observability": lambda: observability(rest[0]),
         "cleanup": cleanup,
     }
     if op not in actions:
