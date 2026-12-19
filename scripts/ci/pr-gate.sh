@@ -79,6 +79,18 @@ if ids=$(git rev-list --parents -n1 "$head" 2>/dev/null); then
 fi
 carry_why=""
 if [ -n "$carry_from" ]; then carry_why="the head only merges the base branch, the PR's own patch is unchanged"; fi
+if [ -z "$carry_from" ] && [ -n "$since" ] && [ "$since" != "$head" ] \
+  && git cat-file -e "$since^{commit}" 2>/dev/null \
+  && old_base=$(git merge-base "$since" "origin/$base" 2>/dev/null) \
+  && new_base=$(git merge-base "$head" "origin/$base" 2>/dev/null) \
+  && ranges=$(git range-diff "$old_base..$since" "$new_base..$head" 2>/dev/null) \
+  && [ -n "$ranges" ] \
+  && ! grep -qv '^ *[0-9]*: *[0-9a-f]* = ' <<<"$ranges"; then
+  carry_from="$since"
+  carry_review=$(verdict_of review "APPROVE|CHANGES-REQUESTED" "$carry_from")
+  carry_test=$(verdict_of test "PASS|FAIL|SKIPPED" "$carry_from")
+  carry_why="the head is a rebase, git range-diff shows every commit unchanged"
+fi
 if [ "$own_head" = true ]; then
   carry_from="$parent"
   carry_test="$parent_test"

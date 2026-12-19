@@ -1,0 +1,35 @@
+import pytest
+from git_commit_repo import make_rebase
+from test_pr_gate_functional import PARENT, run_gate
+
+JUDGED = [
+    f"REVIEW: APPROVE\n<!-- reviewed-sha: {PARENT} -->",
+    f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {PARENT} -->",
+]
+
+
+def test_rebase_without_patch_change_carries_both_verdicts(tmp_path):
+    got = run_gate(tmp_path, ["src/a.py"], JUDGED, made=make_rebase(tmp_path))
+    assert got["carry_from"] == PARENT
+    assert got["carry_review"] == "APPROVE"
+    assert got["carry_test"] == "PASS"
+    assert got["review_action"] == "carry"
+    assert got["test_action"] == "carry"
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"change_patch": True}, {"extra_commit": True}],
+    ids=["changed-hunk", "added-commit"],
+)
+def test_rebase_with_any_change_carries_nothing(tmp_path, kwargs):
+    got = run_gate(tmp_path, ["src/a.py"], JUDGED, made=make_rebase(tmp_path, **kwargs))
+    assert got["carry_review"] == ""
+    assert got["carry_test"] == ""
+    assert got["review_action"] == "agent"
+
+
+def test_rebase_carry_ignores_untrusted_verdicts(tmp_path):
+    comments = [("Mascotte33", c) for c in JUDGED]
+    got = run_gate(tmp_path, ["src/a.py"], comments, made=make_rebase(tmp_path))
+    assert got["carry_review"] == ""

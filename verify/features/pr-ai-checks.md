@@ -154,3 +154,6 @@ Preconditions:
 - A run whose jobs are all skipped still completes and fires `workflow_run`; only `ci_green` stops the agents.
 - `pr-metrics.py` ignores CI runs whose conclusion is skipped (draft runs) or cancelled (superseded by a newer push)
   in `fix_rounds` and `first_pass_ci` (#106, #249); a failed run still counts.
+- `ai-carry-rebase` when the head is not a merge but `git range-diff` of the last reviewed head against it
+  (each from its merge-base with `origin/<base>`) shows every commit as equal (`=`), `pr-gate.sh` carries both verdicts
+  with `carry_why` "the head is a rebase". A changed hunk, an added or dropped commit, or an untrusted verdict carries nothing.
