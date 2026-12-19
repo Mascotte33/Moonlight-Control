@@ -20,7 +20,7 @@ under `/run/secrets/`.
 - `obs-policy-check`: `tests/test_observability_compose.py` fails on a port without a 127.0.0.1 or
   Tailscale host (checked with `mlc.agent.bind.allowed_bind_host`, the `MLC_BIND` rule), host networking, an
   unpinned image, a literal password or token, a secret file not taken from an env var, or an admin flag.
-  CI's `observability` job runs `docker compose config` with `.env.example` in a pinned `docker:cli`
+  CI's `observability-compose` job runs `docker compose config` with `.env.example` in a pinned `docker:cli`
   container; the python job runs the test.
 
 ## How to get to it (user POV)

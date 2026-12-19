@@ -108,12 +108,15 @@ def test_token_is_read_from_a_credentials_file_outside_the_repo():
 def test_no_token_like_value_under_observability():
     files = sorted(p for p in OBS.rglob("*") if p.is_file())
     assert [p.relative_to(OBS).as_posix() for p in files] == [
+        ".env.example",
         "alertmanager.yml",
+        "compose.yml",
         "prometheus.yml",
         "targets/agents.json",
     ]
     for path in files:
-        assert not re.search(r"[A-Za-z0-9_\-]{32,}", path.read_text()), path
+        text = re.sub(r"@sha256:[0-9a-f]{64}\b|\b[A-Z][A-Z0-9_]*__FILE\b", "", path.read_text())
+        assert not re.search(r"[A-Za-z0-9_\-]{32,}", text), path
 
 
 def test_repo_agents_json_lists_only_loopback_or_tailscale_targets():

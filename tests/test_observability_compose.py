@@ -290,7 +290,8 @@ def test_env_example_names_secret_paths_outside_the_repo() -> None:
 
 def test_ci_runs_compose_config_with_example_env_and_this_check() -> None:
     workflow = yaml.safe_load((STACK.parents[1] / ".github" / "workflows" / "ci.yml").read_text())
-    steps = [str(step.get("run", "")) for step in workflow["jobs"]["observability"]["steps"]]
+    job = workflow["jobs"]["observability-compose"]
+    steps = [str(step.get("run", "")) for step in job["steps"]]
     assert any(
         "docker compose --env-file .env.example config -q" in run
         and "infra/observability" in run

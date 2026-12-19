@@ -101,7 +101,7 @@ def test_every_service_secret_is_declared_at_the_top_level() -> None:
 
 
 def test_observability_ci_job_pins_actions_to_full_shas_and_uploads_nothing() -> None:
-    steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["observability"]["steps"]
+    steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["observability-compose"]["steps"]
     uses = [step["uses"] for step in steps if "uses" in step]
     assert uses
     assert all(re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", u) for u in uses), uses
