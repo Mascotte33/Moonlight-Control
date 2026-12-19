@@ -48,6 +48,7 @@ function Invoke-Action($a, $n, $pr, $facts) {
             if ("$n" -match '^ml') { $target.Repo = "Mascotte33/Moonlight" }
             & (Join-Path $PSScriptRoot "start-builder.ps1") @target
         }
+        "followup" { $py = @(Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue)[0].Source; & $py (Join-Path $PSScriptRoot "followup-issue.py") $pr.number $pr.headRefOid | Out-Null; if ($LASTEXITCODE -ne 0) { Send-Message "postman" "PR #$($pr.number)" "FAILED" "follow-up issue not created" $pr.url } }
         "merge" { & (Join-Path (Split-Path $PSScriptRoot) "ci/merge-pr.ps1") -Pr $pr.number -Head $pr.headRefOid | Out-Null }
         "update-branch" { gh api -X PUT "repos/{owner}/{repo}/pulls/$($pr.number)/update-branch" | Out-Null; $facts.updated = $LASTEXITCODE -eq 0 }
         "rerun-tester" { Invoke-Rerun $pr "ci.yml" }

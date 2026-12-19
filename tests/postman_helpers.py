@@ -138,6 +138,9 @@ def build_stack(tmp_path):
     for name in (f"{a}.ps1" for a in agents):
         shutil.copy(AGENTS / name, scripts / name)
     shutil.copy(AGENTS / "read-exits.sh", scripts / "read-exits.sh")
+    (scripts / "followup-issue.py").write_text(
+        f'open("{data}/followup.txt", "a").write("run\\n")\n'
+    )
     (tmp_path / "ci").mkdir()
     for name in ("verdict.py", "merge-pr.ps1"):
         shutil.copy(ROOT / "scripts" / "ci" / name, tmp_path / "ci" / name)

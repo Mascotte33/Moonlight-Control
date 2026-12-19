@@ -61,6 +61,7 @@ $green = $ci -eq "green" -and -not $conflict -and $passed
 $held = @($Pr.labels) -contains "needs-human"
 
 if ($green -and -not $held) {
+    Add-Action "followup"
     Add-Action "merge"
     return Out-Decision
 }
