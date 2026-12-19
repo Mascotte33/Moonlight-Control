@@ -26,7 +26,7 @@ under `/run/secrets/`.
 ## How to get to it (user POV)
 
 - In the Ubuntu-24.04 WSL distro: put the Grafana password and the agent token in files outside the repo
-  (`chmod 644`, Grafana runs as uid 472), copy `infra/observability/.env.example` to `.env` beside it and
+  (Grafana runs as uid 472: `sudo chgrp 472` and `chmod 640` on its password file, `chmod 600` on the agent token), copy `infra/observability/.env.example` to `.env` beside it and
   point the two `_FILE` paths at them, then `docker compose -f infra/observability/compose.yml up -d`.
 - Open `http://127.0.0.1:3000` on the PC and log in as `admin` with the password from the file.
 
@@ -41,7 +41,7 @@ Preconditions:
   under its own project name, waits for `/api/health` and `/-/ready`, probes, then `down -v` and deletes the
   temp dir. Evidence in `.verify-evidence/observability-<ts>/<name>/`: `config.log`, `up.log`, `ps.log`,
   `listeners.txt` (`ss -ltn` for the three ports), `probes.json`, `down.log` and `summary.txt`, every line
-  `PASS`.
+  `PASS` (the non-loopback reachability line is `SKIP` on a host with no non-loopback IPv4).
 - What it proves: each port listens on `127.0.0.1` only and is refused on every non-loopback host IP;
   Grafana is 401 anonymous, 200 with the secret file password, 401 with `admin:admin`; Prometheus answers
   `admin APIs disabled` and refuses `/-/reload`; both Prometheus and Alertmanager are healthy.

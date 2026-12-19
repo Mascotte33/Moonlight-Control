@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ PINNED_IMAGE = re.compile(
 )
 SECRET_NAME = re.compile(r"PASSWORD|PASSWD|TOKEN|SECRET|API_?KEY|CREDENTIAL", re.IGNORECASE)
 SECRET_ARG = re.compile(r"(password|passwd|token|secret|api[_-]?key)\s*[=:]\s*\S", re.IGNORECASE)
+URL_CREDENTIALS = re.compile(r"[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@", re.IGNORECASE)
 FILE_REFERENCE = re.compile(r"^\$\{[A-Z0-9_]+(:?\?[^}]*)?\}$")
 ADMIN_FLAGS = (
     "--web.enable-admin-api",
@@ -80,8 +82,16 @@ def strings(node: object) -> list[str]:
 
 def literal_secret_strings(compose: dict) -> list[str]:
     return [
-        f"value {text!r} carries a secret" for text in strings(compose) if SECRET_ARG.search(text)
+        f"value {text!r} carries a secret"
+        for text in strings(compose)
+        if SECRET_ARG.search(text) or URL_CREDENTIALS.search(text)
     ]
+
+
+def argv(value: object) -> list[str]:
+    if isinstance(value, str):
+        return shlex.split(value)
+    return [str(item) for item in value or []]
 
 
 def violations(compose: dict) -> list[str]:
@@ -100,8 +110,10 @@ def violations(compose: dict) -> list[str]:
                 f"{name}: image {image!r} is not pinned to a version tag and sha256 digest"
             )
         found += secret_violations(name, service)
-        args = " ".join(map(str, service.get("command") or []))
-        found += [f"{name}: {flag} enabled" for flag in ADMIN_FLAGS if flag in args]
+        args = argv(service.get("entrypoint")) + argv(service.get("command"))
+        found += [
+            f"{name}: {flag} enabled" for flag in ADMIN_FLAGS if any(flag in arg for arg in args)
+        ]
     for name, secret in (compose.get("secrets") or {}).items():
         source = str((secret or {}).get("file", ""))
         if not FILE_REFERENCE.match(source):
@@ -200,6 +212,8 @@ def test_check_fails_on_unpinned_image(image: str) -> None:
         {"labels": {"note": "token: abc123"}},
         {"healthcheck": {"test": ["CMD", "wget", "http://u:x@h/?api_key=abc"]}},
         {"x-extra": "secret=abc123"},
+        {"healthcheck": {"test": ["CMD", "wget", "http://admin:hunter2@127.0.0.1:3000/"]}},
+        {"labels": {"url": "https://mlc:s3cr3t@grafana:3000/"}},
     ],
 )
 def test_check_fails_on_literal_password_or_token(overrides: dict) -> None:
@@ -223,8 +237,28 @@ def test_check_fails_on_secret_file_not_taken_from_an_env_var(source: str) -> No
 
 
 @pytest.mark.parametrize("flag", ADMIN_FLAGS)
-def test_check_fails_on_prometheus_admin_flags(flag: str) -> None:
-    assert violations(service(command=["--config.file=/etc/prometheus/prometheus.yml", flag]))
+@pytest.mark.parametrize(
+    "where",
+    [
+        lambda flag: {"command": ["--config.file=/etc/prometheus/prometheus.yml", flag]},
+        lambda flag: {"command": f"--config.file=/etc/prometheus/prometheus.yml {flag}"},
+        lambda flag: {"entrypoint": ["/bin/prometheus", flag]},
+        lambda flag: {"entrypoint": f"/bin/sh -c '/bin/prometheus {flag}'"},
+    ],
+)
+def test_check_fails_on_prometheus_admin_flags(flag: str, where) -> None:
+    assert violations(service(**where(flag)))
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"command": "--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus"},
+        {"healthcheck": {"test": ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/healthy"]}},
+    ],
+)
+def test_check_accepts_string_command_and_url_without_credentials(overrides: dict) -> None:
+    assert violations(service(**overrides)) == []
 
 
 def test_grafana_anonymous_access_and_sign_up_are_off() -> None:

@@ -757,8 +757,8 @@ def observability(name: str) -> None:
     password = secrets.token_urlsafe(18)
     (secret_dir / "grafana_admin_password").write_text(password)
     (secret_dir / "agent_token").write_text(secrets.token_urlsafe(24))
-    for f in secret_dir.iterdir():
-        f.chmod(0o644)
+    (secret_dir / "grafana_admin_password").chmod(0o644)
+    (secret_dir / "agent_token").chmod(0o600)
     env = {
         **os.environ,
         "MLC_OBS_GRAFANA_PASSWORD_FILE": str(secret_dir / "grafana_admin_password"),
@@ -772,6 +772,7 @@ def observability(name: str) -> None:
         return r.returncode
 
     checks: dict[str, bool] = {}
+    skipped: list[str] = []
     example = {**os.environ, **dict(line.split("=", 1) for line in (stack / ".env.example").read_text().split())}
     checks["compose config with .env.example"] = compose(["config", "-q"], "config.log", example) == 0
     try:
@@ -789,7 +790,10 @@ def observability(name: str) -> None:
         host_ips = subprocess.run(["hostname", "-I"], capture_output=True, text=True, check=False).stdout.split()  # noqa: S607 - system hostname
         lan = [ip for ip in host_ips if ":" not in ip and not ip.startswith("127.")]
         refused = {f"{ip}:{p}": not reachable(ip, p) for ip in lan for p in OBS_PORTS.values()}
-        checks["no stack port reachable on a non-loopback host IP"] = bool(lan) and all(refused.values())
+        if lan:
+            checks["no stack port reachable on a non-loopback host IP"] = all(refused.values())
+        else:
+            skipped.append("no stack port reachable on a non-loopback host IP (host has no non-loopback IPv4)")
         basic = "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
         probes = {
             "grafana anonymous /api/search": http_status("http://127.0.0.1:3000/api/search"),
@@ -821,6 +825,7 @@ def observability(name: str) -> None:
         compose(["down", "-v"], "down.log", env)
         shutil.rmtree(secret_dir, ignore_errors=True)
     summary = "".join(f"{'PASS' if ok else 'FAIL'} {label}\n" for label, ok in checks.items())
+    summary += "".join(f"SKIP {label}\n" for label in skipped)
     (out / "summary.txt").write_text(summary)
     print(f"{summary}evidence: {out}")
     sys.exit(0 if all(checks.values()) else 1)
