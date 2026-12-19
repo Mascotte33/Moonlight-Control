@@ -33,7 +33,7 @@ def test_live_mode_on_an_already_deployed_host_stops_the_rollout(
 
     monkeypatch.setattr(ansible_run.Ansible, "deploy", record)
     monkeypatch.setattr(cli, "reported_live_mode", canary_live_once_deployed)
-    monkeypatch.setattr(cli, "wait_until_checked", lambda host, token, timeout: None)
+    monkeypatch.setattr(cli, "wait_until_checked", lambda host, token, timeout, **_: None)
     assert deploy("agent", "e" * 40, inventory(tmp_path, agents)) == 1
     assert summary(stubs()) == [("deploy", "agent_service.yml", "laptop2")]
     assert "laptop2 reports live_mode true" in capsys.readouterr().err
@@ -116,7 +116,7 @@ def test_live_mode_on_a_host_not_yet_deployed_stops_before_the_next_host(
 
     monkeypatch.setattr(ansible_run.Ansible, "deploy", record)
     monkeypatch.setattr(cli, "reported_live_mode", last_host_live_after_canary)
-    monkeypatch.setattr(cli, "wait_until_checked", lambda host, token, timeout: None)
+    monkeypatch.setattr(cli, "wait_until_checked", lambda host, token, timeout, **_: None)
     assert deploy("agent", "c" * 40, inventory(tmp_path, agents)) == 1
     assert summary(stubs()) == [("deploy", "agent_service.yml", "laptop2")]
     assert "refusing to deploy: laptop4 reports live_mode true" in capsys.readouterr().err

@@ -41,7 +41,9 @@ def reported_live_mode(host: Host, token: str, timeout: float = 3.0) -> bool | N
     return live if isinstance(live, bool) else None
 
 
-def failed_check(host: Host, token: str, timeout: float = 3.0) -> str | None:
+def failed_check(
+    host: Host, token: str, timeout: float = 3.0, bot_optional: bool = False
+) -> str | None:
     try:
         health = _get(host, "/health", None, timeout)
     except ProbeError as exc:
@@ -52,6 +54,8 @@ def failed_check(host: Host, token: str, timeout: float = 3.0) -> str | None:
         state = _get(host, "/state", token, timeout)
     except ProbeError as exc:
         return f"state: {exc}"
+    if bot_optional and state.get("status") == "no_bot":
+        return None
     if state.get("status") != "ok":
         return f"state: status is {state.get('status')!r}, not fresh"
     snapshot = state.get("snapshot")
@@ -62,10 +66,14 @@ def failed_check(host: Host, token: str, timeout: float = 3.0) -> str | None:
     return None
 
 
-def wait_until_checked(host: Host, token: str, timeout: float, interval: float = 1.0) -> str | None:
+def wait_until_checked(
+    host: Host, token: str, timeout: float, interval: float = 1.0, bot_optional: bool = False
+) -> str | None:
     deadline = time.monotonic() + timeout
     while True:
-        failure = failed_check(host, token, max(0.2, min(3.0, deadline - time.monotonic())))
+        failure = failed_check(
+            host, token, max(0.2, min(3.0, deadline - time.monotonic())), bot_optional
+        )
         if failure is None or time.monotonic() + interval > deadline:
             return failure
         time.sleep(interval)

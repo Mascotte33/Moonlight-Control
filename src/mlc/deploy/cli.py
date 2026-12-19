@@ -88,10 +88,16 @@ def deploy(args: argparse.Namespace, hosts: list[Host], token: str, ansible: Ans
         elif args.command == "bot" and (rc := ansible.start_bot(host.name)) != 0:
             failure = f"start-bot: moonlight-bot start exited {rc}"
         else:
-            failure = wait_until_checked(host, token, args.check_timeout)
+            failure = wait_until_checked(
+                host, token, args.check_timeout, bot_optional=args.command == "agent"
+            )
         if failure is not None:
             rc = ansible.rollback(args.command, host.name)
-            outcome = "rolled back" if rc == 0 else f"rollback exited {rc}"
+            outcome = (
+                "rolled back"
+                if rc == 0
+                else f"rollback exited {rc}, so the new release stays installed"
+            )
             return _fail(f"{host.name} failed check {failure}; {outcome}; stopped")
         print(f"mlc-deploy: {host.name} passed /health and /state", flush=True)
     print(f"mlc-deploy: {args.command} {args.ref} is on {', '.join(h.name for h in hosts)}")
