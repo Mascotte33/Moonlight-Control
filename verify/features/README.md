@@ -62,3 +62,4 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Lead inbox watchdog](./lead-inbox.md): READY, STALLED and HEARTBEAT messages so stalled work reaches the Lead.
 - [Phase report generator](./phase-report.md): README phase section, charts, experiment data and review pages generated from `metrics.jsonl`.
 - [Phase close-out issue](./phase-close.md): one `Phase N close-out` issue when a phase's issues and PRs are done.
+- [Prometheus agent scrape](./observability-scrape.md): one `mlc-agent` job on `/metrics` every 15 s, targets from `agents.json` (loopback or Tailscale only), token from a mounted file.
