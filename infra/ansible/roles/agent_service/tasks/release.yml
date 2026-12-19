@@ -36,6 +36,7 @@
     creates: "{{ agent_service_uv }}"
     owner: root
     group: root
+  when: not ansible_check_mode
 
 - name: Create the releases directory
   ansible.builtin.file:

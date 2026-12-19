@@ -257,7 +257,8 @@ def judge(seen: dict) -> dict[str, bool]:
         "a short token is refused": refused(refusals["token_short"]),
         "rollback with nothing installed is refused": refused(refusals["rollback_without_release"]),
         "refused runs change nothing": refusals["nothing_installed"],
-        "a --check run on a fresh host passes and installs nothing": seen["check_install"]["rc"] == 0
+        "a --check run on a fresh host passes and installs nothing": seen["check_install"]["rc"]
+        == 0
         and seen["check_changed_nothing"],
         "first run installs and starts the pinned release": seen["install"]["rc"] == 0
         and bool(seen["install"]["changed"])

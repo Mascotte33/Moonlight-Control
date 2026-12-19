@@ -82,7 +82,11 @@ def test_all_checks_pass_on_a_good_run():
     ("path", "value", "check"),
     [
         (("check_install", "rc"), 2, "a --check run on a fresh host passes and installs nothing"),
-        (("check_changed_nothing",), False, "a --check run on a fresh host passes and installs nothing"),
+        (
+            ("check_changed_nothing",),
+            False,
+            "a --check run on a fresh host passes and installs nothing",
+        ),
         (("refusals", "bind_any", "rc"), 0, "any-address bind is refused"),
         (("refusals", "tailscale_empty", "rc"), 0, "empty tailscale ip is refused"),
         (("refusals", "nothing_installed"), False, "refused runs change nothing"),
