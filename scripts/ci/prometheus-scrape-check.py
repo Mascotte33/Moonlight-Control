@@ -21,9 +21,12 @@ OBS = Path(__file__).resolve().parents[2] / "infra" / "observability"
 TOKEN_IN_CONTAINER = "/run/secrets/mlc-agent-token"  # noqa: S105 - a path, not a token
 
 
-def docker(*args: str, check: bool = False) -> subprocess.CompletedProcess[str]:
+def docker(*args: str) -> subprocess.CompletedProcess[str]:
     exe = shutil.which("docker") or "docker"
-    return subprocess.run([exe, *args], capture_output=True, text=True, check=check)  # noqa: S603 - fixed argv, no shell
+    try:
+        return subprocess.run([exe, *args], capture_output=True, text=True)  # noqa: S603 - fixed argv, no shell
+    except OSError as exc:
+        return subprocess.CompletedProcess([exe, *args], 127, "", f"{exe}: {exc}")
 
 
 def free_port() -> int:
@@ -110,10 +113,13 @@ def main() -> int:
             return 1
         port = free_port()
         base = f"http://127.0.0.1:{port}"
-        docker("run", "-d", "--name", name, "--network", "host", *mounts(work), IMAGE,
-               "--config.file=/etc/prometheus/prometheus.yml",
-               f"--web.listen-address=127.0.0.1:{port}",
-               "--storage.tsdb.path=/prometheus", check=True)  # fmt: skip
+        started = docker("run", "-d", "--name", name, "--network", "host", *mounts(work), IMAGE,
+                         "--config.file=/etc/prometheus/prometheus.yml",
+                         f"--web.listen-address=127.0.0.1:{port}",
+                         "--storage.tsdb.path=/prometheus")  # fmt: skip
+        if started.returncode:
+            print(f"FAIL: prometheus did not start: {started.stderr}", file=sys.stderr)
+            return 1
         before = wait_for("the example target", lambda: active(base))
         stamp = reload_stamp(base)
         save(args.out, "targets-before", before)
