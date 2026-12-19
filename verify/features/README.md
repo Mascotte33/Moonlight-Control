@@ -37,6 +37,7 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 ## Features
 
 - [Agent health](./agent-health.md): bot status as the agent reports it (ok, stale, no bot, invalid).
+- [Agent metrics](./agent-metrics.md): Prometheus `GET /metrics` (bot status, state, tripped safety, live mode, state age), behind the token.
 - [Agent logs](./agent-logs.md): last N lines of the bot log file (`GET /logs`), path from `MLC_LOG_FILE` only.
 - [Agent screenshot](./agent-screenshot.md): PNG of the worker's X11 screen (`GET /screenshot`), 503 with a reason when no display, Wayland or capture error.
 - [Agent Telegram alerts](./agent-alerts.md): one message per safety trip, bot error/stop or blind status.

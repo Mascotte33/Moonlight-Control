@@ -41,8 +41,7 @@ Preconditions: Docker can pull the pinned `prom/prometheus:v3.5.0` image and run
   target got a 401, or the token shows in the targets API. CI runs this as the `observability` job.
 - **Against the fake stack.** `mlc-verify launch hunt`, then run the script with
   `--agent 127.0.0.1:<port from run.json> --token-file <run dir>/token --out .verify-evidence/<run_id>/observability-scrape`.
-  Until the agent serves `/metrics` (#312) the added target's `lastError` is `404 Not Found`, which shows the
-  token was accepted. With a wrong token file the script exits 1 with `agent refused the token` (401).
+  The added target is `health: up` with an empty `lastError` ([agent metrics](./agent-metrics.md)). With a wrong token file the script exits 1 with `agent refused the token` (401).
   `mlc-verify cleanup` afterwards.
 - **Policy.** `uv run pytest -q tests/test_observability_scrape.py`.
 
