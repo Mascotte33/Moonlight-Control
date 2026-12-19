@@ -1,5 +1,6 @@
 import importlib.util
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -50,7 +51,12 @@ def test_other_paths_not_user_facing(path):
 
 
 def git(cwd, *args):
-    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+    subprocess.run(  # noqa: S603 fixed argv, no shell
+        ["git", *args],  # noqa: S607 git from PATH
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+    )
 
 
 def test_cli_exit_codes(tmp_path):
@@ -67,8 +73,8 @@ def test_cli_exit_codes(tmp_path):
     git(tmp_path, "commit", "-qm", "change")
 
     def run(*extra):
-        return subprocess.run(
-            ["python", str(SCRIPT), "--base", "main", *extra],
+        return subprocess.run(  # noqa: S603 fixed argv, no shell
+            [sys.executable, str(SCRIPT), "--base", "main", *extra],
             cwd=tmp_path,
             capture_output=True,
             text=True,

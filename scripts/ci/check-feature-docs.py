@@ -28,8 +28,11 @@ def check(files, labels):
 
 
 def changed_files(base):
-    out = subprocess.run(
-        ["git", "diff", "--name-only", f"{base}...HEAD"], check=True, capture_output=True, text=True
+    out = subprocess.run(  # noqa: S603 fixed git argv, no shell
+        ["git", "diff", "--name-only", f"{base}...HEAD"],  # noqa: S607 git resolved from PATH by design
+        check=True,
+        capture_output=True,
+        text=True,
     )
     return [line for line in out.stdout.splitlines() if line]
 
