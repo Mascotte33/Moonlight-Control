@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import signal
 from pathlib import Path
 
@@ -28,8 +29,9 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--timeout", type=float, default=5.0, help="seconds to wait for any reply")
     p.add_argument("--pc-silent-after", type=float, default=None, help="dead-man check, seconds")
     args = p.parse_args(argv)
-    if args.timeout <= 0 or (args.pc_silent_after is not None and args.pc_silent_after <= 0):
-        p.error("--timeout and --pc-silent-after must be positive")
+    values = [args.timeout] + ([] if args.pc_silent_after is None else [args.pc_silent_after])
+    if not all(math.isfinite(v) and v > 0 for v in values):
+        p.error("--timeout and --pc-silent-after must be finite and positive")
     return args
 
 
