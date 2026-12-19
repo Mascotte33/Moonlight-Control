@@ -28,7 +28,7 @@ Can AI agents build, test and ship this while a human only decides? **For code, 
 
 ## Status
 
-**Phases 0 to 4 are done. Phase 5 is next.** Full plan: [docs/plan.md](docs/plan.md).
+**Phases 0 to 5 are done, except #300 (remote power, parked: the canary is Wi-Fi only). Phase 6 is next.** Full plan: [docs/plan.md](docs/plan.md).
 
 | # | Phase | Done when | State |
 | --- | --- | --- | --- |
@@ -37,7 +37,8 @@ Can AI agents build, test and ship this while a human only decides? **For code, 
 | 2 | Moonlight integration | Bot passes the contract tests | Done, with `live_mode` false and a fake game loop |
 | 3 | Agent MVP | Works end to end against the fake bot | Done |
 | 4 | Dashboard MVP with E-STOP and staleness | Playwright suite green | Done. Not yet tried against a real worker |
-| 5 | Releases, rollback, firmware flash, remote power | One-command deploy and rollback | Next |
+| 5 | Releases, rollback, firmware flash, remote power | One-command deploy and rollback | Done, except #300 (Wake-on-LAN), parked |
+| 6 | Observability in Docker on the PC | Alerts fire on simulated faults | Next |
 | 6 | Observability in Docker on the PC | Alerts fire on simulated faults | |
 | 7 | Config, profiles, sessions | Hot reload works | |
 | 8 | k3s | Stack runs on k3s via Helm | |
@@ -130,6 +131,19 @@ How to read it:
   merged until milestone 4 was created (10 Dec 14:33 UTC) is labelled phase 3, including the first dashboard PR (#232).
 - Phase 4 quality covers the 9 PRs merged after that time, until 10 Dec 21:07 UTC. Its cost covers all agent work from the first phase 4
   issue (9 Dec 12:54 UTC), so the two do not cover the same PRs.
+
+### Phase 5: Releases and rollback (11-19 Dec 2026)
+**Delivered.** One-command bot deploy with rollback, a deploy check that passes when no bot runs, a firmware flash
+that restarts the bot only if it was active, playbooks that pass `--check` on a fresh host, and a `bot_release` guard
+that refuses a ref without `uv.lock` before any change. Open: #300, Wake-on-LAN power off and wake, parked because
+the canary is Wi-Fi only.
+
+**Quality** (19 PRs): 16 green on the first run (84%), 4 fix rounds, 2 blocking findings, 5 functional FAILs.
+**Cost, about $53**: builders 40.77, tester 8.81, reviewer 3.75.
+
+**What we learned**: the deploy feature map was not updated for the no-bot check (lesson #308); lessons for #262,
+#284, #286 and #291 are in [docs/lessons.md](docs/lessons.md). Functional FAILs went up from 1 to 5, so the tester
+caught more per PR than in phase 4.
 
 ### Phase 4: Dashboard MVP (9-10 Dec 2026)
 **Delivered.** A dashboard served by the agent: token entry, live state with a staleness banner, an always-visible
@@ -295,22 +309,23 @@ because per-run cost is not recorded there yet; use the cost tables above.
 | Phase 1 | 84 | 72 of 84 | 234 | 2.8 | 278 | 36 | 55.01 |
 | Phase 2 | 8 | 7 of 8 | 10 | 1.2 | 2 | 1 | 9.16 |
 | Phase 3 | 44 | 40 of 44 | 8 | 0.2 | 5 | 5 | 54.43 |
-| Phase 4 | 26 | 25 of 26 | 3 | 0.1 | 1 | 1 | 29.51 |
-| Since 2026-11-30 | 114 | 107 of 114 | 74 | 0.6 | 23 | 11 | 144.49 |
+| Phase 4 | 23 | 22 of 23 | 3 | 0.1 | 1 | 1 | 36.74 |
+| Phase 5 | 19 | 16 of 19 | 4 | 0.2 | 2 | 5 | 53.33 |
+| Since 2026-11-30 | 130 | 120 of 130 | 78 | 0.6 | 25 | 16 | 205.07 |
 
-**Phase 3 vs phase 4**
+**Phase 4 vs phase 5**
 
-| Metric | Phase 3 | Phase 4 | Difference |
+| Metric | Phase 4 | Phase 5 | Difference |
 | --- | --- | --- | --- |
-| PRs | 44 | 26 | -18 |
-| First-run green % | 91 | 96 | +5 |
-| Fix rounds per PR | 0.2 | 0.1 | -0.1 |
-| Blocking findings | 5 | 1 | -4 |
-| Functional FAIL | 5 | 1 | -4 |
-| builder $ | 52.57 | 16.91 | -35.66 |
+| PRs | 23 | 19 | -4 |
+| First-run green % | 96 | 84 | -12 |
+| Fix rounds per PR | 0.1 | 0.2 | +0.1 |
+| Blocking findings | 1 | 2 | +1 |
+| Functional FAIL | 1 | 5 | +4 |
+| builder $ | 21.89 | 40.77 | +18.88 |
 | lead $ | 0 | 0 | +0 |
-| reviewer $ | 0.48 | 6.17 | +5.69 |
-| tester $ | 1.38 | 6.43 | +5.05 |
+| reviewer $ | 7.82 | 3.75 | -4.07 |
+| tester $ | 7.03 | 8.81 | +1.78 |
 
 ![Quality per day](docs/report/quality.svg)
 

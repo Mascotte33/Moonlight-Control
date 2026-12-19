@@ -53,7 +53,9 @@ def test_phase_of_dates():
     assert phase.phase_of("2026-12-07T14:12:35Z") == 1
     assert phase.phase_of("2026-12-07T14:12:36Z") == 2
     assert phase.phase_of("2026-12-07T22:57:21Z") == 3
-    assert phase.phase_of("2026-12-30T00:00:00Z") == 4
+    assert phase.phase_of("2026-12-11T11:06:24Z") == 4
+    assert phase.phase_of("2026-12-11T11:06:25Z") == 5
+    assert phase.phase_of("2026-12-30T00:00:00Z") == 5
 
 
 def test_pr_merged_around_milestone_4_creation_is_phase_3_before_and_4_after():
@@ -289,7 +291,16 @@ def test_committed_report_and_readme_close_out_phase_4():
     data = json.loads((root / "docs/experiment.json").read_text(encoding="utf-8"))
     assert data["phases"]["4"]["prs"] >= 8
     assert any(c["change"].startswith("#242 ") and c["phase"] == "4" for c in data["changes"])
-    assert "Phases 0 to 4 are done" in readme
     assert "### Phase 4: Dashboard MVP" in readme
     assert "| Phase 4 | " in readme
     assert "not built" not in readme
+
+
+def test_committed_report_and_readme_close_out_phase_5():
+    root = Path(__file__).parents[1]
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    data = json.loads((root / "docs/experiment.json").read_text(encoding="utf-8"))
+    assert data["phases"]["5"]["prs"] >= 15
+    assert "Phases 0 to 5 are done" in readme
+    assert "### Phase 5: Releases and rollback" in readme
+    assert "| Phase 5 | " in readme
