@@ -97,7 +97,7 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   | open, `blocked` or `split`, no open PR, no running builder, not in Done | any -> Backlog |
   | open, `blocked` or `needs-human`, in Ready | Ready -> Backlog (never Ready or In progress) |
   | open non-draft PR for the issue | In progress -> Review |
-  | PR closed unmerged or back to draft, issue open (skipped when 20 open PRs may be truncated) | Review -> In progress |
+  | PR closed unmerged or back to draft, issue open (skipped when 20 open PRs may be truncated; `postman.ps1 -PrListLimit` sets that 20, so the test uses 2) | Review -> In progress |
   | `agent-ready`, not `machine`/`blocked`/`needs-human`, has `## Acceptance criteria`, a test mention and `## Files` with no `.claude/` path | Backlog -> Ready, oldest first, at most 3 in Ready |
   | dispatcher (`board-dispatch`) | Ready -> In progress, or back to Backlog when sections are missing or `## Files` lists `.claude/` |
 
