@@ -21,7 +21,9 @@ NOT_VERIFIED = "firmware NOT verified"
 REFUSED_HEX = "is missing or not a file; nothing changed"
 SYSTEMCTL = f"""#!/bin/sh
 echo "$(id -un) systemctl $*" >> {CALLS}
-[ "$2" = is-active ] && echo inactive
+if [ "$2" = is-active ]; then
+    if grep -q " systemctl --user stop" {CALLS}; then echo inactive; else echo active; fi
+fi
 exit 0
 """
 AVRDUDE = f"""#!/bin/sh
@@ -138,7 +140,7 @@ def judge(seen: dict) -> dict[str, bool]:
         "the script runs as the bot user": bool(ok["calls"])
         and all(c.split()[0] == USER for c in ok["calls"]),
         "ok stops, flashes the copied hex and starts the bot": verbs
-        == ["stop", "is-active", "start"]
+        == ["is-active", "stop", "is-active", "start"]
         and any(f"flash:w:{INSTALLED}:i" in c for c in ok["calls"]),
         "ok releases with X then gets PONG": ok["serial"] == ["X -> OK", "P -> PONG"],
         "a failed avrdude fails the play and shows firmware NOT verified": failed["rc"] != 0
