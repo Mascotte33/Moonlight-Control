@@ -87,6 +87,9 @@
         git init -q "$2";
         git -C "$2" fetch -q --depth 1 -- "$1" "$3";
         git -C "$2" checkout -q --detach FETCH_HEAD;
+        test -f "$2/uv.lock" || { rm -rf "$2";
+        echo "$3 has no uv.lock; a release needs a committed lockfile for uv sync --frozen" >&2;
+        exit 3; };
         cd "$2";
         "$4" sync --frozen;
         touch "$2/.git/mlc-release-ok"
