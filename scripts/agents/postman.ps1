@@ -1,4 +1,4 @@
-param([string]$StateDir = (Join-Path $env:LOCALAPPDATA "moonlight-control"), [int]$WslTimeoutSec = 30, [int]$DeadlineSec = 480)
+param([string]$StateDir = (Join-Path $env:LOCALAPPDATA "moonlight-control"), [int]$WslTimeoutSec = 30, [int]$DeadlineSec = 480, [int]$PrListLimit = 20)
 Set-Location (Split-Path (Split-Path $PSScriptRoot))
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $inbox = Join-Path $StateDir "inbox"
@@ -146,10 +146,10 @@ if ($paused) {
 }
 & (Join-Path $PSScriptRoot "dispatch.ps1") -Running $running -Send ${function:Send-Message}
 
-$prsJson = & (Join-Path $PSScriptRoot "get-open-prs.ps1")
+$prsJson = & (Join-Path $PSScriptRoot "get-open-prs.ps1") -Limit $PrListLimit
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
 $prs = @(($prsJson -join "`n") | ConvertFrom-Json | ForEach-Object { $_ })
-& (Join-Path $PSScriptRoot "board-sync.ps1") -Db $db -Prs $prs -Running $running -Send ${function:Send-Message}
+& (Join-Path $PSScriptRoot "board-sync.ps1") -Db $db -Prs $prs -Running $running -PrListLimit $PrListLimit -Send ${function:Send-Message}
 & (Join-Path $PSScriptRoot "ready-close-out.ps1") -Db $db -Prs $prs -Send ${function:Send-Message}
 $otherExits = & (Join-Path $PSScriptRoot "other-repo-exits.ps1") -Finished @($db.finished | Where-Object { $_ -match '^ml' }) -Send ${function:Send-Message}
 foreach ($n in $otherExits.done) { $db.issues.PSObject.Properties.Remove($n) }
