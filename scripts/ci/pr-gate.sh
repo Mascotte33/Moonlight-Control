@@ -79,12 +79,15 @@ if ids=$(git rev-list --parents -n1 "$head" 2>/dev/null); then
 fi
 carry_why=""
 if [ -n "$carry_from" ]; then carry_why="the head only merges the base branch, the PR's own patch is unchanged"; fi
+if [ -z "$carry_from" ] && [ -n "$since" ] && [ "$since" != "$head" ]; then
+  git fetch -q --no-tags origin "$since" 2>/dev/null || true
+fi
 if [ -z "$carry_from" ] && [ -n "$since" ] && [ "$since" != "$head" ] \
   && git cat-file -e "$since^{commit}" 2>/dev/null \
   && old_base=$(git merge-base "$since" "origin/$base" 2>/dev/null) \
   && new_base=$(git merge-base "$head" "origin/$base" 2>/dev/null) \
   && [ -z "$(git rev-list --merges "$new_base..$head")" ] \
-  && ranges=$(git range-diff "$old_base..$since" "$new_base..$head" 2>/dev/null) \
+  && ranges=$(git range-diff --no-color --no-dual-color "$old_base..$since" "$new_base..$head" 2>/dev/null) \
   && [ -n "$ranges" ] \
   && ! grep -qv '^ *[0-9]*: *[0-9a-f]* = ' <<<"$ranges"; then
   carry_from="$since"
