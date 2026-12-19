@@ -21,6 +21,7 @@ for a in "$@"; do
   prev="$a"
 done
 case "$1 $2" in
+  "api -X") { printf '%s\\t' "$@"; echo; } >> "${STUB_STATUSES:-/dev/null}" ;;
   "api "*) jq -r "$filter" "$STUB_COMMENTS" ;;
   "pr view") echo "${STUB_STATE:-OPEN}" ;;
   "pr comment") shift 2; printf '%s\\0' "$@" >> "$STUB_POSTED" ;;

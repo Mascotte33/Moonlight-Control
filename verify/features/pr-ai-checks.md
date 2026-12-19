@@ -75,6 +75,15 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
 - `ai-review-verdict-always` `require-review-verdict.sh` runs after a retried reviewer that left no APPROVE or
   CHANGES-REQUESTED and posts `REVIEW: INFRA` with `reviewer-fallback-sha`, never CHANGES-REQUESTED. INFRA does
   not count as a review for `pr-gate.sh`, so the CI rerun by postman runs the reviewer again.
+- `verdict-status` every verdict also becomes a commit status on the PR head: context `functional-test`
+  (PASS or SKIPPED = `success`, FAIL or INFRA = `failure`, no verdict yet = `pending`) and context `review`
+  (APPROVE = `success`, CHANGES-REQUESTED or INFRA = `failure`, none yet = `pending`), with the run as target URL.
+  `scripts/ci/verdict-status.sh <test|review> <head> <value>` is the only writer; it exits 2 on another kind or
+  a head that is not a 40-hex SHA. `require-test-verdict.sh` and `require-review-verdict.sh` call it on every exit
+  of an open PR (found verdict, `missing=true` = pending, the INFRA, own-commit INFRA and bot-head FAIL fallbacks =
+  failure); the `carry` steps set the carried value on the new head and the tester's `skip` sets SKIPPED. Both
+  workflows have `statuses: write`. Once both statuses show on a PR, the Lead (repo admin) adds `functional-test`
+  and `review` to the required checks on main, so `gh pr merge` cannot skip a missing or failing verdict.
 
 ## How to get to it (user POV)
 
@@ -114,6 +123,11 @@ Preconditions:
   without a parent verdict gets INFRA and not the bot FAIL, and that both prompts post before they push
   (`-k "ahead_of_its_verdict or other_bot_head or before_it_pushes"`).
   `uv run pytest -q tests/test_require_review_verdict.py` covers the reviewer's INFRA fallback.
+- **Verdict statuses.** `uv run pytest -q tests/test_verdict_status.py` runs `verdict-status.sh` and both require
+  scripts with a stubbed `gh` and checks the posted `repos/<repo>/statuses/<head>` call for every value and
+  fallback, a carried verdict from the real `pr-gate.sh` on a merge of main landing on the new head, and that the
+  workflow status steps fire only for `carry`/`skip`, after the verdict comment.
+  By hand on a PR: `gh api repos/<owner>/<repo>/commits/<head>/status --jq '.statuses[] | [.context, .state]'`.
 - **Tester test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k tester_prompts` pins both prompts;
   `uv run pytest -q tests/test_require_test_verdict.py -k timeout_infra` shows a tester-posted INFRA is retried.
 - **Reviewer test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k reviewer_prompts` pins both prompts.
@@ -130,6 +144,8 @@ Preconditions:
 
 - Both workflows copy `verdict.py` next to the scripts they take from the default branch; a script without it
   next to it fails loudly.
+- `functional-test` and `review` stay out of the required checks until the Lead adds them; until then they only
+  show on the PR.
 - Both workflows run `pr-gate.sh` and `require-test-verdict.sh` from the default branch, not the PR, so a PR that
   changes them is gated by the old copy until it merges; missing outputs read as "not yet run".
 - A rerun of CI on a head that already has a real verdict does not run the agent again; a fallback FAIL does

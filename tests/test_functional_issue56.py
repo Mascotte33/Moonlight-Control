@@ -26,11 +26,13 @@ path="" filter="."
 while [ $# -gt 0 ]; do
   case "$1" in
     --jq) filter="$2"; shift 2 ;;
+    -X|-f) shift 2 ;;
     --*) shift ;;
     *) path="$1"; shift ;;
   esac
 done
 case "$path" in
+  */statuses/*) exit 0 ;;
   */actions/runs/*/jobs*) doc='{"jobs": [{"conclusion": "success"}]}' ;;
   */pulls/*/files*) doc=$(jq '.pr_files' "$STUB_API") ;;
   */pulls/*) doc=$(jq '.pr' "$STUB_API") ;;
