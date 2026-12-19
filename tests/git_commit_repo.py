@@ -121,7 +121,7 @@ def make_rebase_via_origin(root, old_available=True):
     work, old, head = make_rebase(root / "work")
     bare = root / "origin.git"
     _git(root, "init", "-q", "--bare", str(bare))
-    _git(bare, "config", "uploadpack.allowAnySHA1InWant", "true")
+    _git(root, f"--git-dir={bare}", "config", "uploadpack.allowAnySHA1InWant", "true")
     _git(work, "remote", "add", "origin", str(bare))
     _git(work, "push", "-q", "origin", "main")
     if old_available:
