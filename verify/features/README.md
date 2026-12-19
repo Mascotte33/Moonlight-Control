@@ -64,4 +64,5 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Observability stack](./observability-stack.md): Prometheus, Alertmanager and Grafana in WSL2 compose, 127.0.0.1 ports, pinned images, secrets from files, no anonymous or admin API.
 - [Phase close-out issue](./phase-close.md): one `Phase N close-out` issue when a phase's issues and PRs are done.
 - [Prometheus agent scrape](./observability-scrape.md): one `mlc-agent` job on `/metrics` every 15 s, targets from `agents.json` (loopback or Tailscale only), token from a mounted file.
+- [Prometheus alert rules](./observability-rules.md): one rule per agent alert condition plus agent down and live mode, promtool-tested, severity and host on each.
 - [Alertmanager Telegram route](./observability-telegram.md): critical and warning alerts to Telegram, grouped by host, token only from a file outside the repo.

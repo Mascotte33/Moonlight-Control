@@ -12,6 +12,9 @@ services:
       - 127.0.0.1:9090:9090
     volumes:
       - prometheus-data:/prometheus
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./rules:/etc/prometheus/rules:ro
+      - ./targets:/etc/prometheus/targets:ro
     secrets:
       - agent_token
 
@@ -26,6 +29,7 @@ services:
       - 127.0.0.1:9093:9093
     volumes:
       - alertmanager-data:/alertmanager
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
 
   grafana:
     image: grafana/grafana:12.1.1@sha256:a1701c2180249361737a99a01bc770db39381640e4d631825d38ff4535efa47d
