@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1] / "infra/observability/grafana"
+ROOT = Path(__file__).resolve().parents[1] / "infra/grafana"
 DASH = json.loads((ROOT / "dashboards/fleet.json").read_text())
 TABLE = next(p for p in DASH["panels"] if p["type"] == "table")
 ALERTS = next(p for p in DASH["panels"] if p["type"] == "alertlist")

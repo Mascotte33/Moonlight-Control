@@ -1,7 +1,7 @@
 # Observability dashboard
 
 Grafana loads one dashboard, `Moonlight fleet`, and a Prometheus data source from files under
-`infra/observability/grafana`. The dashboard has a per-host table (agent up, bot status, bot state, live mode, state age,
+`infra/grafana`. The dashboard has a per-host table (agent up, bot status, bot state, live mode, state age,
 safety trips) and an alert list. Every query uses `up` or an `mlc_*` metric from the agent `/metrics` endpoint, never a host name or address.
 
 ## Sub-features
@@ -21,7 +21,7 @@ safety trips) and an alert list. Every query uses `up` or an `mlc_*` metric from
 Preconditions: none; this is static configuration, checked without Grafana.
 
 - `uv run pytest -q tests/test_observability_dashboard.py` passes (valid JSON, allowed metrics only, no host, data source uid matches).
-- `python3 -c "import json;json.load(open('infra/observability/grafana/dashboards/fleet.json'))"` exits 0.
+- `python3 -c "import json;json.load(open('infra/grafana/dashboards/fleet.json'))"` exits 0.
 - Once #312 lands: `mlc-verify launch hunt`, then scrape the agent `/metrics` and grep it for every metric name in `fleet.json`.
 
 ## Gotchas

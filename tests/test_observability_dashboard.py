@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1] / "infra/observability/grafana"
+ROOT = Path(__file__).resolve().parents[1] / "infra/grafana"
 DASHBOARD = ROOT / "dashboards/fleet.json"
 ALLOWED = {
     "up",
