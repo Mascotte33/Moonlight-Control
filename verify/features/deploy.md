@@ -11,13 +11,14 @@ playbooks, never sends game input and never sets `live_mode`.
   `agent_service.yml` (`agent_ref`) with `--limit <host>`: the single host of group `canary` first, then
   every other host of `laptops` in inventory order. Other groups (the CI VM) are never touched.
 - `deploy-check`: after each host it polls, up to `--check-timeout` (120 s), `GET /health` (200,
-  `agent: ok`) and `GET /state` with `MLC_TOKEN` (`status: ok`, so the snapshot is fresh, and
-  `snapshot.bot.live_mode` false). A bot release leaves the bot stopped, so a bot deploy first starts
+  `agent: ok`) and `GET /state` with `MLC_TOKEN` (`status: ok`, so the snapshot is fresh, or `no_bot` for an agent deploy
+  when no bot is running, and `snapshot.bot.live_mode` false). A bot release leaves the bot stopped, so a bot deploy first starts
   `moonlight-bot` as the bot user with one ad-hoc `ansible` call.
 - `deploy-stop-on-failure`: a failed playbook, bot start or check runs that host's rollback
   (`bot_release_rollback=true` / `agent_rollback=true`), stops and exits 1 with
   `mlc-deploy: <host> failed check <health|state|playbook|start-bot>: <reason>; rolled back; stopped`.
-  Hosts after it are not touched; hosts before it keep the new release.
+  If the rollback itself fails, the message ends `rollback exited N, so the new release stays installed`
+  instead of `rolled back`. Hosts after it are not touched; hosts before it keep the new release.
 - `deploy-rollback`: `mlc-deploy rollback bot|agent` rolls back every host, canary first, and exits 1
   naming the hosts whose rollback failed.
 - `deploy-live-guard`: before anything runs, and again before each host, any host whose `/state`
