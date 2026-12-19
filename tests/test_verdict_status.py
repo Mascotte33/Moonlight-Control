@@ -238,3 +238,35 @@ def test_carried_verdict_sets_the_same_status_on_the_new_head(tmp_path, comments
     path, fields = posted(lines)
     assert path == f"repos/o/r/statuses/{got['head']}"
     assert (fields["context"], fields["state"]) == ("functional-test", state)
+
+
+@pytest.mark.parametrize(
+    "script,outcome,prefix",
+    [
+        (CI / "require-test-verdict.sh", "failure", "FUNCTIONAL-TEST: INFRA"),
+        (CI / "require-test-verdict.sh", "bot-head", "FUNCTIONAL-TEST: FAIL"),
+        (CI / "require-review-verdict.sh", "failure", "REVIEW: INFRA"),
+    ],
+)
+def test_failed_status_post_still_leaves_the_fallback_comment_and_fails_loudly(
+    tmp_path, monkeypatch, script, outcome, prefix
+):
+    broken = base.GH_STUB.replace('"api -X") {', '"api -X") exit 1; {')
+    assert broken != base.GH_STUB
+    monkeypatch.setattr(base, "GH_STUB", broken)
+    monkeypatch.setattr(base, "SCRIPT", script)
+    with pytest.raises(subprocess.CalledProcessError):
+        base.run(tmp_path, [], outcome)
+    args = [a for a in (tmp_path / "posted").read_text().split("\0") if a]
+    assert args[args.index("--body") + 1].startswith(prefix)
+
+
+@pytest.mark.parametrize("script", ["require-test-verdict.sh", "require-review-verdict.sh"])
+def test_failed_status_post_in_check_mode_still_reports_missing(tmp_path, monkeypatch, script):
+    broken = base.GH_STUB.replace('"api -X") {', '"api -X") exit 1; {')
+    monkeypatch.setattr(base, "GH_STUB", broken)
+    monkeypatch.setattr(base, "SCRIPT", CI / script)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
+    with pytest.raises(subprocess.CalledProcessError):
+        base.run(tmp_path, [], "check")
+    assert (tmp_path / "out").read_text() == "missing=true\n"

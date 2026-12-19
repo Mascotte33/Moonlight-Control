@@ -33,4 +33,3 @@ if [ -n "${GITHUB_RUN_ID:-}" ]; then
   args+=(-f "target_url=${GITHUB_SERVER_URL:-https://github.com}/$repo/actions/runs/$GITHUB_RUN_ID")
 fi
 gh api -X POST "repos/$repo/statuses/$head" "${args[@]}" >/dev/null
-echo "$context status $state for $head"
