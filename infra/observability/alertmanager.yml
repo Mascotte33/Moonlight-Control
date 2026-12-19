@@ -22,6 +22,6 @@ receivers:
         send_resolved: true
         parse_mode: ""
         message: >-
-          {{ if eq .Status "firing" }}FIRING{{ else }}RESOLVED{{ end }}
-          {{ .GroupLabels.host }}:
-          {{ range $i, $a := .Alerts }}{{ if $i }}, {{ end }}{{ $a.Labels.alertname }}{{ with $a.Labels.severity }} ({{ . }}){{ end }}{{ end }}
+          {{ with .Alerts.Resolved }}RESOLVED {{ $.GroupLabels.host }}: {{ range $i, $a := . }}{{ if $i }}, {{ end }}{{ $a.Labels.alertname }}{{ with $a.Labels.severity }} ({{ . }}){{ end }}{{ end }}{{ end }}
+          {{- if and .Alerts.Resolved .Alerts.Firing }}{{ "\n" }}{{ end }}
+          {{- with .Alerts.Firing }}FIRING {{ $.GroupLabels.host }}: {{ range $i, $a := . }}{{ if $i }}, {{ end }}{{ $a.Labels.alertname }}{{ with $a.Labels.severity }} ({{ . }}){{ end }}{{ end }}{{ end }}

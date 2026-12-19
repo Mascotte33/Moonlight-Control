@@ -85,7 +85,10 @@ def render(template: str, env: dict) -> str:
             tg["bot_token_file"] = token_path
         if url:
             tg["api_url"] = url
-        if inside_repo(Path(tg["bot_token_file"])):
+        path = tg.get("bot_token_file")
+        if not isinstance(path, str) or not Path(path).is_absolute():
+            raise RenderError("bot_token_file must be an absolute path")
+        if inside_repo(Path(path)):
             raise RenderError("bot_token_file must be outside the repository")
     return yaml.safe_dump(config, sort_keys=False, width=1000)
 

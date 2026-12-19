@@ -13,7 +13,8 @@ rendered config or any output: Alertmanager reads it from `bot_token_file`.
 - `telegram-resolved`: a resolved group sends one `RESOLVED` message.
 - `telegram-message`: plain text (no parse mode), one line naming the status, host and each condition
   with its severity, for example `FIRING worker-1: BotDown (critical)` or
-  `RESOLVED worker-1: BotDown (critical)`.
+  `RESOLVED worker-1: BotDown (critical)`. When one condition of a host resolves while others still
+  fire, the message has a `RESOLVED` line for the resolved ones, then a `FIRING` line for the rest.
 - `telegram-silence`: an alert matched by an Alertmanager silence sends nothing.
 - `telegram-render`: `MLC_TELEGRAM_CHAT_ID` must be a non-zero integer (group ids are negative).
   `MLC_TELEGRAM_BOT_TOKEN_FILE` (absolute, outside the repo) overrides the default

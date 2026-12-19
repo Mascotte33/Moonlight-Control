@@ -310,6 +310,18 @@ def inline_token_template() -> str:
         ("route: [unclosed\n", "not valid YAML"),
         (TEMPLATE.read_text().replace("${MLC_TELEGRAM_CHAT_ID}", "42"), "chat_id must be"),
         (None, "cannot read template"),
+        (
+            TEMPLATE.read_text().replace(
+                "/etc/alertmanager/telegram_bot_token", "secrets/telegram_bot_token"
+            ),
+            "bot_token_file must be an absolute path",
+        ),
+        (
+            TEMPLATE.read_text().replace(
+                "bot_token_file: /etc/alertmanager/telegram_bot_token", "send_resolved: true"
+            ),
+            "bot_token_file must be an absolute path",
+        ),
     ],
 )
 def test_render_refuses_a_bad_template_and_writes_nothing(tmp_path, template, message):
