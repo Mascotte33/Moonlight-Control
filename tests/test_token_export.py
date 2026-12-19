@@ -581,61 +581,12 @@ def test_export_collects_a_desktop_lead_session(tmp_path):
     assert [(row["run_id"], row["role"], row["tokens"]) for row in got] == [("desk", "lead", 7)]
 
 
-def test_effort_comes_from_the_run_not_a_role_table():
+def test_effort_comes_from_the_launch_script_not_the_prompt():
     base = session("2026-11-24T10:00:00Z")
-    low = dict(base, prompt="claude --effort low Issue #5")
-    assert rows.transcript_row("builder", low)["effort"] == "low"
-    assert rows.transcript_row("builder", dict(base, prompt="Issue #5"))["effort"] == "medium"
+    diff = dict(base, prompt="Issue #5 diff has --effort low")
+    assert rows.transcript_row("builder", diff)["effort"] == "medium"
 
 
-def test_operator_session_maps_to_role_operator():
-    operator = dict(session("2026-11-24T10:00:00Z"), title="[mlc:operator] box", prompt="x")
-    other = dict(operator, title="[mlc:lead]")
-    assert rows.session_role("builder", operator) == "operator"
-    assert rows.session_role("builder", other) == "builder"
-    assert rows.transcript_row("operator", operator)["role"] == "operator"
-
-
-def test_effort_is_none_when_launch_script_missing_or_role_unknown(tmp_path, monkeypatch):
-    base = dict(session("2026-11-24T10:00:00Z"), prompt="Issue #5")
-    assert rows.session_effort("tester", base) is None
+def test_effort_is_none_when_launch_script_missing(monkeypatch, tmp_path):
     monkeypatch.setattr(rows, "__file__", str(tmp_path / "token-rows.py"))
-    assert rows.session_effort("builder", base) is None
-    assert rows.session_effort("lead", base) == "medium"
-
-
-def test_session_role_survives_missing_or_null_title_and_prompt():
-    base = session("2026-11-24T10:00:00Z")
-    assert rows.session_role("builder", dict(base, title=None, prompt=None)) == "builder"
-    assert rows.session_role("builder", {}) == "builder"
-    assert (
-        rows.session_role("builder", dict(base, title=None, prompt="[mlc:operator] go"))
-        == "operator"
-    )
-    assert rows.session_effort("builder", dict(base, prompt=None)) == "medium"
-
-
-def test_collect_mixed_batch_labels_operator_and_builder_sessions(tmp_path):
-    def write(name, title):
-        transcript(tmp_path / name, "Issue #9 do it")
-        lines = (tmp_path / name).read_text().splitlines()
-        first = json.loads(lines[0])
-        first["message"]["content"] = f"{title} You are the builder agent. Issue #9"
-        lines[0] = json.dumps(first)
-        lines = [line.replace('"m1"', f'"{name}"') for line in lines]
-        (tmp_path / name).write_text("\n".join(lines) + "\n")
-
-    write("op.jsonl", "[mlc:operator]")
-    write("bd.jsonl", "[mlc:builder]")
-
-    class Desktop:
-        LEAD_GLOB = str(tmp_path / "none" / "*.jsonl")
-        BUILDER_GLOB = str(tmp_path / "*.jsonl")
-        CI_ROLES = {}
-        transcript_sessions = staticmethod(tokens.transcript_sessions)
-
-    got = export.collect(rows, Desktop, set(), set(), 10**12)
-    assert {(r["run_id"], r["role"], r["effort"]) for r in got} == {
-        ("op", "operator", "medium"),
-        ("bd", "builder", "medium"),
-    }
+    assert rows.launch_effort("builder") is None

@@ -74,9 +74,7 @@ def collect(rows_module, tokens_module, known, skipped, now):
     ):
         for session in tokens_module.transcript_sessions(pattern, marker):
             if rows_module.is_finished(session, now):
-                rows.append(
-                    rows_module.transcript_row(rows_module.session_role(role, session), session)
-                )
+                rows.append(rows_module.transcript_row(role, session))
     for role, workflow in tokens_module.CI_ROLES.items():
         for run in tokens_module.finished_runs(workflow):
             run_id = f"ci-{run['databaseId']}"
