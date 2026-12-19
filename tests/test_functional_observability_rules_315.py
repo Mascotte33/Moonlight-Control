@@ -70,3 +70,57 @@ def test_promtool_fails_when_a_rule_expression_is_mutated(tmp_path):
     )
     assert run.returncode != 0
     assert "FAILED" in run.stdout + run.stderr
+
+
+OBS = REPO / "infra" / "observability"
+
+
+def referenced_paths(node) -> list[str]:
+    found: list[str] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key.endswith("_file") and isinstance(value, str):
+                found.append(value)
+            elif key in {"files", "rule_files"}:
+                found.extend(value)
+            else:
+                found.extend(referenced_paths(value))
+    elif isinstance(node, list):
+        for item in node:
+            found.extend(referenced_paths(item))
+    return found
+
+
+def container_paths(service: dict) -> set[str]:
+    paths = {str(v).split(":")[1] for v in service.get("volumes", [])}
+    for secret in service.get("secrets", []):
+        if isinstance(secret, str):
+            paths.add(f"/run/secrets/{secret}")
+        else:
+            target = secret.get("target", secret["source"])
+            paths.add(target if target.startswith("/") else f"/run/secrets/{target}")
+    return paths
+
+
+def test_every_file_prometheus_yml_reads_exists_in_the_compose_container():
+    config = yaml.safe_load((OBS / "prometheus.yml").read_text())
+    compose = yaml.safe_load((OBS / "compose.yml").read_text())
+    available = container_paths(compose["services"]["prometheus"])
+    paths = referenced_paths(config)
+    assert any(p.startswith("/run/secrets/") for p in paths)
+    for path in paths:
+        assert any(path == a or path.startswith(a.rstrip("/") + "/") for a in available), path
+
+
+def test_compose_prometheus_sends_alerts_to_the_compose_alertmanager():
+    config = yaml.safe_load((OBS / "prometheus.yml").read_text())
+    compose = yaml.safe_load((OBS / "compose.yml").read_text())
+    targets = [
+        t
+        for am in config.get("alerting", {}).get("alertmanagers", [])
+        for sc in am.get("static_configs", [])
+        for t in sc.get("targets", [])
+    ]
+    assert "alertmanager:9093" in targets
+    mounted = container_paths(compose["services"]["alertmanager"])
+    assert "/etc/alertmanager/alertmanager.yml" in mounted
