@@ -168,3 +168,34 @@ def test_stack_feature_doc_names_every_variable_compose_requires():
     doc = (REPO / "verify" / "features" / "observability-stack.md").read_text()
     missing = sorted(v for v in required_compose_variables() if v not in doc)
     assert not missing, missing
+
+
+def test_mlc_verify_render_env_produces_a_config_alertmanager_can_load(tmp_path):
+    import os
+    import sys
+
+    token = tmp_path / "telegram_bot_token"
+    token.write_text("0:verify")
+    out = tmp_path / "alertmanager.yml"
+    env = {**os.environ, "MLC_TELEGRAM_CHAT_ID": "1", "MLC_TELEGRAM_BOT_TOKEN_FILE": str(token)}
+    result = subprocess.run(  # noqa: S603 - fixed argv
+        [
+            sys.executable,
+            str(REPO / "scripts" / "observability" / "render-alertmanager.py"),
+            "--out",
+            out,
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    config = yaml.safe_load(out.read_text())
+    tgs = [tg for r in config["receivers"] for tg in r.get("telegram_configs") or []]
+    assert tgs
+    assert all(tg["chat_id"] == 1 and tg["bot_token_file"] == str(token) for tg in tgs)
+    body = mlc_verify_observability_source()
+    assert '"MLC_TELEGRAM_CHAT_ID": "1"' in body
+    assert '(secret_dir / "alertmanager.yml").chmod(0o644)' in body
+    assert body.index('"alertmanager.yml").chmod(0o644)') < body.index('"up", "-d"')
