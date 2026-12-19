@@ -67,17 +67,29 @@ def secret_violations(name: str, service: dict) -> list[str]:
             )
         elif not value.startswith("/run/secrets/"):
             found.append(f"{name}: {key} must point into /run/secrets/, got {value!r}")
-    for field in ("command", "entrypoint"):
-        args = service.get(field) or []
-        for arg in [args] if isinstance(args, str) else args:
-            if SECRET_ARG.search(str(arg)):
-                found.append(f"{name}: {field} argument {arg!r} carries a secret")
     return found
 
 
+def strings(node: object) -> list[str]:
+    if isinstance(node, dict):
+        return [s for k, v in node.items() for s in strings(k) + strings(v)]
+    if isinstance(node, list):
+        return [s for item in node for s in strings(item)]
+    return [str(node)] if isinstance(node, str) else []
+
+
+def literal_secret_strings(compose: dict) -> list[str]:
+    return [
+        f"value {text!r} carries a secret" for text in strings(compose) if SECRET_ARG.search(text)
+    ]
+
+
 def violations(compose: dict) -> list[str]:
-    found = []
+    found = literal_secret_strings(compose)
     for name, service in (compose.get("services") or {}).items():
+        if not isinstance(service, dict):
+            found.append(f"{name}: service is not a mapping")
+            continue
         found += port_violations(name, service)
         if str(service.get("network_mode", "")).startswith("host"):
             found.append(f"{name}: network_mode host")
@@ -184,10 +196,23 @@ def test_check_fails_on_unpinned_image(image: str) -> None:
         {"environment": {"GF_SECURITY_ADMIN_PASSWORD__FILE": "/etc/grafana/pw"}},
         {"command": ["--web.config.password=hunter2"]},
         {"command": "prometheus --bearer-token=abc"},
+        {"entrypoint": ["/bin/sh", "-c", "grafana --password=hunter2"]},
+        {"labels": {"note": "token: abc123"}},
+        {"healthcheck": {"test": ["CMD", "wget", "http://u:x@h/?api_key=abc"]}},
+        {"x-extra": "secret=abc123"},
     ],
 )
 def test_check_fails_on_literal_password_or_token(overrides: dict) -> None:
     assert violations(service(**overrides))
+
+
+@pytest.mark.parametrize("bad", [None, "prometheus", ["127.0.0.1:9090:9090"]])
+def test_check_reports_a_malformed_service_and_still_checks_the_others(bad: object) -> None:
+    compose = service(ports=["0.0.0.0:9090:9090"])
+    compose["services"]["broken"] = bad
+    found = violations(compose)
+    assert "broken: service is not a mapping" in found
+    assert any(item.startswith("svc: port") for item in found)
 
 
 @pytest.mark.parametrize("source", ["./grafana_admin_password", "/home/mlc/pw", ""])
