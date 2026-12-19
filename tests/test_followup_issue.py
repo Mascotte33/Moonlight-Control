@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 
 SPEC = importlib.util.spec_from_file_location(
@@ -53,7 +54,7 @@ def test_issue_opened_once_with_agent_ready(monkeypatch):
     def fake_gh(*argv):
         calls.append(argv)
         if argv[0] == "api":
-            return "[" + __import__("json").dumps(comment(REVIEW)) + "]"
+            return "[" + json.dumps(comment(REVIEW)) + "]"
         if argv[:2] == ("issue", "list"):
             return (
                 "[]" if sum(c[:2] == ("issue", "create") for c in calls) == 0 else '[{"number": 1}]'
@@ -74,12 +75,36 @@ def test_no_issue_without_non_blocking_items(monkeypatch):
 
     def fake_gh(*argv):
         calls.append(argv)
-        return (
-            "["
-            + __import__("json").dumps(comment(f"REVIEW: APPROVE\n<!-- reviewed-sha: {HEAD} -->"))
-            + "]"
-        )
+        return "[" + json.dumps(comment(f"REVIEW: APPROVE\n<!-- reviewed-sha: {HEAD} -->")) + "]"
 
     monkeypatch.setattr(followup, "gh", fake_gh)
     followup.main("7", HEAD)
     assert not [c for c in calls if c[:2] == ("issue", "create")]
+
+
+def test_dash_and_paren_inline_shapes():
+    assert followup.non_blocking_items("1. **NON-BLOCKING** \u2014 a.py:1 rename") == [
+        "a.py:1 rename"
+    ]
+    assert followup.non_blocking_items("- **NON-BLOCKING** (a.py:1): rename") == [
+        "(a.py:1): rename"
+    ]
+
+
+def test_trailing_checklist_after_blank_line_is_not_collected():
+    body = "NON-BLOCKING\n1. a.py:1 rename\n\nChecks\n1. Safety: pass\n"
+    assert followup.non_blocking_items(body) == ["a.py:1 rename"]
+
+
+def test_safety_critical_label_added_for_safety_paths(monkeypatch):
+    calls = []
+    review = f"REVIEW: APPROVE\n<!-- reviewed-sha: {HEAD} -->\nNON-BLOCKING: firmware/x.c:3 fix"
+
+    def fake_gh(*argv):
+        calls.append(argv)
+        return json.dumps([comment(review)]) if argv[0] == "api" else "[]"
+
+    monkeypatch.setattr(followup, "gh", fake_gh)
+    followup.main("7", HEAD)
+    created = next(c for c in calls if c[:2] == ("issue", "create"))
+    assert "agent-ready,safety-critical" in created
