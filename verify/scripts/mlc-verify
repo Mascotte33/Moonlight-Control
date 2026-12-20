@@ -759,8 +759,17 @@ def observability(name: str) -> None:
     (secret_dir / "agent_token").write_text(secrets.token_urlsafe(24))
     (secret_dir / "grafana_admin_password").chmod(0o644)
     (secret_dir / "agent_token").chmod(0o600)
+    (secret_dir / "telegram_bot_token").write_text("0:verify")
+    render_env = {**os.environ, "MLC_TELEGRAM_CHAT_ID": "1", "MLC_TELEGRAM_BOT_TOKEN_FILE": str(secret_dir / "telegram_bot_token")}
+    rendered = subprocess.run(  # noqa: S603 - fixed argv
+        [sys.executable, str(REPO / "scripts" / "observability" / "render-alertmanager.py"), "--out", str(secret_dir / "alertmanager.yml")],
+        env=render_env, capture_output=True, text=True, check=False,
+    )
+    (out / "render.log").write_text(f"exit={rendered.returncode}\n{rendered.stdout}{rendered.stderr}")
+    (secret_dir / "alertmanager.yml").chmod(0o644)
     env = {
         **os.environ,
+        "MLC_OBS_ALERTMANAGER_CONFIG": str(secret_dir / "alertmanager.yml"),
         "MLC_OBS_GRAFANA_PASSWORD_FILE": str(secret_dir / "grafana_admin_password"),
         "MLC_OBS_AGENT_TOKEN_FILE": str(secret_dir / "agent_token"),
     }

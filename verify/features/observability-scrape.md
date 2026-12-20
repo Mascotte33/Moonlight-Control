@@ -2,7 +2,7 @@
 
 `infra/observability/prometheus.yml` has one scrape job, `mlc-agent`, that reads every agent's `/metrics` each
 15 s. Targets come from `targets/agents.json` (file service discovery), so adding a worker is one entry there and
-Prometheus picks it up without a reload. The agent token is read from `/run/secrets/mlc-agent-token`, a file
+Prometheus picks it up without a reload. The agent token is read from `/run/secrets/agent_token`, a file
 mounted from outside the repo. The `up` series per target is the agent-down signal.
 
 ## Sub-features
@@ -23,9 +23,9 @@ mounted from outside the repo. The `up` series per target is the agent-down sign
   `infra/observability/targets/agents.json` on the Prometheus host. No restart or reload.
 - Run Prometheus with the config at `/etc/prometheus/prometheus.yml`, the targets directory at
   `/etc/prometheus/targets` and the agent token (same as the agents' `MLC_TOKEN`) at
-  `/run/secrets/mlc-agent-token`, listening on 127.0.0.1 or the Tailscale IP:
+  `/run/secrets/agent_token`, listening on 127.0.0.1 or the Tailscale IP:
   `docker run --network host -v <repo>/infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-  -v <targets dir>:/etc/prometheus/targets:ro -v <token file>:/run/secrets/mlc-agent-token:ro
+  -v <targets dir>:/etc/prometheus/targets:ro -v <token file>:/run/secrets/agent_token:ro
   prom/prometheus:v3.5.0 --config.file=/etc/prometheus/prometheus.yml
   --web.listen-address=127.0.0.1:9090`.
 - Status page: `http://127.0.0.1:9090/targets`, or query `up{job="mlc-agent"}`.

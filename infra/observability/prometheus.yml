@@ -2,6 +2,15 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
+rule_files:
+  - /etc/prometheus/rules/mlc.yml
+
 scrape_configs:
   - job_name: mlc-agent
     metrics_path: /metrics
@@ -9,7 +18,7 @@ scrape_configs:
     scrape_interval: 15s
     authorization:
       type: Bearer
-      credentials_file: /run/secrets/mlc-agent-token
+      credentials_file: /run/secrets/agent_token
     file_sd_configs:
       - files:
           - /etc/prometheus/targets/agents.json

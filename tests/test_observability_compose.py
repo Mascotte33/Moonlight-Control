@@ -142,8 +142,13 @@ def test_stack_runs_prometheus_alertmanager_and_grafana_with_named_volumes() -> 
     assert set(compose["services"]) == {"prometheus", "alertmanager", "grafana"}
     named = set(compose["volumes"])
     for svc in compose["services"].values():
-        mounts = [str(v).split(":")[0] for v in svc["volumes"]]
-        assert mounts and all(source in named for source in mounts)
+        assert svc["volumes"]
+        for volume in svc["volumes"]:
+            parts = str(volume).split(":")
+            if parts[0] in named:
+                continue
+            source_ok = parts[0].startswith("./") or FILE_REFERENCE.match(parts[0])
+            assert source_ok and parts[-1] == "ro", volume
 
 
 @pytest.mark.parametrize(

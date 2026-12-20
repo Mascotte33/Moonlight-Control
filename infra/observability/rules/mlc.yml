@@ -1,0 +1,75 @@
+groups:
+  - name: mlc
+    rules:
+      - alert: MlcAgentDown
+        expr: up{job="mlc-agent"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          host: "{{ $labels.worker }}"
+        annotations:
+          summary: "agent down on {{ $labels.worker }}"
+      - alert: MlcBotStale
+        expr: mlc_bot_status{status="stale"} == 1
+        for: 1m
+        labels:
+          severity: warning
+          host: "{{ $labels.worker }}"
+        annotations:
+          summary: "bot state file is stale on {{ $labels.worker }}"
+      - alert: MlcNoBot
+        expr: mlc_bot_status{status="no_bot"} == 1
+        for: 1m
+        labels:
+          severity: warning
+          host: "{{ $labels.worker }}"
+        annotations:
+          summary: "no bot state file on {{ $labels.worker }}"
+      - alert: MlcBotInvalid
+        expr: mlc_bot_status{status="invalid"} == 1
+        for: 1m
+        labels:
+          severity: warning
+          host: "{{ $labels.worker }}"
+        annotations:
+          summary: "bot state file is invalid on {{ $labels.worker }}"
+      - alert: MlcBotUnreadable
+        expr: mlc_bot_status{status="unreadable"} == 1
+        for: 1m
+        labels:
+          severity: warning
+          host: "{{ $labels.worker }}"
+        annotations:
+          summary: "bot state file is unreadable on {{ $labels.worker }}"
+      - alert: MlcBotError
+        expr: mlc_bot_state{state="error"} == 1
+        for: 1m
+        labels:
+          severity: critical
+          host: "{{ $labels.worker }}"
+        annotations:
+          summary: "bot is in error state on {{ $labels.worker }}"
+      - alert: MlcBotStopped
+        expr: mlc_bot_state{state="stopped"} == 1
+        for: 1m
+        labels:
+          severity: warning
+          host: "{{ $labels.worker }}"
+        annotations:
+          summary: "bot is stopped on {{ $labels.worker }}"
+      - alert: MlcSafetyTripped
+        expr: mlc_safety_tripped == 1
+        for: 30s
+        labels:
+          severity: critical
+          host: "{{ $labels.worker }}"
+        annotations:
+          summary: "safety rule {{ $labels.name }} tripped on {{ $labels.worker }}"
+      - alert: MlcLiveModeOn
+        expr: mlc_live_mode == 1
+        for: 0m
+        labels:
+          severity: critical
+          host: "{{ $labels.worker }}"
+        annotations:
+          summary: "live mode is on at {{ $labels.worker }}"

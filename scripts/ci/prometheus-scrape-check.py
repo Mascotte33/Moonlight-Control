@@ -18,7 +18,7 @@ IMAGE = (
     "prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996"
 )
 OBS = Path(__file__).resolve().parents[2] / "infra" / "observability"
-TOKEN_IN_CONTAINER = "/run/secrets/mlc-agent-token"  # noqa: S105 - a path, not a token
+TOKEN_IN_CONTAINER = "/run/secrets/agent_token"  # noqa: S105 - a path, not a token
 
 
 def docker(*args: str) -> subprocess.CompletedProcess[str]:
@@ -41,6 +41,8 @@ def mounts(work: Path) -> list[str]:
         f"{OBS / 'prometheus.yml'}:/etc/prometheus/prometheus.yml:ro",
         "-v",
         f"{work / 'targets'}:/etc/prometheus/targets:ro",
+        "-v",
+        f"{OBS / 'rules'}:/etc/prometheus/rules:ro",
         "-v",
         f"{work / 'token'}:{TOKEN_IN_CONTAINER}:ro",
     ]
@@ -123,6 +125,19 @@ def main() -> int:
         print(check.stdout + check.stderr)
         if check.returncode:
             return 1
+        for label, argv in (
+            ("promtool-rules", ["check", "rules", "/etc/prometheus/rules/mlc.yml"]),
+            ("promtool-rules-test", ["test", "rules", "/etc/prometheus/rules/mlc.test.yml"]),
+        ):
+            rules = docker("run", "--rm", *mounts(work), "--entrypoint", "promtool", IMAGE, *argv)
+            save(
+                args.out,
+                label,
+                {"rc": rules.returncode, "stdout": rules.stdout, "stderr": rules.stderr},
+            )
+            print(rules.stdout + rules.stderr)
+            if rules.returncode:
+                return 1
         port = free_port()
         base = f"http://127.0.0.1:{port}"
         started = docker(

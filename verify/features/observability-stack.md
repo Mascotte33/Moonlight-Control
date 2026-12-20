@@ -14,6 +14,8 @@ under `/run/secrets/`.
   each with its `@sha256:` digest.
 - `obs-secrets-from-files`: `MLC_OBS_GRAFANA_PASSWORD_FILE` and `MLC_OBS_AGENT_TOKEN_FILE` name the files;
   compose refuses to start without them. Grafana reads `GF_SECURITY_ADMIN_PASSWORD__FILE`.
+- `obs-alertmanager-config`: `MLC_OBS_ALERTMANAGER_CONFIG` names the config rendered by
+  `scripts/observability/render-alertmanager.py`; compose refuses to start without it.
 - `obs-no-anonymous`: Grafana anonymous access and sign-up off; `/api/search` without credentials is 401.
 - `obs-no-admin-api`: Prometheus runs without `--web.enable-admin-api` and `--web.enable-lifecycle`;
   reload the config with `docker compose kill -s SIGHUP prometheus` (Alertmanager the same way).
