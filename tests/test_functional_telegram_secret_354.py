@@ -117,3 +117,103 @@ def test_stack_how_to_tells_the_user_to_set_the_telegram_token_file() -> None:
     assert "MLC_OBS_TELEGRAM_TOKEN_FILE" in how_to
     assert "the two `_FILE` paths" not in how_to
     assert "65534" in how_to
+
+
+def stack_how_to() -> str:
+    text = (FEATURES / "observability-stack.md").read_text()
+    return text.split("## How to get to it (user POV)", 1)[1].split("\n## ", 1)[0]
+
+
+def test_stack_how_to_names_every_compose_var_without_a_default() -> None:
+    no_default = set(re.findall(r"\$\{(MLC_OBS_\w+):?\?", COMPOSE.read_text()))
+    assert no_default >= required_vars() | {"MLC_OBS_ALERTMANAGER_CONFIG"}
+    how_to = stack_how_to()
+    assert {name for name in no_default if f"`{name}`" not in how_to} == set()
+    assert set(example_env()) >= no_default
+
+
+def read_token_in_alertmanager(tmp_path, mode: int) -> subprocess.CompletedProcess[str]:
+    image = yaml.safe_load(COMPOSE.read_text())["services"]["alertmanager"]["image"]
+    for name in ("grafana", "agent"):
+        (tmp_path / name).write_text("x")
+    config = tmp_path / "am.yml"
+    config.write_text("route: {receiver: r}\nreceivers: [{name: r}]\n")
+    token = tmp_path / "tg"
+    token.write_text("0:howto")
+    owned = subprocess.run(  # noqa: S603 - fixed argv
+        [
+            str(DOCKER),
+            "run",
+            "--rm",
+            "--user",
+            "0",
+            "--entrypoint",
+            "sh",
+            "-v",
+            f"{tmp_path}:/d",
+            image,
+            "-c",
+            f"chown 0:65534 /d/tg && chmod {mode:o} /d/tg",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=90,
+    )
+    assert owned.returncode == 0, owned.stderr
+    env = {
+        "MLC_OBS_GRAFANA_PASSWORD_FILE": str(tmp_path / "grafana"),
+        "MLC_OBS_AGENT_TOKEN_FILE": str(tmp_path / "agent"),
+        "MLC_OBS_ALERTMANAGER_CONFIG": str(config),
+        "MLC_OBS_TELEGRAM_TOKEN_FILE": str(token),
+    }
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("MLC_OBS_")}
+    project = f"ft355{mode:o}"
+    try:
+        return subprocess.run(  # noqa: S603 - fixed argv
+            [
+                str(DOCKER),
+                "compose",
+                "-p",
+                project,
+                "-f",
+                str(COMPOSE),
+                "run",
+                "--rm",
+                "--no-deps",
+                "--entrypoint",
+                "cat",
+                "alertmanager",
+                "/etc/alertmanager/telegram_bot_token",
+            ],
+            env={**clean, **env},
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=90,
+        )
+    finally:
+        subprocess.run(  # noqa: S603 - fixed argv
+            [str(DOCKER), "compose", "-p", project, "-f", str(COMPOSE), "down", "-v"],
+            env={**clean, **env},
+            capture_output=True,
+            check=False,
+            timeout=60,
+        )
+
+
+@pytest.mark.skipif(not HAS_COMPOSE, reason="docker compose is not installed")
+def test_how_to_token_mode_is_readable_by_alertmanager(tmp_path) -> None:
+    assert "`sudo chgrp 65534` and `chmod 640` on the Telegram token" in " ".join(
+        stack_how_to().split()
+    )
+    done = read_token_in_alertmanager(tmp_path, 0o640)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == "0:howto"
+
+
+@pytest.mark.skipif(not HAS_COMPOSE, reason="docker compose is not installed")
+def test_owner_only_token_is_not_readable_by_alertmanager(tmp_path) -> None:
+    done = read_token_in_alertmanager(tmp_path, 0o600)
+    assert done.returncode != 0
+    assert "Permission denied" in done.stderr
