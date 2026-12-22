@@ -1,0 +1,261 @@
+from __future__ import annotations
+
+import argparse
+import subprocess
+
+import pytest
+
+from mlc.deploy.ansible_run import START_BOT, STOP_BOT
+from mlc.deploy.hosts import Host
+from mlc.observability import canary_check
+from mlc.observability.canary_check import Machine, Report, check
+from mlc.observability.errors import FaultSimError
+from mlc.observability.listeners import listener_problems
+from mlc.observability.notifications import TelegramSends, telegram_sends
+
+CANARY = Host("canary", "100.64.0.10", 8787)
+WORKER = "worker-example"
+SS_OK = """State Recv-Q Send-Q Local Address:Port Peer Address:Port
+LISTEN 0 4096 127.0.0.1:9090 0.0.0.0:*
+LISTEN 0 4096 127.0.0.1:9093 0.0.0.0:*
+LISTEN 0 4096 127.0.0.1:3000 0.0.0.0:*
+LISTEN 0 4096 0.0.0.0:22 0.0.0.0:*
+"""
+
+
+class Canary:
+    def __init__(self) -> None:
+        self.running = True
+        self.calls: list[str] = []
+        self.sent = 0
+        self.failed = 0
+        self.live: bool | None = False
+        self.ss = SS_OK
+        self.fires = True
+        self.stop_rc = 0
+        self.start_rc = 0
+        self.fail_sends = False
+        self.interrupt_after_stop = False
+
+    def stop_bot(self, host: str) -> int:
+        self.calls.append(f"stop {host}")
+        if self.stop_rc == 0:
+            self.running = False
+            if self.fires:
+                self.sent += 1
+                self.failed += int(self.fail_sends)
+        return self.stop_rc
+
+    def start_bot(self, host: str) -> int:
+        self.calls.append(f"start {host}")
+        if self.start_rc == 0:
+            if not self.running and self.fires:
+                self.sent += 1
+            self.running = True
+        return self.start_rc
+
+    def bot_journal(self, host: str) -> str:
+        return "moonlight-bot: released inputs (X)\n"
+
+    def run(self, argv: list[str]) -> subprocess.CompletedProcess[str]:
+        self.calls.append(" ".join(argv[:2]))
+        out = {"ss": self.ss, "systemctl": "enabled\n"}.get(argv[0], "")
+        return subprocess.CompletedProcess(argv, 0, out, "")
+
+    def host_alerts(self, host: str, state: str) -> set[str]:
+        assert host == WORKER
+        return {"MlcNoBot"} if self.fires and not self.running and state == "firing" else set()
+
+    def target_up(self, instance: str) -> bool:
+        return instance == "100.64.0.10:8787"
+
+    def wait(self, what, probe, timeout_s):
+        if self.interrupt_after_stop and not self.running:
+            raise KeyboardInterrupt
+        if probe():
+            return 1.0
+        raise FaultSimError(f"{what} within {timeout_s:g} s")
+
+
+@pytest.fixture
+def canary() -> Canary:
+    return Canary()
+
+
+def machine(c: Canary) -> Machine:
+    return Machine(
+        ansible=c,
+        token="t",  # noqa: S106 - fake agent token for the fake canary
+        run=c.run,
+        http_ok=lambda url: True,
+        prometheus=c,
+        sends=lambda: TelegramSends(c.sent, c.failed),
+        live_mode=lambda host, token: c.live,
+        agent_failure=lambda host, token: None if c.running else "state: no_bot",
+        wait=c.wait,
+    )
+
+
+def go(c: Canary, tmp_path, skip_fault_sim: bool = False) -> tuple[int, Report]:
+    env = tmp_path / ".env"
+    env.write_text("MLC_OBS_RETENTION=30d\n")
+    out = tmp_path / "out"
+    out.mkdir()
+    report = Report(out)
+    args = argparse.Namespace(env_file=env, skip_fault_sim=skip_fault_sim)
+    return check(args, machine(c), CANARY, report), report
+
+
+def test_full_run_passes_stops_then_starts_the_bot_and_writes_evidence(canary, tmp_path):
+    code, report = go(canary, tmp_path)
+    assert code == 0
+    assert [c for c in canary.calls if c.split()[0] in ("stop", "start")] == [
+        "stop canary",
+        "start canary",
+    ]
+    assert canary.running and canary.sent == 2
+    steps = [line.split(":")[0] for line in report.lines]
+    assert steps == [
+        "PASS preflight",
+        "PASS stack",
+        "PASS listeners",
+        "PASS scrape",
+        "PASS fault-sim",
+        "PASS alert",
+        "PASS bot",
+        "PASS resolve",
+        "PASS wsl-restart",
+    ]
+    for name in ("summary.txt", "issue-comment.md", "listeners.txt", "bot-journal-stop.txt"):
+        assert (report.out / name).exists()
+    assert "passed" in (report.out / "issue-comment.md").read_text()
+
+
+def test_skip_fault_sim_does_not_run_it(canary, tmp_path):
+    code, report = go(canary, tmp_path, skip_fault_sim=True)
+    assert code == 0
+    assert not any("fault-sim" in line for line in report.lines)
+
+
+@pytest.mark.parametrize("live", [True, None])
+def test_live_mode_not_false_is_refused_before_any_action(canary, tmp_path, live):
+    canary.live = live
+    code, report = go(canary, tmp_path)
+    assert code == 2
+    assert canary.calls == []
+    assert report.lines[0].startswith("REFUSED preflight")
+
+
+@pytest.mark.parametrize(
+    ("line", "problem"),
+    [
+        ("LISTEN 0 4096 0.0.0.0:9090 0.0.0.0:*", "9090 listens on 0.0.0.0"),
+        ("LISTEN 0 4096 [::]:3000 [::]:*", "3000 listens on ::"),
+        ("LISTEN 0 4096 *:9093 *:*", "9093 listens on *"),
+        ("LISTEN 0 4096 192.168.1.5:9090 0.0.0.0:*", "9090 listens on 192.168.1.5"),
+    ],
+)
+def test_wildcard_or_lan_listener_fails_before_the_bot_is_touched(canary, tmp_path, line, problem):
+    canary.ss = SS_OK + line + "\n"
+    code, report = go(canary, tmp_path)
+    assert code == 1
+    assert problem in report.lines[-2]
+    assert not any(c.startswith(("stop", "start")) for c in canary.calls)
+
+
+def test_alert_that_never_fires_fails_and_the_bot_is_started_again(canary, tmp_path):
+    canary.fires = False
+    code, report = go(canary, tmp_path)
+    assert code == 1
+    assert "no bot-down alert firing" in " ".join(report.lines)
+    assert canary.calls.count("start canary") == 1 and canary.running
+
+
+def test_failed_telegram_send_fails_and_the_bot_is_started_again(canary, tmp_path):
+    canary.fail_sends = True
+    code, report = go(canary, tmp_path)
+    assert code == 1
+    assert "failed 1 telegram send" in " ".join(report.lines)
+    assert canary.running
+
+
+def test_ctrl_c_after_the_stop_starts_the_bot_again(canary, tmp_path):
+    canary.interrupt_after_stop = True
+    code, report = go(canary, tmp_path, skip_fault_sim=True)
+    assert code == 130
+    bot = [c for c in canary.calls if c.split()[0] in ("stop", "start")]
+    assert bot == ["stop canary", "start canary"]
+    assert canary.running
+
+
+def test_failed_stop_still_tries_to_start_the_bot(canary, tmp_path):
+    canary.stop_rc = 4
+    code, report = go(canary, tmp_path)
+    assert code == 1
+    assert "stopping moonlight-bot on canary exited 4" in " ".join(report.lines)
+    assert "start canary" in canary.calls
+
+
+def test_failed_restart_is_reported_as_a_manual_step(canary, tmp_path):
+    canary.start_rc = 3
+    code, report = go(canary, tmp_path)
+    assert code == 1
+    assert "start moonlight-bot on canary by hand" in " ".join(report.lines)
+
+
+def test_scrape_list_without_the_canary_fails_before_compose(canary, tmp_path, monkeypatch):
+    targets = tmp_path / "stack" / "targets"
+    targets.mkdir(parents=True)
+    (targets / "agents.json").write_text('[{"targets": ["100.64.0.99:8787"]}]')
+    monkeypatch.setattr(canary_check, "STACK", tmp_path / "stack")
+    code, report = go(canary, tmp_path)
+    assert code == 1
+    assert "does not list the canary" in report.lines[0]
+    assert canary.calls == ["systemctl is-enabled"]
+
+
+def test_missing_env_file_fails_before_compose(canary, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    args = argparse.Namespace(env_file=tmp_path / "nope.env", skip_fault_sim=False)
+    code = check(args, machine(canary), CANARY, Report(out))
+    assert code == 1
+    assert canary.calls[0] == "systemctl is-enabled"
+
+
+def test_listener_problems_accepts_loopback_and_tailscale_and_requires_every_port():
+    assert listener_problems(SS_OK) == []
+    tail = SS_OK.replace("127.0.0.1:3000", "100.101.1.2:3000")
+    assert listener_problems(tail) == []
+    assert listener_problems(SS_OK.replace("127.0.0.1:9093", "127.0.0.1:9999")) == [
+        "nothing listens on 9093"
+    ]
+
+
+def test_telegram_sends_sums_only_the_telegram_integration():
+    text = """# HELP x
+alertmanager_notifications_total{integration="telegram"} 3
+alertmanager_notifications_total{integration="email"} 9
+alertmanager_notifications_failed_total{integration="telegram",reason="other"} 1
+alertmanager_notifications_failed_total{integration="telegram",reason="serverError"} 1
+"""
+    assert telegram_sends(text) == TelegramSends(3.0, 2.0)
+
+
+def test_bot_stop_and_start_run_as_the_bot_user_through_systemd():
+    assert STOP_BOT.endswith("systemctl --user stop moonlight-bot")
+    assert START_BOT.endswith("systemctl --user start moonlight-bot")
+    assert STOP_BOT.split("systemctl")[0] == START_BOT.split("systemctl")[0]
+
+
+def test_cli_refuses_when_live_mode_env_is_not_false(monkeypatch, capsys):
+    monkeypatch.setenv("MLC_LIVE_MODE", "true")
+    assert canary_check.run([]) == 2
+    assert "refused" in capsys.readouterr().err
+
+
+def test_cli_needs_a_token(monkeypatch, capsys):
+    monkeypatch.delenv("MLC_LIVE_MODE", raising=False)
+    monkeypatch.delenv("MLC_TOKEN", raising=False)
+    assert canary_check.run([]) == 2
+    assert "MLC_TOKEN" in capsys.readouterr().err
