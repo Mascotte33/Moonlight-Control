@@ -61,3 +61,17 @@ def test_no_wildcard_bind_or_secret_in_files(path):
     text = path.read_text()
     assert "0.0." + "0.0" not in text
     assert not re.search(r"[0-9a-f]{32,}", text)
+
+
+def test_datasource_url_names_a_compose_service_and_its_published_port_stays_loopback():
+    import yaml
+
+    compose = yaml.safe_load((ROOT.parent / "compose.yml").read_text())
+    source = yaml.safe_load((ROOT / "provisioning/datasources/prometheus.yml").read_text())
+    host, port = source["datasources"][0]["url"].removeprefix("http://").split(":")
+    assert host in compose["services"]
+    for service in compose["services"].values():
+        for published in service.get("ports", []):
+            assert published.startswith("127.0.0.1:")
+    assert any(p.endswith(f":{port}") for p in compose["services"][host]["ports"])
+    assert not any("grafana" in str(v) for v in compose["services"][host].get("volumes", []))
