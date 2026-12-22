@@ -292,3 +292,38 @@ def test_live_mode_probe_is_the_first_call_and_live_true_stops_compose(canary, t
     assert canary_check.check(args, m, CANARY, canary_check.Report(out)) == 2
     assert seen == [0]
     assert canary.calls == []
+
+
+@pytest.mark.parametrize(
+    "groups",
+    [
+        '[{"targets": ["100.64.0.10:8787"], "labels": {"worker": ""}}]',
+        '[{"targets": ["100.64.0.10:8787"], "labels": {"worker": null}}]',
+        '[{"targets": ["100.64.0.10:8787"]}]',
+        '[{"targets": ["100.64.0.11:8787"], "labels": {"worker": "w2"}}, 7]',
+        '[{"targets": null, "labels": {"worker": "w2"}}]',
+        "[]",
+    ],
+)
+def test_scrape_list_without_a_usable_canary_worker_fails_before_the_bot(
+    canary, tmp_path, monkeypatch, groups
+):
+    targets = tmp_path / "stack" / "targets"
+    targets.mkdir(parents=True)
+    (targets / "agents.json").write_text(groups)
+    monkeypatch.setattr(canary_check, "STACK", tmp_path / "stack")
+    code, report = go(canary, tmp_path)
+    assert code == 1
+    assert report.lines[0].startswith("FAIL check")
+    assert (report.out / "summary.txt").exists()
+    assert (report.out / "issue-comment.md").exists()
+    assert bot_calls(canary) == []
+
+
+def test_canary_worker_reads_the_canary_group_after_other_workers(tmp_path):
+    path = tmp_path / "agents.json"
+    path.write_text(
+        '[{"targets": ["100.64.0.11:8787"], "labels": {"worker": "w2"}},'
+        ' {"targets": ["100.64.0.12:8787", "100.64.0.10:8787"], "labels": {"worker": "w1"}}]'
+    )
+    assert canary_check.canary_worker(path, CANARY) == "w1"
