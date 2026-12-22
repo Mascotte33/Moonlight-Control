@@ -138,6 +138,7 @@ PLANTED = "Zq7xK2mP" * 4
         ("compose.yml", f"\nx-near-digest: img@sha256:{'a' * 64} {PLANTED}\n"),
         ("compose.yml", f"\nx-long-digest: img@sha256:{'a' * 96}\n"),
         (".env.example", f"MLC_OBS_AGENT_PLANTED={PLANTED}\n"),
+        ("grafana/provisioning/datasources/prometheus.yml", f"    x-token: {PLANTED}\n"),
     ],
 )
 def test_scrape_token_scan_carve_out_still_catches_a_planted_token(
