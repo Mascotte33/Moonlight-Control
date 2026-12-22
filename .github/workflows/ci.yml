@@ -44,7 +44,7 @@ jobs:
   ansible:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
-    timeout-minutes: 12
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: infra/ansible
