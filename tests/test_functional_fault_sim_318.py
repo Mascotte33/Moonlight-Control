@@ -174,47 +174,47 @@ def xs(log):
     return log.read_text().splitlines().count("X -> OK") if log.exists() else 0
 
 
-def snapshot(root):
+def snapshot(ipc_root):
     try:
-        return json.loads((root / "state.json").read_text())
+        return json.loads((ipc_root / "state.json").read_text())
     except ValueError:
         return {}
 
 
 def test_live_bot_releases_on_error_fault_estop_and_sigterm(bot_process):
-    bot, log, root = bot_process
-    staged = root / "staged"
+    bot, log, ipc_root = bot_process
+    staged = ipc_root / "staged"
     staged.write_text("error")
-    staged.replace(root / "fault")
-    poll(lambda: snapshot(root).get("bot", {}).get("state") == "error")
+    staged.replace(ipc_root / "fault")
+    poll(lambda: snapshot(ipc_root).get("bot", {}).get("state") == "error")
     assert poll(lambda: xs(log) == 1)
-    reply = zmq_request(f"ipc://{root}/command", "resume")
+    reply = zmq_request(f"ipc://{ipc_root}/command", "resume")
     assert reply["ok"] is False
     assert "bot error active" in reply["error"]
-    (root / "fault").unlink()
-    assert zmq_request(f"ipc://{root}/command", "estop")["ok"] is True
+    (ipc_root / "fault").unlink()
+    assert zmq_request(f"ipc://{ipc_root}/command", "estop")["ok"] is True
     assert xs(log) == 2
-    poll(lambda: snapshot(root).get("bot", {}).get("state") == "stopped")
-    assert snapshot(root)["bot"]["live_mode"] is False
+    poll(lambda: snapshot(ipc_root).get("bot", {}).get("state") == "stopped")
+    assert snapshot(ipc_root)["bot"]["live_mode"] is False
     bot.send_signal(signal.SIGTERM)
     assert bot.wait(15) == 143
     assert xs(log) == 3
 
 
 def test_live_bot_holds_a_safety_trip_paused_and_releases(bot_process):
-    bot, log, root = bot_process
-    staged = root / "staged"
+    bot, log, ipc_root = bot_process
+    staged = ipc_root / "staged"
     staged.write_text("black_frame")
-    staged.replace(root / "fault")
-    poll(lambda: "black_frame" in snapshot(root).get("safety", {}).get("tripped", []))
-    poll(lambda: snapshot(root)["bot"]["state"] == "paused")
+    staged.replace(ipc_root / "fault")
+    poll(lambda: "black_frame" in snapshot(ipc_root).get("safety", {}).get("tripped", []))
+    poll(lambda: snapshot(ipc_root)["bot"]["state"] == "paused")
     assert xs(log) == 1
-    assert zmq_request(f"ipc://{root}/command", "resume")["ok"] is False
-    (root / "fault").unlink()
-    poll(lambda: snapshot(root).get("safety", {}).get("tripped") == [])
-    assert snapshot(root)["bot"]["state"] == "paused"
-    assert zmq_request(f"ipc://{root}/command", "resume")["ok"] is True
-    poll(lambda: snapshot(root).get("bot", {}).get("state") == "running")
+    assert zmq_request(f"ipc://{ipc_root}/command", "resume")["ok"] is False
+    (ipc_root / "fault").unlink()
+    poll(lambda: snapshot(ipc_root).get("safety", {}).get("tripped") == [])
+    assert snapshot(ipc_root)["bot"]["state"] == "paused"
+    assert zmq_request(f"ipc://{ipc_root}/command", "resume")["ok"] is True
+    poll(lambda: snapshot(ipc_root).get("bot", {}).get("state") == "running")
     bot.send_signal(signal.SIGINT)
     assert bot.wait(15) == 130
     assert xs(log) == 2
