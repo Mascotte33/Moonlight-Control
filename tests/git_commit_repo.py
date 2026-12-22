@@ -80,3 +80,55 @@ def make_main_merge(root, edit_merge=False, main_ref=True):
         _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "Merge main")
     return repo, own, _git(repo, "rev-parse", "HEAD")
+
+
+def make_rebase(root, change_patch=False, extra_commit=False, drop_commit=False):
+    repo = root / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "t@example.invalid")
+    _git(repo, "config", "user.name", "t")
+    _git(repo, "config", "commit.gpgsign", "false")
+    for path, text in BASE_FILES.items():
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "checkout", "-q", "-b", "feature")
+    (repo / "src/a.py").write_text("feature\n")
+    _git(repo, "commit", "-q", "-am", "feature")
+    if drop_commit:
+        (repo / "src/b.py").write_text("b\n")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "-m", "second")
+    old = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "main")
+    (repo / "tests/test_a.py").write_text("main moved\n")
+    _git(repo, "commit", "-q", "-am", "main")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "rebased")
+    (repo / "src/a.py").write_text("sneaked in\n" if change_patch else "feature\n")
+    _git(repo, "commit", "-q", "-am", "feature")
+    if extra_commit:
+        (repo / "src/b.py").write_text("b\n")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "-m", "more")
+    return repo, old, _git(repo, "rev-parse", "HEAD")
+
+
+def make_rebase_via_origin(root, old_available=True):
+    (root / "work").mkdir()
+    work, old, head = make_rebase(root / "work")
+    bare = root / "origin.git"
+    _git(root, "init", "-q", "--bare", str(bare))
+    _git(root, f"--git-dir={bare}", "config", "uploadpack.allowAnySHA1InWant", "true")
+    _git(work, "remote", "add", "origin", str(bare))
+    _git(work, "push", "-q", "origin", "main")
+    if old_available:
+        _git(work, "push", "-q", "origin", f"{old}:refs/heads/feature")
+    _git(work, "push", "-q", "--force", "origin", f"{head}:refs/heads/feature")
+    clone = root / "repo"
+    _git(root, "clone", "-q", "--no-tags", "-b", "feature", f"file://{bare}", str(clone))
+    _git(clone, "config", "user.email", "t@example.invalid")
+    _git(clone, "config", "user.name", "t")
+    return clone, old, head
