@@ -840,6 +840,17 @@ def observability(name: str) -> None:
     sys.exit(0 if all(checks.values()) else 1)
 
 
+def fault_sim(name: str, faults: list[str]) -> None:
+    out = EVIDENCE / time.strftime("observability-%Y%m%d-%H%M%S") / name
+    out.mkdir(parents=True)
+    argv = ["uv", "run", "--quiet", "mlc-fault-sim", "--out", str(out), *(a for f in faults for a in ("--fault", f))]
+    result = subprocess.run(argv, cwd=REPO, capture_output=True, text=True, check=False)  # noqa: S603 - fixed argv, no shell
+    summary = f"exit={result.returncode}\n{result.stdout}{result.stderr}"
+    (out / "summary.txt").write_text(summary)
+    print(f"{summary}evidence: {out}")
+    sys.exit(result.returncode)
+
+
 def cleanup() -> None:
     if not CURRENT.exists():
         print("nothing to clean")
@@ -881,6 +892,7 @@ mlc-verify panel <cache> <name>    screenshot the panel Progress tab built from 
 mlc-verify firmware-flash <name>   run moonlight-firmware-flash against the fake Leonardo: ok, refusals, not verified
 mlc-verify observability-telegram <name> render the Alertmanager config with a fake chat id and run the Telegram route tests; save config, junit, summary
 mlc-verify observability <name>    compose config, bring the stack up with temp secrets; loopback-only ports, auth and admin API probes, then down
+mlc-verify fault-sim <name> [fault]... run mlc-fault-sim: each fault fires and resolves its alert, with Telegram messages
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 
 
@@ -915,6 +927,7 @@ def main(argv: list[str]) -> None:
         "firmware-flash": lambda: firmware_flash(rest[0]),
         "observability-telegram": lambda: observability_telegram(rest[0]),
         "observability": lambda: observability(rest[0]),
+        "fault-sim": lambda: fault_sim(rest[0], rest[1:]),
         "cleanup": cleanup,
     }
     if op not in actions:

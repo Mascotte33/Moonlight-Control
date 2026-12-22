@@ -68,3 +68,4 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Prometheus agent scrape](./observability-scrape.md): one `mlc-agent` job on `/metrics` every 15 s, targets from `agents.json` (loopback or Tailscale only), token from a mounted file.
 - [Prometheus alert rules](./observability-rules.md): one rule per agent alert condition plus agent down and live mode, promtool-tested, severity and host on each.
 - [Alertmanager Telegram route](./observability-telegram.md): critical and warning alerts to Telegram, grouped by host, token only from a file outside the repo.
+- [Fault simulation](./observability-fault-sim.md): `mlc-fault-sim` puts five faults on the fake stack; each alert fires, reaches a fake Telegram and resolves.

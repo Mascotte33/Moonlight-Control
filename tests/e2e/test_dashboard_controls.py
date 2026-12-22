@@ -125,7 +125,7 @@ def test_each_control_shows_502_and_a_retry_that_succeeds_clears_it(
 def test_each_control_shows_504_when_the_bot_is_down(firmware_stack, browser_page):
     page = browser_page
     login(page, firmware_stack)
-    firmware_stack.bot.terminate()
+    firmware_stack.bot.kill()
     firmware_stack.bot.wait(5)
     for cmd, label in CONTROLS.items():
         page.click(f"#{cmd}")

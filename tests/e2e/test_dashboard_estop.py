@@ -137,7 +137,7 @@ def test_504_when_the_bot_is_down_is_red_and_retry_keeps_being_offered(
 ):
     page = browser_page
     login(page, firmware_stack)
-    firmware_stack.bot.terminate()
+    firmware_stack.bot.kill()
     firmware_stack.bot.wait(5)
     sent = estop_requests(page)
     page.click("#estop")
