@@ -11,6 +11,7 @@ for the resolve. Nothing touches a real bot, a real chat or the game.
   process frozen, `MlcBotStale`), `safety-trip` (`black_frame`, `MlcSafetyTripped`), `agent-killed` (`MlcAgentDown`).
 - `fault-sim-deadline`: each alert must fire within its rule's `for` plus 60 s and resolve within 60 s. A failed wait
   exits 1 and names the alert, for example `FAIL MlcBotStopped did not fire within 120 s`.
+  Any other error, such as an agent that does not answer, also exits 1 and still writes `fault-sim.json`.
 - `fault-sim-release`: stop, error and safety trip must send `X` to the fake Arduino, and so must the bot's exit.
   The fake bot releases on SIGTERM, Ctrl-C and a crash too.
 - `fault-sim-live-mode`: exits 2 with `refused` when `MLC_LIVE_MODE` is set to anything but `false`, or when the bot

@@ -88,7 +88,10 @@ class FakeStack:
         return state["status"] == "ok" and state["snapshot"]["bot"]["state"] == "running"
 
     def command(self, cmd: str) -> None:
-        reply = self._request("/command", {"cmd": cmd})
+        try:
+            reply = self._request("/command", {"cmd": cmd})
+        except (OSError, ValueError) as exc:
+            raise FaultSimError(f"agent did not confirm {cmd!r}: {exc}") from exc
         if not reply["ok"]:
             raise FaultSimError(f"bot refused {cmd!r}: {reply.get('error')}")
 

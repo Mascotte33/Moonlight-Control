@@ -104,6 +104,9 @@ def run(args: argparse.Namespace, results: list[dict]) -> int:
     except FaultSimError as exc:
         print(f"FAIL {exc}", file=sys.stderr)
         return 1
+    except Exception as exc:  # noqa: BLE001 - an unexpected error must still end in a report
+        print(f"FAIL {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
     except TerminatedError:
         return 143
     except KeyboardInterrupt:

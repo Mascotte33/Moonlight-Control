@@ -173,7 +173,8 @@ def test_only_an_explicit_live_mode_false_is_accepted(state):
 
 @pytest.mark.parametrize(
     ("error", "code"),
-    [(FaultSimError("MlcBotError did not fire"), 1), (RefusedError("live"), 2)]
+    [(FaultSimError("MlcBotError did not fire"), 1), (TimeoutError("timed out"), 1)]
+    + [(subprocess.TimeoutExpired("agent", 10), 1), (RefusedError("live"), 2)]
     + [(TerminatedError("signal 15"), 143), (KeyboardInterrupt(), 130)],
 )
 def test_exit_codes_and_partial_report(monkeypatch, tmp_path, error, code):
@@ -189,6 +190,18 @@ def test_exit_codes_and_partial_report(monkeypatch, tmp_path, error, code):
     assert exited.value.code == code
     report = json.loads((tmp_path / "out" / "fault-sim.json").read_text())
     assert report == {"exit": code, "faults": [{"fault": "bot-stopped"}]}
+
+
+@pytest.mark.parametrize("error", [TimeoutError("timed out"), ValueError("not json")])
+def test_an_unanswered_command_names_the_command(tmp_path, monkeypatch, error):
+    stack = FakeStack(tmp_path, 1)
+
+    def request(*_):
+        raise error
+
+    monkeypatch.setattr(stack, "_request", request)
+    with pytest.raises(FaultSimError, match=f"agent did not confirm 'stop': {error}"):
+        stack.command("stop")
 
 
 class FakeParts:
