@@ -4,16 +4,11 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1] / "infra/grafana"
+from mlc.agent.metrics import FAMILIES
+
+ROOT = Path(__file__).resolve().parents[1] / "infra/observability/grafana"
 DASHBOARD = ROOT / "dashboards/fleet.json"
-ALLOWED = {
-    "up",
-    "mlc_bot_status",
-    "mlc_bot_state",
-    "mlc_safety_tripped",
-    "mlc_live_mode",
-    "mlc_state_age_seconds",
-}
+ALLOWED = {"up"} | {name for name, _ in FAMILIES}
 FUNCTIONS = {"sum", "by", "without", "max", "min", "avg", "count", "job", "instance"}
 
 
@@ -97,3 +92,20 @@ def test_provider_points_at_a_path_and_no_plugins_or_secrets():
             assert "https://" not in text
     for panel in load()["panels"]:
         assert panel["type"] in {"table", "alertlist"}
+
+
+def test_compose_mounts_provisioning_and_dashboards_read_only_outside_the_data_volume():
+    compose = yaml.safe_load((ROOT.parent / "compose.yml").read_text())
+    mounts = {}
+    for entry in compose["services"]["grafana"]["volumes"]:
+        source, target, *mode = entry.split(":")
+        mounts[target] = (source, mode)
+    provider = yaml.safe_load((ROOT / "provisioning/dashboards/dashboards.yml").read_text())
+    path = provider["providers"][0]["options"]["path"]
+    for target, local in (("/etc/grafana/provisioning", "provisioning"), (path, "dashboards")):
+        source, mode = mounts[target]
+        assert (ROOT.parent / source).resolve() == (ROOT / local).resolve()
+        assert mode == ["ro"]
+    volumes = [t for t, (s, _) in mounts.items() if s in compose.get("volumes", {})]
+    for target in volumes:
+        assert not path.startswith(target.rstrip("/") + "/")
