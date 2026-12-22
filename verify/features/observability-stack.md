@@ -12,8 +12,10 @@ under `/run/secrets/`.
   `127.0.0.1:3000`; no `network_mode: host`; Alertmanager clustering off (`--cluster.listen-address=`).
 - `obs-pinned-images`: `prom/prometheus:v3.5.0`, `prom/alertmanager:v0.28.1`, `grafana/grafana:12.1.1`,
   each with its `@sha256:` digest.
-- `obs-secrets-from-files`: `MLC_OBS_GRAFANA_PASSWORD_FILE` and `MLC_OBS_AGENT_TOKEN_FILE` name the files;
-  compose refuses to start without them. Grafana reads `GF_SECURITY_ADMIN_PASSWORD__FILE`.
+- `obs-secrets-from-files`: `MLC_OBS_GRAFANA_PASSWORD_FILE`, `MLC_OBS_AGENT_TOKEN_FILE` and
+  `MLC_OBS_TELEGRAM_TOKEN_FILE` name the files; compose refuses to start without them. Grafana reads
+  `GF_SECURITY_ADMIN_PASSWORD__FILE`. Alertmanager gets the Telegram token as a secret at
+  `/etc/alertmanager/telegram_bot_token`, the `bot_token_file` path in `alertmanager.yml`.
 - `obs-alertmanager-config`: `MLC_OBS_ALERTMANAGER_CONFIG` names the config rendered by
   `scripts/observability/render-alertmanager.py`; compose refuses to start without it.
 - `obs-no-anonymous`: Grafana anonymous access and sign-up off; `/api/search` without credentials is 401.

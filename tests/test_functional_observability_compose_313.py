@@ -98,7 +98,8 @@ def test_every_service_secret_is_declared_at_the_top_level() -> None:
     compose = load()
     declared = set(compose["secrets"])
     for name, svc in compose["services"].items():
-        assert set(svc.get("secrets") or []) <= declared, name
+        used = {s if isinstance(s, str) else s["source"] for s in svc.get("secrets") or []}
+        assert used <= declared, name
 
 
 def test_observability_ci_job_pins_actions_to_full_shas_and_uploads_nothing() -> None:
