@@ -85,9 +85,21 @@ class Report:
 
 def canary_worker(targets: Path, host: Host) -> str:
     instance = f"{host.address}:{host.port}"
-    for group in json.loads(targets.read_text()):
-        if instance in group.get("targets", []):
-            return str(group.get("labels", {}).get("worker", ""))
+    try:
+        groups = json.loads(targets.read_text())
+    except ValueError as exc:
+        raise CheckFailed(f"{targets} is not valid JSON: {exc}") from exc
+    if not isinstance(groups, list):
+        raise CheckFailed(f"{targets} must be a list of scrape groups")
+    for group in groups:
+        if not isinstance(group, dict):
+            raise CheckFailed(f"{targets} has a scrape group that is not an object: {group!r}")
+        if instance in (group.get("targets") or []):
+            labels = group.get("labels")
+            worker = labels.get("worker") if isinstance(labels, dict) else None
+            if not worker:
+                raise CheckFailed(f"{targets} gives the canary {instance} no worker label")
+            return str(worker)
     raise CheckFailed(f"{targets} does not list the canary {host.name} at {instance}")
 
 

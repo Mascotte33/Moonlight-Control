@@ -125,6 +125,7 @@ def test_resolved_send_missing_fails(canary, tmp_path):
     [
         '[["100.64.0.10:8787"]]',
         '[{"targets": ["100.64.0.10:8787"], "labels": null}]',
+        '[{"targets": ["100.64.0.10:8787"], "labels": {"role": "canary"}}]',
         '{"targets": ["100.64.0.10:8787"]}',
         "not json",
     ],
