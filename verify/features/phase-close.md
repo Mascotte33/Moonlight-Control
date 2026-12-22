@@ -18,7 +18,10 @@ one `Phase N close-out` issue and the report PR, with no builder.
 - `close-report` the generated report files and README block go to branch `claude/issue-<n>` in a draft PR
   labelled `phase-close`. A phase newer than `PHASE_STARTS` starts at the creation time of its first issue,
   applied to the rows' `merged_at` for the report and the retro list; a stored `phase` is ignored.
-  The PR says `Closes #<n>` unless a retro or a metrics row is outstanding, then `Refs #<n>`.
+  The PR says `Closes #<n>` unless a retro, a metrics row or the phase's README section is outstanding, then
+  `Refs #<n>`.
+- `close-readme` both checklists ask for an up-to-date README before the next phase starts: a `### Phase N` section
+  and the status table and line. Without that section the report PR does not close the issue, so the phase stays open.
 - `close-ready` the postman's `ready-close-out.ps1` marks that draft ready under the owner's `gh` login, which
   starts CI, the tester and the reviewer (a `GITHUB_TOKEN` PR does not start them).
 - `close-fallback` if the PR step fails, the pushed branch is removed and the issue gets `agent-ready` and the
@@ -47,7 +50,8 @@ Preconditions:
 
 - The repository setting "Allow GitHub Actions to create and approve pull requests" must be on, or every
   close-out takes the fallback.
-- The script writes only the generated README block; the status table and the phase narrative stay hand-written.
+- The script writes only the generated README block; the status table and the phase narrative stay hand-written and are
+  checked by `close-readme`, which looks only for the section heading, not for its content.
 - Phases 1 to 3 were closed by hand and are skipped (`FIRST_PHASE`).
 - The metrics row of the last merged PR may not exist yet when the issue opens; the body names such PRs.
 - The workflow runs only from the default branch's script, so a change to it takes effect after merge.

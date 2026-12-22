@@ -132,6 +132,17 @@ def listed(numbers):
     return ", ".join(f"#{n}" for n in numbers) if numbers else "none"
 
 
+def readme_criterion(number):
+    return (
+        f"- [ ] README.md is up to date before Phase {number + 1} starts: a Phase {number} section "
+        "(delivered,\n  quality, cost, what we learned) and the status table and line."
+    )
+
+
+def readme_has_section(number, readme):
+    return re.search(rf"^### Phase {number}\b", readme, re.M) is not None
+
+
 def body(number, retro, unmeasured):
     retro_list = listed(retro)
     missing = (
@@ -145,7 +156,7 @@ def body(number, retro, unmeasured):
 - [ ] A retro for each `needs_retro` PR without a lesson in docs/lessons.md: {retro_list}.{missing}
 - [ ] The Phase {number} label is in `scripts/ci/phase.py`, with a test.
 - [ ] The report is regenerated with `scripts/ci/phase-report.py`.
-- [ ] README.md has a Phase {number} section with cost and quality.
+{readme_criterion(number)}
 - [ ] The process changes log in `docs/plan.md` has the Phase {number} rows.
 - [ ] A `Phase {number} review` issue exists (Lead step 6a).
 
@@ -172,6 +183,7 @@ A script opens the report PR, so no builder is needed.
 - [ ] The generated report PR is merged (its test run covers the generators).
 - [ ] A retro for each `needs_retro` PR without a lesson in docs/lessons.md:
   {listed(retro)}.{missing}
+{readme_criterion(number)}
 - [ ] A `Phase {number} review` issue exists (Lead step 6a).
 
 ## Files
@@ -191,11 +203,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("metrics")
     parser.add_argument("--lessons", default="docs/lessons.md")
+    parser.add_argument("--readme", default="README.md")
     parser.add_argument("--root")
     args = parser.parse_args()
     repo = os.environ["GITHUB_REPOSITORY"]
     rows = read_rows(Path(args.metrics).read_text(encoding="utf-8"))
     lessons = Path(args.lessons).read_text(encoding="utf-8")
+    readme = Path(args.readme).read_text(encoding="utf-8")
     items = fetch(f"repos/{repo}/issues?state=all&per_page=100")
     open_prs = fetch(f"repos/{repo}/pulls?state=open&per_page=100")
     found = phases(items)
@@ -222,7 +236,7 @@ def main():
         url = create_issue(repo, number, automated_body(number, retro, unmeasured), [])
         print(url)
         issue = int(url.rsplit("/", 1)[1])
-        closes = not retro and not unmeasured
+        closes = not retro and not unmeasured and readme_has_section(number, readme)
         try:
             print(phase_pr.open_pr(args.root, repo, number, issue, found, rows, closes, gh))
         except Exception:

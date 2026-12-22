@@ -130,7 +130,8 @@ def test_complete_phase_creates_exactly_one_issue(tmp_path):
         "## Files",
         "scripts/ci/phase.py",
         "scripts/ci/phase-report.py",
-        "README.md has a Phase 5 section with cost and quality",
+        "README.md is up to date before Phase 6 starts: a Phase 5 section",
+        "status table and line",
         "`docs/plan.md` has the Phase 5 rows",
         "`Phase 5 review` issue",
     ):
@@ -372,6 +373,26 @@ def close_with_pr(tmp_path, items=None, rows=None, **options):
         rows = [merged(39, "2026-12-11"), merged(40, "2026-12-13"), ["bad"], {"pr": 41}]
     created = run(tmp_path, items, rows=rows, extra=["--root", str(root)], **options)
     return root, origin, created
+
+
+def test_report_pr_does_not_close_the_phase_while_the_readme_has_no_section(tmp_path):
+    readme = tmp_path / "bare-readme.md"
+    readme.write_text("# Project\n\n### Phase 55: other\n\nmentions ### Phase 5 inline\n")
+    root, _ = checkout(tmp_path)
+    items = [member(10, "2026-12-12T08:00:00Z")]
+    extra = ["--root", str(root), "--readme", str(readme)]
+    [issue] = run(tmp_path, items, rows=[merged(39, "2026-12-13")], extra=extra)
+    assert "README.md is up to date before Phase 6 starts" in issue["--body"]
+    [pr] = lines(tmp_path / "prs.jsonl")
+    text = pr[pr.index("--body") + 1]
+    assert "Refs #901" in text
+    assert "Closes" not in text
+
+
+def test_the_repo_readme_names_each_phase_once_in_the_status_table():
+    status = (ROOT / "README.md").read_text().split("## Status", 1)[1].split("\n## ", 1)[0]
+    numbers = [row.split("|")[1].strip() for row in status.splitlines() if row.startswith("| ")]
+    assert numbers == ["#", "---", *map(str, range(10)), "End"]
 
 
 def lines(path):
