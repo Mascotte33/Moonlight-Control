@@ -767,11 +767,13 @@ def observability(name: str) -> None:
     )
     (out / "render.log").write_text(f"exit={rendered.returncode}\n{rendered.stdout}{rendered.stderr}")
     (secret_dir / "alertmanager.yml").chmod(0o644)
+    (secret_dir / "telegram_bot_token").chmod(0o644)
     env = {
         **os.environ,
         "MLC_OBS_ALERTMANAGER_CONFIG": str(secret_dir / "alertmanager.yml"),
         "MLC_OBS_GRAFANA_PASSWORD_FILE": str(secret_dir / "grafana_admin_password"),
         "MLC_OBS_AGENT_TOKEN_FILE": str(secret_dir / "agent_token"),
+        "MLC_OBS_TELEGRAM_TOKEN_FILE": str(secret_dir / "telegram_bot_token"),
     }
     project = ["docker", "compose", "-p", f"mlc-obs-verify-{os.getpid()}", "-f", str(stack / "compose.yml")]
 
