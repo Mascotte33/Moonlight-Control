@@ -92,6 +92,7 @@ Scenarios: `hunt`, `low_hp`, `stuck`, `black_frame`, `arduino_lost`.
 | `src/mlc/sim/` | Fake bot and Arduino firmware emulator (`mlc-fake-bot`, `mlc-fake-arduino`) |
 | `src/mlc/conformance/` | `mlc-contract-check`: contract test that runs against any bot |
 | `src/mlc/hil/` | `mlc-hil-smoke`: nightly test against a real Arduino |
+| `src/mlc/observability/` | `mlc-fault-sim`: proves alerts fire and resolve on simulated faults |
 | `infra/ansible/` | Worker and CI machine setup |
 | `scripts/agents/`, `scripts/ci/` | Agent team plumbing, PR gates, metrics and reports |
 | `verify/features/` | What each user-facing feature does and how it is proven |

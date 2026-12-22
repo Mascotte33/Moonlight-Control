@@ -34,6 +34,7 @@ mlc-hil-smoke = "mlc.hil.smoke:main"
 mlc-contract-check = "mlc.conformance.entry:run"
 mlc-power = "mlc.power.cli:main"
 mlc-deploy = "mlc.deploy.cli:main"
+mlc-fault-sim = "mlc.observability.fault_sim:main"
 
 [build-system]
 requires = ["hatchling"]
