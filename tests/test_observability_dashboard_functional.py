@@ -4,10 +4,14 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1] / "infra/grafana"
+ROOT = Path(__file__).resolve().parents[1] / "infra/observability/grafana"
 DASH = json.loads((ROOT / "dashboards/fleet.json").read_text())
 TABLE = next(p for p in DASH["panels"] if p["type"] == "table")
 ALERTS = next(p for p in DASH["panels"] if p["type"] == "alertlist")
+
+
+def transformation(kind):
+    return next(t for t in TABLE["transformations"] if t["id"] == kind)
 
 
 def test_table_queries_are_instant_table_frames():
@@ -17,14 +21,14 @@ def test_table_queries_are_instant_table_frames():
 
 
 def test_join_is_outer_on_instance_so_a_down_agent_keeps_its_row():
-    join = TABLE["transformations"][0]
+    join = transformation("joinByField")
     assert join["id"] == "joinByField"
     assert join["options"] == {"byField": "instance", "mode": "outer"}
 
 
 def test_every_displayed_value_column_has_a_query():
     refs = {t["refId"] for t in TABLE["targets"]}
-    options = TABLE["transformations"][1]["options"]
+    options = transformation("organize")["options"]
     for name in options["includeByName"]:
         match = re.fullmatch(r"Value #(\w+)", name)
         if match:
@@ -33,7 +37,7 @@ def test_every_displayed_value_column_has_a_query():
 
 
 def test_label_columns_match_the_metric_labels_of_the_agent_contract():
-    options = TABLE["transformations"][1]["options"]["includeByName"]
+    options = transformation("organize")["options"]["includeByName"]
     assert {"status", "state", "instance"} <= set(options)
     text = json.dumps(TABLE["targets"])
     assert "mlc_bot_status" in text and "mlc_bot_state" in text
