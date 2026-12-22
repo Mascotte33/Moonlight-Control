@@ -4,7 +4,7 @@ import pytest
 import yaml
 
 CI = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml"
-PR_JOBS = ("python", "ansible", "ansible-role")
+PR_JOBS = ("python", "ansible", "ansible-converge", "ansible-role")
 
 
 def _ci():
