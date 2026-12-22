@@ -27,10 +27,10 @@ bot, and waits for the resolve and the RESOLVED send. `live_mode` stays false an
 
 On the control PC, in the Ubuntu-24.04 distro, with the canary online on Tailscale:
 
-1. Telegram: put the bot token in a file outside the repo (readable by Alertmanager only), then
-   `MLC_TELEGRAM_CHAT_ID=<chat id> MLC_TELEGRAM_BOT_TOKEN_FILE=<token file> scripts/observability/render-alertmanager.py --out ~/.config/mlc/alertmanager.yml`.
-2. Copy `infra/observability/.env.example` to `infra/observability/.env` and point the three paths at your files
-   (Grafana password, agent token, rendered Alertmanager config).
+1. Telegram: put the bot token in a file outside the repo (`chmod 600`), then render the config with the
+   default token path: `MLC_TELEGRAM_CHAT_ID=<chat id> scripts/observability/render-alertmanager.py --out ~/.config/mlc/alertmanager.yml`.
+2. Copy `infra/observability/.env.example` to `infra/observability/.env` and point the four paths at your files
+   (Grafana password, agent token, rendered Alertmanager config, Telegram token).
 3. Put the canary's Tailscale `address:8787` and its worker name in `infra/observability/targets/agents.json`.
 4. `MLC_TOKEN=<agent token> uv run mlc-canary-check` (about 20 minutes; `--skip-fault-sim` saves 9).
 5. Check the Telegram chat for the FIRING and RESOLVED messages, then
