@@ -11,11 +11,12 @@ This file is the copy agents read.
 | 2 | Moonlight integration PR: safety rules, systemd watchdog, release-all, telemetry snapshots, command socket, dead-man switch | Bot passes contract tests against this repo |
 | 3 | Agent MVP: control, WS state, screenshot, logs, token auth, Tailscale bind, Telegram alerts | Works end to end against fake bot |
 | 4 | Dashboard MVP with E-STOP and staleness | Playwright suite green |
-| 5 | Full automation: releases, rollback, firmware flash, WoL or smart plug | One-command deploy and rollback |
+| 5 | Full automation: releases, rollback, firmware flash | One-command deploy and rollback |
 | 6 | Observability in Docker on the PC (WSL2) | Alerts fire on simulated faults |
 | 7 | Config, profiles, sessions | Hot reload works |
 | 8 | k3s in WSL2 or a Hyper-V VM | Stack runs on k3s via Helm |
 | 9 | Extras: map, perception debug, Tauri | — |
+| End | Wake-on-LAN on real hardware (#300), last by the owner's decision | A worker powers off and wakes on command |
 
 ## Phase 4 release: canary and rollback
 - Gate: `mlc-verify dashboard-all` passes on the fake stack and the nightly HIL run is green.

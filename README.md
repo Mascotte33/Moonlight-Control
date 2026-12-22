@@ -28,7 +28,7 @@ Can AI agents build, test and ship this while a human only decides? **For code, 
 
 ## Status
 
-**Phases 0 to 5 are done, except #300 (remote power, parked: the canary is Wi-Fi only). Phase 6 is next.** Full plan: [docs/plan.md](docs/plan.md).
+**Phases 0 to 5 are done, except Wake-on-LAN (#300), which is left for the end of the project. Phase 6 is in progress.** Full plan: [docs/plan.md](docs/plan.md).
 
 | # | Phase | Done when | State |
 | --- | --- | --- | --- |
@@ -37,12 +37,12 @@ Can AI agents build, test and ship this while a human only decides? **For code, 
 | 2 | Moonlight integration | Bot passes the contract tests | Done, with `live_mode` false and a fake game loop |
 | 3 | Agent MVP | Works end to end against the fake bot | Done |
 | 4 | Dashboard MVP with E-STOP and staleness | Playwright suite green | Done. Not yet tried against a real worker |
-| 5 | Releases, rollback, firmware flash, remote power | One-command deploy and rollback | Done, except #300 (Wake-on-LAN), parked |
-| 6 | Observability in Docker on the PC | Alerts fire on simulated faults | Next |
-| 6 | Observability in Docker on the PC | Alerts fire on simulated faults | |
+| 5 | Releases, rollback, firmware flash, remote power | One-command deploy and rollback | Done, except Wake-on-LAN (#300), moved to the end of the project |
+| 6 | Observability in Docker on the PC | Alerts fire on simulated faults | In progress. Left: the run on the PC and the canary (#319) |
 | 7 | Config, profiles, sessions | Hot reload works | |
 | 8 | k3s | Stack runs on k3s via Helm | |
 | 9 | Extras: map, perception debug, Tauri | | |
+| End | Wake-on-LAN on real hardware | Worker powers off and wakes on command | Left for last (#300) |
 
 **Not proven yet**
 - The bot service passed its canary on one worker ([#148](https://github.com/Mascotte33/Moonlight-Control/issues/148)),
