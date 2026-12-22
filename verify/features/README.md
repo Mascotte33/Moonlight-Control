@@ -69,3 +69,4 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Prometheus alert rules](./observability-rules.md): one rule per agent alert condition plus agent down and live mode, promtool-tested, severity and host on each.
 - [Alertmanager Telegram route](./observability-telegram.md): critical and warning alerts to Telegram, grouped by host, token only from a file outside the repo.
 - [Fault simulation](./observability-fault-sim.md): `mlc-fault-sim` puts five faults on the fake stack; each alert fires, reaches a fake Telegram and resolves.
+- [Canary alert check](./canary-check.md): `mlc-canary-check` runs the real stack, stops the bot on the canary, and proves the alert reaches Telegram and resolves (#319).
