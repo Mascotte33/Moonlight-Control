@@ -231,3 +231,112 @@ def test_a_failed_wait_message_ends_up_on_stderr_with_the_alert(monkeypatch, cap
         fault_sim.main(["--fault", "agent-killed"])
     assert exited.value.code == 1
     assert "FAIL MlcAgentDown did not fire within 120 s" in capsys.readouterr().err
+
+
+def serve(handler_cls):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+class Hangs(BaseHTTPRequestHandler):
+    release = threading.Event()
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        Hangs.release.wait(30)
+
+    def log_message(self, *_):
+        return
+
+
+class NotJson(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        body = b"<html>bad gateway</html>"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        return
+
+
+class CutsOff(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(200)
+        self.send_header("Content-Length", "500")
+        self.end_headers()
+        self.wfile.write(b'{"ok": tr')
+        self.wfile.flush()
+        self.connection.shutdown(2)
+
+    def log_message(self, *_):
+        return
+
+
+def run_main_against(monkeypatch, tmp_path, port):
+    monkeypatch.delenv("MLC_LIVE_MODE", raising=False)
+
+    def simulate(_faults, _out, results):
+        results.append({"fault": "bot-error"})
+        FakeStack(tmp_path, port).command("stop")
+
+    monkeypatch.setattr(fault_sim, "simulate", simulate)
+    out = tmp_path / "out"
+    with pytest.raises(SystemExit) as exited:
+        fault_sim.main(["--out", str(out)])
+    report = json.loads((out / "fault-sim.json").read_text())
+    return exited.value.code, report
+
+
+@pytest.mark.parametrize("handler", [Hangs, NotJson, CutsOff])
+def test_an_agent_that_never_gives_a_usable_reply_still_writes_the_report(
+    monkeypatch, tmp_path, capsys, handler
+):
+    Hangs.release.clear()
+    server = serve(handler)
+    try:
+        started = time.monotonic()
+        code, report = run_main_against(monkeypatch, tmp_path, server.server_address[1])
+        assert time.monotonic() - started < 20
+    finally:
+        Hangs.release.set()
+        server.shutdown()
+        server.server_close()
+    assert code == 1
+    assert report == {"exit": 1, "faults": [{"fault": "bot-error"}]}
+    assert capsys.readouterr().err.startswith("FAIL ")
+
+
+@pytest.mark.parametrize("handler", [Hangs, NotJson])
+def test_a_timeout_or_garbage_reply_names_the_command(tmp_path, handler):
+    Hangs.release.clear()
+    server = serve(handler)
+    try:
+        with pytest.raises(FaultSimError, match="agent did not confirm 'resume'"):
+            FakeStack(tmp_path, server.server_address[1]).command("resume")
+    finally:
+        Hangs.release.set()
+        server.shutdown()
+        server.server_close()
+
+
+def test_terminate_and_ctrl_c_are_not_swallowed_by_the_catch_all(monkeypatch, tmp_path):
+    from mlc.hil.sigterm import TerminatedError
+
+    for error, code in ((TerminatedError("15"), 143), (KeyboardInterrupt(), 130)):
+        monkeypatch.delenv("MLC_LIVE_MODE", raising=False)
+
+        def simulate(_faults, _out, results, error=error):
+            raise error
+
+        monkeypatch.setattr(fault_sim, "simulate", simulate)
+        out = tmp_path / f"out{code}"
+        with pytest.raises(SystemExit) as exited:
+            fault_sim.main(["--out", str(out)])
+        assert exited.value.code == code
+        assert json.loads((out / "fault-sim.json").read_text())["exit"] == code
