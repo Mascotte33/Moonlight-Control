@@ -30,6 +30,9 @@ services:
     volumes:
       - alertmanager-data:/alertmanager
       - ${MLC_OBS_ALERTMANAGER_CONFIG?render with scripts/observability/render-alertmanager.py}:/etc/alertmanager/alertmanager.yml:ro
+    secrets:
+      - source: telegram_bot_token
+        target: /etc/alertmanager/telegram_bot_token
 
   grafana:
     image: grafana/grafana:12.1.1@sha256:a1701c2180249361737a99a01bc770db39381640e4d631825d38ff4535efa47d
@@ -61,3 +64,5 @@ secrets:
     file: ${MLC_OBS_GRAFANA_PASSWORD_FILE:?set MLC_OBS_GRAFANA_PASSWORD_FILE to a file outside the repo}
   agent_token:
     file: ${MLC_OBS_AGENT_TOKEN_FILE:?set MLC_OBS_AGENT_TOKEN_FILE to a file outside the repo}
+  telegram_bot_token:
+    file: ${MLC_OBS_TELEGRAM_TOKEN_FILE:?set MLC_OBS_TELEGRAM_TOKEN_FILE to a file outside the repo}

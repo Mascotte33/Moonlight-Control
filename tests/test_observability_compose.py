@@ -277,7 +277,27 @@ def test_grafana_password_and_agent_token_are_mounted_secrets() -> None:
     compose = load()
     assert "grafana_admin_password" in compose["services"]["grafana"]["secrets"]
     assert "agent_token" in compose["services"]["prometheus"]["secrets"]
-    assert set(compose["secrets"]) == {"grafana_admin_password", "agent_token"}
+    assert set(compose["secrets"]) == {
+        "grafana_admin_password",
+        "agent_token",
+        "telegram_bot_token",
+    }
+
+
+def test_alertmanager_gets_the_telegram_token_where_its_config_reads_it() -> None:
+    compose = load()
+    template = yaml.safe_load((STACK / "alertmanager.yml").read_text())
+    paths = {
+        tg["bot_token_file"]
+        for receiver in template["receivers"]
+        for tg in receiver.get("telegram_configs", [])
+    }
+    assert len(paths) == 1
+    assert compose["services"]["alertmanager"]["secrets"] == [
+        {"source": "telegram_bot_token", "target": paths.pop()}
+    ]
+    source = compose["secrets"]["telegram_bot_token"]["file"]
+    assert source.startswith("${MLC_OBS_TELEGRAM_TOKEN_FILE:?")
 
 
 def test_env_example_names_secret_paths_outside_the_repo() -> None:
@@ -290,7 +310,11 @@ def test_env_example_names_secret_paths_outside_the_repo() -> None:
         if SECRET_NAME.search(key):
             assert key.endswith("_FILE"), key
             assert value.startswith("/") and not Path(value).is_relative_to(STACK.parents[1]), value
-    assert {k for k, _ in pairs} >= {"MLC_OBS_GRAFANA_PASSWORD_FILE", "MLC_OBS_AGENT_TOKEN_FILE"}
+    assert {k for k, _ in pairs} >= {
+        "MLC_OBS_GRAFANA_PASSWORD_FILE",
+        "MLC_OBS_AGENT_TOKEN_FILE",
+        "MLC_OBS_TELEGRAM_TOKEN_FILE",
+    }
 
 
 def test_ci_runs_compose_config_with_example_env_and_this_check() -> None:

@@ -38,6 +38,7 @@ class AlertStack:
             "MLC_OBS_GRAFANA_PASSWORD_FILE": str(work / "grafana_admin_password"),
             "MLC_OBS_AGENT_TOKEN_FILE": str(work / "agent_token"),
             "MLC_OBS_ALERTMANAGER_CONFIG": str(work / "alertmanager.yml"),
+            "MLC_OBS_TELEGRAM_TOKEN_FILE": str(work / "telegram_bot_token"),
         }
         self.prefix: list[str] = []
 
@@ -80,9 +81,7 @@ class AlertStack:
                 f"{self.work}/prometheus.yml:/etc/prometheus/prometheus.yml:ro",
                 f"{self.work}/targets:/etc/prometheus/targets:ro",
             ],
-            "alertmanager": [
-                f"{self.work}/telegram_bot_token:/etc/alertmanager/telegram_bot_token:ro"
-            ],
+            "alertmanager": [],
         }
         services = {
             name: {

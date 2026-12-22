@@ -12,8 +12,10 @@ under `/run/secrets/`.
   `127.0.0.1:3000`; no `network_mode: host`; Alertmanager clustering off (`--cluster.listen-address=`).
 - `obs-pinned-images`: `prom/prometheus:v3.5.0`, `prom/alertmanager:v0.28.1`, `grafana/grafana:12.1.1`,
   each with its `@sha256:` digest.
-- `obs-secrets-from-files`: `MLC_OBS_GRAFANA_PASSWORD_FILE` and `MLC_OBS_AGENT_TOKEN_FILE` name the files;
-  compose refuses to start without them. Grafana reads `GF_SECURITY_ADMIN_PASSWORD__FILE`.
+- `obs-secrets-from-files`: `MLC_OBS_GRAFANA_PASSWORD_FILE`, `MLC_OBS_AGENT_TOKEN_FILE` and
+  `MLC_OBS_TELEGRAM_TOKEN_FILE` name the files; compose refuses to start without them. Grafana reads
+  `GF_SECURITY_ADMIN_PASSWORD__FILE`. Alertmanager gets the Telegram token as a secret at
+  `/etc/alertmanager/telegram_bot_token`, the `bot_token_file` path in `alertmanager.yml`.
 - `obs-alertmanager-config`: `MLC_OBS_ALERTMANAGER_CONFIG` names the config rendered by
   `scripts/observability/render-alertmanager.py`; compose refuses to start without it.
 - `obs-no-anonymous`: Grafana anonymous access and sign-up off; `/api/search` without credentials is 401.
@@ -27,9 +29,13 @@ under `/run/secrets/`.
 
 ## How to get to it (user POV)
 
-- In the Ubuntu-24.04 WSL distro: put the Grafana password and the agent token in files outside the repo
-  (Grafana runs as uid 472: `sudo chgrp 472` and `chmod 640` on its password file, `chmod 600` on the agent token), copy `infra/observability/.env.example` to `.env` beside it and
-  point the two `_FILE` paths at them, then `docker compose -f infra/observability/compose.yml up -d`.
+- In the Ubuntu-24.04 WSL distro: put the Grafana password, the agent token and the Telegram bot token in files
+  outside the repo (Grafana runs as uid 472: `sudo chgrp 472` and `chmod 640` on its password file; Alertmanager
+  runs as uid 65534: `sudo chgrp 65534` and `chmod 640` on the Telegram token; `chmod 600` on the agent token).
+  Render the Alertmanager config with `scripts/observability/render-alertmanager.py`. Copy
+  `infra/observability/.env.example` to `.env` beside it and point `MLC_OBS_GRAFANA_PASSWORD_FILE`,
+  `MLC_OBS_AGENT_TOKEN_FILE`, `MLC_OBS_ALERTMANAGER_CONFIG` and `MLC_OBS_TELEGRAM_TOKEN_FILE` at them, then
+  `docker compose -f infra/observability/compose.yml up -d`.
 - Open `http://127.0.0.1:3000` on the PC and log in as `admin` with the password from the file.
 
 ## Driving it with mlc-verify
