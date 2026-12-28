@@ -942,6 +942,76 @@ def hub(name: str) -> None:
     sys.exit(0 if all(checks.values()) else 1)
 
 
+def phone(name: str) -> None:
+    from playwright.sync_api import expect, sync_playwright
+
+    m = meta()
+    rd = run_dir()
+    folder = EVIDENCE / m["run_id"]
+    hub_port = free_port()
+    token_file = rd / "phone-hub.token"
+    token_file.touch(mode=0o600)
+    token_file.write_text(secrets.token_urlsafe(32))
+    hub_token = token_file.read_text()
+    targets = rd / "phone-agents.json"
+    targets.write_text(json.dumps([{"targets": [f"127.0.0.1:{m['port']}"], "labels": {"worker": "worker-a"}},
+                                   {"targets": [f"127.0.0.1:{free_port()}"], "labels": {"worker": "worker-b"}}]))
+    env = {**os.environ, "MLC_TOKEN": token(m), "MLC_HUB_BIND": "127.0.0.1", "MLC_HUB_PORT": str(hub_port),
+           "MLC_HUB_TOKEN_FILE": str(token_file), "MLC_HUB_TARGETS": str(targets)}
+    pid = spawn(["uv", "run", "--quiet", "mlc-hub"], rd / "phone-hub.out", env)
+    base = f"http://127.0.0.1:{hub_port}"
+    firmware = Path(m["dir"]) / "firmware.log"
+    checks, posts = {}, []
+
+    def release_lines() -> int:
+        lines = firmware.read_text().splitlines() if firmware.exists() else []
+        return lines.count("X -> OK")
+
+    try:
+        hub_wait(hub_port, f"Bearer {hub_token}", {"worker-a": "ok", "worker-b": "unreachable"}, timeout=60)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
+            page.on("request", lambda r: posts.append(r.url.removeprefix(base)) if r.method == "POST" else None)
+            page.goto(f"{base}/app/")
+            page.fill("#token", secrets.token_urlsafe(32))
+            page.tap("#login button")
+            expect(page.locator("#error")).to_contain_text("token", timeout=10_000)
+            checks["wrong token: clear error, nothing kept"] = page.evaluate("localStorage.length") == 0
+            page.fill("#token", hub_token)
+            page.tap("#login button")
+            cards = page.locator("#fleet .card")
+            expect(cards).to_have_count(2, timeout=10_000)
+            expect(cards.nth(0)).to_have_attribute("data-kind", "running", timeout=10_000)
+            checks["fleet: worker-a running, dead worker-b not running"] = (
+                cards.nth(1).get_attribute("data-kind") != "running")
+            page.screenshot(path=folder / f"{name}-fleet.png")
+            installable = page.context.new_cdp_session(page).send("Page.getInstallabilityErrors")
+            checks["installable: no manifest or service worker error"] = installable["installabilityErrors"] == []
+            cards.nth(0).tap()
+            expect(page.locator("#card")).to_have_attribute("data-kind", "running", timeout=10_000)
+            before = release_lines()
+            page.tap("#estop")
+            expect(page.locator("#estop-bar")).to_have_attribute("data-outcome", "confirmed", timeout=15_000)
+            expect(page.locator("#card")).to_have_attribute("data-kind", "stopped", timeout=10_000)
+            time.sleep(0.5)
+            checks["E-STOP confirmed and firmware got X"] = release_lines() > before
+            page.screenshot(path=folder / f"{name}-worker.png")
+            browser.close()
+    finally:
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    checks["live_mode false on the agent"] = get(m, "/state")["snapshot"]["bot"]["live_mode"] is False
+    out = folder / f"{name}.json"
+    out.write_text(json.dumps({"checks": checks, "posts": posts}, indent=2))
+    for check, ok in checks.items():
+        print(f"{'PASS' if ok else 'FAIL'}  {check}")
+    print(f"evidence: {out} {folder / name}-fleet.png {folder / name}-worker.png")
+    sys.exit(0 if all(checks.values()) else 1)
+
+
 def cleanup() -> None:
     if not CURRENT.exists():
         print("nothing to clean")
@@ -985,6 +1055,7 @@ mlc-verify observability-telegram <name> render the Alertmanager config with a f
 mlc-verify observability <name>    compose config, bring the stack up with temp secrets; loopback-only ports, auth and admin API probes, then down
 mlc-verify fault-sim <name> [fault]... run mlc-fault-sim: each fault fires and resolves its alert, with Telegram messages
 mlc-verify hub <name>             start mlc-hub over this run and a second fake worker, kill one agent; save evidence
+mlc-verify phone <name>           start mlc-hub, open the phone app at 375x812, tap E-STOP; save evidence + PNGs
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 
 
@@ -1021,6 +1092,7 @@ def main(argv: list[str]) -> None:
         "observability": lambda: observability(rest[0]),
         "fault-sim": lambda: fault_sim(rest[0], rest[1:]),
         "hub": lambda: hub(rest[0]),
+        "phone": lambda: phone(rest[0]),
         "cleanup": cleanup,
     }
     if op not in actions:
