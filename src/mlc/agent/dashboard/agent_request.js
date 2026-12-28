@@ -6,7 +6,7 @@ async function agentRequest(path, { method = "GET", json, timeoutMs, read }) {
   const headers = { Authorization: `Bearer ${sessionStorage.getItem("mlc.token") || ""}` };
   if (json !== undefined) headers["Content-Type"] = "application/json";
   try {
-    const reply = await fetch(window.mlcPath ? window.mlcPath(path) : path, {
+    const reply = await fetch(path, {
       method,
       headers,
       body: json === undefined ? undefined : JSON.stringify(json),
