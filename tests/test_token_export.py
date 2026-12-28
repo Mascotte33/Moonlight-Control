@@ -95,7 +95,7 @@ def test_builder_row_has_the_documented_fields_and_no_prompt_text(tmp_path):
         "input_tokens": 11,
         "output_tokens": 22,
         "cache_write_tokens": 30,
-        "cost_usd": 0.0008,
+        "cost_usd": 0.0007,
     }
     assert "hunter2" not in json.dumps(row)
 
@@ -354,14 +354,23 @@ def test_unpriced_model_has_no_dollar_cost(tmp_path):
     assert row["output_tokens"] == 22
 
 
-def test_sonnet_price_applies_to_the_split():
+@pytest.mark.parametrize(
+    ("model", "cost"),
+    [
+        ("claude-opus-5-6", 32.2),
+        ("claude-opus-5-5", 32.2),
+        ("claude-sonnet-5-6", 16.1),
+        ("claude-sonnet-5-5", 16.1),
+    ],
+)
+def test_published_price_applies_to_the_split(model, cost):
     split = {
         "input": 1_000_000,
         "output": 1_000_000,
         "cache_write": 1_000_000,
         "cache_read": 1_000_000,
     }
-    assert price.cost_usd("claude-sonnet-5-5", split) == 16.1
+    assert price.cost_usd(model, split) == cost
 
 
 def session(ended, mtime=0.0):

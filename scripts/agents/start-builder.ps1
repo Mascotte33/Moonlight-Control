@@ -14,7 +14,7 @@ if ($Round) { $prompt += " This is a fresh session: the text after this prompt h
 if ($other) { $prompt += " This issue lives in Mascotte33/Moonlight and your working directory is a worktree of that repository, not of Moonlight-Control. It has no CLAUDE.md, docs/lessons.md, verify/features/ or mlc-verify: skip every step that names them, read its README.md instead, prove the change by running the tests its .github/workflows/ci.yml runs, and put the result in the PR body. The Moonlight-Control hard rules still hold: no comments in code, never skip or weaken a test, every stop, pause or estop path releases all inputs, live_mode stays false, network services bind only to 127.0.0.1 or the Tailscale IP, no secrets in the repo." }
 $api = if ($other) { $Repo } else { "{owner}/{repo}" }
 $labels = ((gh api "repos/$api/issues/$Issue" | Out-String) | ConvertFrom-Json).labels.name
-$model = if ($labels -contains "safety-critical") { "claude-opus-5-5" } else { "claude-sonnet-5-5" }
+$model = if ($labels -contains "safety-critical") { "claude-opus-5-6" } else { "claude-sonnet-5-6" }
 $tree = "~/mlc-builder-$id"
 $add = "(git worktree add -B claude/issue-$Issue $tree origin/main 2>/dev/null || true)"
 if ($other) {
