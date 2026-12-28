@@ -103,6 +103,14 @@ def test_odd_state_shapes_report_nulls(body):
     assert (row["bot_state"], row["live_mode"], row["state_age_s"]) == (None, None, None)
 
 
+def test_malformed_url_does_not_hide_the_last_worker():
+    with fake_agent() as (good, _):
+        rows, _ = fleet(["http://bad host:1", "http://[::1:1", good])
+    assert rows["w0"]["status"] == "unreachable"
+    assert rows["w1"]["status"] == "unreachable"
+    assert rows["w2"]["status"] == "ok"
+
+
 def test_empty_fleet():
     rows, _ = fleet([])
     assert rows == {}

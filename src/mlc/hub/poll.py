@@ -101,7 +101,7 @@ class FleetPoller:
             data = await asyncio.wait_for(self.read(client, worker), self.timeout_s)
         except (TimeoutError, httpx.TimeoutException):
             return self.row(worker, "stale", f"no answer within {self.timeout_s:g} s", EMPTY)
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
             return self.row(worker, "unreachable", type(exc).__name__, EMPTY)
         except InvalidReply as exc:
             return self.row(worker, "unreachable", str(exc), EMPTY)
