@@ -5,18 +5,20 @@ $backlog = "950dcb0a"
 $inProgress = "e686d272"
 $here = "Mascotte33/Moonlight-Control"
 $other = "Mascotte33/Moonlight"
+$query = 'query($id: ID!, $status: String!, $filter: String!) { node(id: $id) { ... on ProjectV2 { items(first: 50, query: $filter) { nodes { id status: fieldValueByName(name: $status) { ... on ProjectV2ItemFieldSingleSelectValue { name } } content { type: __typename ... on Issue { number url body repository { nameWithOwner } labels(first: 20) { nodes { name } } } } } } } } }'
 
 $free = $Slots - @($Running | Where-Object { $_ } | Select-Object -Unique).Count
 if ($free -le 0) { return }
-$board = gh project item-list 1 --owner Mascotte33 --limit 200 --format json | ConvertFrom-Json
+$board = gh api graphql -f query=$query -f id=$project -f status=Status -f filter="status:Ready" | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $board) { return }
-$ready = @($board.items | Where-Object {
-        $_.status -eq "Ready" -and @($_.labels) -notcontains "blocked" -and @($_.labels) -notcontains "needs-human" -and $_.content.type -eq "Issue" -and $_.content.repository -in $here, $other
+$ready = @($board.data.node.items.nodes | Where-Object {
+        $labels = @($_.content.labels.nodes.name)
+        $_.status.name -eq "Ready" -and $labels -notcontains "blocked" -and $labels -notcontains "needs-human" -and $_.content.type -eq "Issue" -and $_.content.repository.nameWithOwner -in $here, $other
     })
 foreach ($item in $ready) {
     if ($free -le 0) { break }
     $n = $item.content.number
-    $repo = $item.content.repository
+    $repo = $item.content.repository.nameWithOwner
     $id, $ref = if ($repo -eq $other) { "ml$n", "issue Moonlight#$n" } else { "$n", "issue #$n" }
     if ($id -in $Running) { continue }
     $body = "$($item.content.body)"
