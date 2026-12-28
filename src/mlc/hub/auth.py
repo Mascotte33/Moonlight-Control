@@ -5,7 +5,18 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocketClose
 
-from mlc.agent.auth import POLICY_VIOLATION, bearer_matches
+from mlc.agent.auth import POLICY_VIOLATION, PUBLIC_METHODS, bearer_matches
+
+PHONE_PREFIX = "/app"
+
+
+def is_phone_file(scope: Scope) -> bool:
+    path = scope["path"]
+    return (
+        scope["type"] == "http"
+        and scope["method"] in PUBLIC_METHODS
+        and (path == PHONE_PREFIX or path.startswith(PHONE_PREFIX + "/"))
+    )
 
 
 class HubTokenMiddleware:
@@ -18,7 +29,9 @@ class HubTokenMiddleware:
         if kind not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
-        if bearer_matches(Headers(scope=scope).get("authorization"), self.token):
+        if is_phone_file(scope) or bearer_matches(
+            Headers(scope=scope).get("authorization"), self.token
+        ):
             await self.app(scope, receive, send)
             return
         if kind == "websocket":

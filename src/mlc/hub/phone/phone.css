@@ -1,0 +1,16 @@
+body.fleet { padding-top: 0; }
+h1 { font-size: 1.4rem; overflow-wrap: anywhere; }
+button { min-height: 2.75rem; }
+#fleet { display: grid; gap: 0.75rem; }
+#hub-status[data-problem="true"] { color: #a4161a; font-weight: 700; }
+.card { display: grid; gap: 0.25rem; padding: 0.75rem 1rem; border-radius: 0.5rem; color: #fff; background: #495057; text-decoration: none; }
+.card span { overflow-wrap: anywhere; }
+.card [data-field="name"] { font-weight: 700; }
+.card [data-field="state"] { font-size: 1.5rem; font-weight: 800; }
+.card[data-kind="running"] { background: #2b7a0b; }
+.card[data-kind="busy"] { background: #1d4e89; }
+.card[data-kind="paused"] { background: #5a3e9b; }
+.card[data-kind="stale"] { background: #9a5b00; }
+.card[data-kind="error"], .card[data-kind="unreachable"] { background: #a4161a; }
+.card[data-live="true"] [data-field="live"] { justify-self: start; padding: 0.2rem 0.5rem; border-radius: 0.25rem; background: #ffb703; color: #1b1b1b; font-weight: 800; }
+#controls button { flex: 1; }

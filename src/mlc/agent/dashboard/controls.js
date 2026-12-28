@@ -21,6 +21,6 @@
     if (mine === attempt) report(result.outcome, result.text);
   }
 
-  for (const cmd of Object.keys(LABELS)) node(cmd).addEventListener("click", () => send(cmd));
+  for (const cmd of Object.keys(LABELS)) node(cmd)?.addEventListener("click", () => send(cmd));
   node("control-retry").addEventListener("click", () => send(last));
 })();

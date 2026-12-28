@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1b1b1b">
+<title>Moonlight Control</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="shared/style.css">
+<link rel="stylesheet" href="phone.css">
+<script src="token.js" defer></script>
+<script src="relay.js" defer></script>
+<script src="shared/estop.js" defer></script>
+<script src="shared/agent_request.js" defer></script>
+<script src="shared/command.js" defer></script>
+<script src="shared/controls.js" defer></script>
+<script src="shared/screenshot.js" defer></script>
+<script src="shared/logs.js" defer></script>
+<script src="fleet_feed.js" defer></script>
+<script src="worker_card.js" defer></script>
+<script src="worker.js" defer></script>
+<script src="register.js" defer></script>
+</head>
+<body>
+<aside id="estop-bar" data-outcome="idle" aria-label="Emergency stop">
+<button id="estop" type="button">E-STOP</button>
+<p id="estop-status" role="status" aria-live="assertive">Ready</p>
+<button id="estop-retry" type="button" hidden>Retry E-STOP</button>
+</aside>
+<header><a href="./">Back to the fleet</a><h1 id="worker-name"></h1></header>
+<main>
+<section>
+<div id="card" class="card" data-kind="stale" data-live="null"><span data-field="name"></span><span data-field="state">STALE</span><span data-field="reason">Waiting for the hub</span><span data-field="live">live_mode unknown</span></div>
+<div id="controls" role="group" aria-label="Bot controls">
+<button id="pause" type="button">Pause</button>
+<button id="stop" type="button">Stop</button>
+</div>
+<div id="control-bar" data-outcome="idle">
+<p id="control-status" role="status" aria-live="polite">No command sent</p>
+<button id="control-retry" type="button" hidden>Retry</button>
+</div>
+<div id="screenshot-panel" data-outcome="idle">
+<h2>Screenshot</h2>
+<button id="screenshot-refresh" type="button">Refresh screenshot</button>
+<p id="screenshot-status" role="status">Not loaded</p>
+<img id="screenshot-img" alt="Latest screenshot of the bot machine" hidden>
+</div>
+<div id="logs-panel" data-outcome="idle">
+<h2>Log tail</h2>
+<button id="logs-refresh" type="button">Refresh logs</button>
+<p id="logs-status" role="status">Not loaded</p>
+<pre id="log-lines"></pre>
+</div>
+</section>
+</main>
+</body>
+</html>

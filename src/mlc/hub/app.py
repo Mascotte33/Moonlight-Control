@@ -9,9 +9,11 @@ from fastapi import FastAPI
 from mlc.agent.auth import TokenError, load_token
 from mlc.hub.auth import HubTokenMiddleware
 from mlc.hub.bind import HubBindError, hub_bind_host
+from mlc.hub.phone_route import add_phone
 from mlc.hub.poll import DEFAULT_TIMEOUT_S, FleetPoller, agent_timeout
 from mlc.hub.targets import DEFAULT_TARGETS, TargetsError, load_workers
 from mlc.hub.token import HubTokenError, load_hub_token
+from mlc.hub.worker_routes import add_worker_routes
 
 DEFAULT_PORT = 8788
 
@@ -30,6 +32,8 @@ def create_app(poller: FleetPoller, *, hub_token: str) -> FastAPI:
     async def fleet() -> dict:
         return {"workers": await poller.fleet()}
 
+    add_worker_routes(app, poller)
+    add_phone(app)
     return app
 
 

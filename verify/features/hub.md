@@ -2,8 +2,9 @@
 
 `mlc-hub` runs on the control PC and answers `GET /api/fleet` with every worker in
 `infra/observability/targets/agents.json`: its name, the agent `/health`, the bot status and state,
-`live_mode`, the snapshot age and the age of the last good poll. It only reads `/health` and `/state`
-from each agent; it has no command path and never sends game input.
+`live_mode`, the snapshot age and the age of the last good poll. It polls `/health` and `/state`
+of each agent and never sends game input. It also serves the [phone app](./phone-app.md) and passes its
+pause, stop and E-STOP to the agent of one worker, which sends them to the bot's command socket.
 
 ## Sub-features
 
@@ -15,8 +16,13 @@ from each agent; it has no command path and never sends game input.
   non-200 (a wrong agent token gives `answered 401`) or sends a body that is not a JSON object
   or holds a value of the wrong kind (a `ts` out of range, nested or unprintable text). One bad reply never hides the other rows.
   Rows that are not `ok` carry `null` health, state and `live_mode`; `last_ok_age_s` says how old the last good poll is.
-- `hub-auth` needs `Authorization: Bearer <hub token>` on every path, `/docs` and `/openapi.json`
-  included (both 401 without it, 404 with it); the compare is constant time.
+- `hub-auth` needs `Authorization: Bearer <hub token>` on every path except the static phone app
+  files under `/app/` (GET and HEAD, no data in them); `/docs` and `/openapi.json` are 401 without it, 404 with it; the compare is constant time.
+- `hub-command` takes `POST /api/worker/command?worker=<name>` with `{"cmd": "pause"|"stop"|"estop"}` only;
+  anything else (`resume`, `live_mode`, extra fields) is 422, an unknown worker 404. An agent that does not answer
+  in time is 504, one that refuses the connection 502.
+- `hub-logs` and `hub-screenshot` read `GET /api/worker/logs?worker=&lines=1..200` and
+  `GET /api/worker/screenshot?worker=` from the agent, never cached.
 - `hub-bind` binds 127.0.0.1 only; `MLC_HUB_BIND=0.0.0.0` or a Tailscale IP stops it at start.
 - `hub-targets` skips a target group without `labels.worker` or a `host:port` target with a
   warning, so one bad group never hides the others; a group with several targets names each
@@ -29,7 +35,7 @@ from each agent; it has no command path and never sends game input.
   32 ASCII chars), `MLC_TOKEN` (the agent token; the hub refuses to start when both are equal), optional `MLC_HUB_TARGETS` (default
   `infra/observability/targets/agents.json` in the repo, from any directory), `MLC_HUB_PORT` (default 8788) and `MLC_HUB_AGENT_TIMEOUT`.
 - `curl -s -H "Authorization: Bearer $(cat <token file>)" 127.0.0.1:8788/api/fleet`.
-- The phone app reaches it later through `tailscale serve`; the hub itself never listens on Tailscale.
+- The phone app reaches it through `tailscale serve`; the hub itself never listens on Tailscale.
 
 ## Driving it with mlc-verify
 
