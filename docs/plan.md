@@ -44,7 +44,7 @@ This file is the copy agents read.
 
 ## Review pipeline
 Implementer (Claude) -> CI -> functional testing agent (Claude, tests only) -> independent reviewer
-(Claude Sonnet 5.5 high, comments only) -> auto-merge for low-risk labels, human approval for `needs-human`.
+(Claude Sonnet 5.6 high, comments only) -> auto-merge for low-risk labels, human approval for `needs-human`.
 
 ## Process changes log
 What changed in the agent process, newest first. Add a row when a PR changes how agents work; the Metric column names the metric it should move, and the charts mark the date.

@@ -5,5 +5,5 @@ model: sonnet
 effort: medium
 ---
 
-Follow .claude/skills/functional-test/SKILL.md. Runs on Sonnet 5.5; PRs labelled `safety-critical` run on Opus 5.5.
+Follow .claude/skills/functional-test/SKILL.md. Runs on Sonnet 5.6; PRs labelled `safety-critical` run on Opus 5.6.
 Skipped automatically when a PR changes nothing testable (docs, lessons, metrics only).
