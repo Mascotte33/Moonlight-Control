@@ -39,7 +39,7 @@ Preconditions:
 - Docker can start privileged containers (CI runners can; no launch run is needed).
 
 - **Converge, idempotence, verify.** Run `verify/scripts/mlc-verify ansible base`. It installs the
-  collections from `requirements.yml`, builds `tests/base.Dockerfile` (Ubuntu 24.04, the Mint 22 base,
+  collections from `requirements.yml` (pinned GitHub commits, not Ansible Galaxy), builds `tests/base.Dockerfile` (Ubuntu 24.04, the Mint 22 base,
   with systemd, LightDM and the Cinnamon schemas), runs `base.yml` twice and `tests/base-verify.yml`
   once. Evidence goes to `.verify-evidence/ansible-<ts>/base/`: `converge-1.log`, `converge-2.log`,
   `verify.log`, `summary.txt`. A pass needs `changed>0` in the first recap, `changed=0 failed=0` in the
