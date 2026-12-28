@@ -36,6 +36,7 @@
     node("board").hidden = false;
     node("hub-status").textContent = "Loading the fleet";
     feed.start();
+    phonePush.start();
   }
 
   const feed = fleetFeed({
@@ -58,8 +59,11 @@
     showBoard();
   });
 
-  node("forget").addEventListener("click", () => {
+  node("forget").addEventListener("click", async () => {
     feed.stop();
+    node("forget").disabled = true;
+    await phonePush.forget();
+    node("forget").disabled = false;
     phoneToken.forget();
     showLogin("");
   });

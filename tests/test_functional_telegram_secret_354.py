@@ -87,9 +87,7 @@ def test_interpolated_compose_mounts_the_token_where_the_rendered_config_reads_i
 
 
 def test_env_example_and_fault_sim_set_every_required_compose_var(tmp_path) -> None:
-    stack = AlertStack(
-        tmp_path, agent=(1, "t"), prometheus_port=2, alertmanager_port=3, telegram_port=4
-    )
+    stack = AlertStack(tmp_path, agent=(1, "t"), prometheus_port=2, alertmanager_port=3, hub_port=4)
     required = required_vars()
     assert "MLC_OBS_TELEGRAM_TOKEN_FILE" in required
     assert required <= set(example_env())
@@ -97,13 +95,13 @@ def test_env_example_and_fault_sim_set_every_required_compose_var(tmp_path) -> N
 
 
 def test_fault_sim_uses_the_compose_secret_not_its_own_token_mount(tmp_path) -> None:
-    stack = AlertStack(
-        tmp_path, agent=(1, "t"), prometheus_port=2, alertmanager_port=3, telegram_port=4
-    )
+    stack = AlertStack(tmp_path, agent=(1, "t"), prometheus_port=2, alertmanager_port=3, hub_port=4)
     stack.prepare()
     text = (tmp_path / "compose.override.yml").read_text().replace("!reset ", "")
     alertmanager = yaml.safe_load(text)["services"]["alertmanager"]
-    assert alertmanager["volumes"] == []
+    assert len(alertmanager["volumes"]) == 1
+    assert "hub_alert_secret" in alertmanager["volumes"][0]
+    assert "telegram" not in alertmanager["volumes"][0]
     assert "secrets" not in alertmanager
     token = tmp_path / "telegram_bot_token"
     assert stack.env["MLC_OBS_TELEGRAM_TOKEN_FILE"] == str(token)

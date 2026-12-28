@@ -55,7 +55,7 @@ class World:
     def alerts(self, state=None):
         return set(self.active)
 
-    def lines(self, status, alert, since=0):
+    def told(self, status, alert, since=0):
         return [m for m in self.messages[since:] if m == f"{status} {alert}"]
 
     def inject(self, alert):
@@ -64,18 +64,18 @@ class World:
         if self.fires:
             self.active.add(alert)
             if self.tells:
-                self.messages.append(f"FIRING {alert}")
+                self.messages.append(f"firing {alert}")
 
     def clear(self, alert):
         self.calls.append("clear")
         if self.resolves:
             self.active.discard(alert)
-            self.messages.append(f"RESOLVED {alert}")
+            self.messages.append(f"resolved {alert}")
 
 
 @pytest.fixture
 def fast(monkeypatch):
-    for name in ("MARGIN_S", "TELEGRAM_S", "RELEASE_S"):
+    for name in ("MARGIN_S", "PUSH_S", "RELEASE_S"):
         monkeypatch.setattr(fault_cycle, name, 0)
 
 
@@ -94,7 +94,7 @@ def cycle(world, fault=FAULTS[0]):
 def test_a_cycle_records_firing_resolve_and_messages(fast, fault):
     result = cycle(World(), fault)
     assert result["alert"] == fault.alert
-    assert result["telegram"] == [f"FIRING {fault.alert}", f"RESOLVED {fault.alert}"]
+    assert result["push"] == [f"firing {fault.alert}", f"resolved {fault.alert}"]
     assert result["live_mode"] is False
 
 
@@ -103,7 +103,7 @@ def test_a_cycle_records_firing_resolve_and_messages(fast, fault):
     [
         (World(fires=False), "did not fire"),
         (World(resolves=False), "did not resolve"),
-        (World(tells=False), "no FIRING Telegram message"),
+        (World(tells=False), "no FIRING push message"),
         (World(releases=False), "did not release all inputs"),
     ],
 )
@@ -238,6 +238,17 @@ class FakeParts:
             def stop(self):
                 parts.calls.append("alerts down")
 
+        class Hub:
+            def __init__(self, *_, **__):
+                pass
+
+            def start(self, _subscription):
+                parts.calls.append("hub up")
+
+            def stop(self):
+                parts.calls.append("hub down")
+
+        monkeypatch.setattr(fault_sim, "HubProcess", Hub)
         monkeypatch.setattr(fault_sim, "FakeStack", Stack)
         monkeypatch.setattr(fault_sim, "AlertStack", Alerts)
 
@@ -247,7 +258,14 @@ def test_everything_is_torn_down_when_the_stack_fails_to_start(monkeypatch, erro
     parts = FakeParts(monkeypatch, start_error=error)
     with pytest.raises(type(error)):
         fault_sim.simulate([], None, [])
-    assert parts.calls == ["stack up", "alerts up", "stack down", "alerts down"]
+    assert parts.calls == [
+        "stack up",
+        "hub up",
+        "alerts up",
+        "stack down",
+        "alerts down",
+        "hub down",
+    ]
     assert not parts.work.exists()
 
 
@@ -255,7 +273,7 @@ def test_a_failed_teardown_step_does_not_skip_the_rest_and_fails_the_run(monkeyp
     parts = FakeParts(monkeypatch, stop_error=FaultSimError("bot exited without releasing"))
     with pytest.raises(FaultSimError, match="teardown failed"):
         fault_sim.simulate([], None, [])
-    assert parts.calls[-1] == "alerts down"
+    assert parts.calls[-2:] == ["alerts down", "hub down"]
     assert not parts.work.exists()
     assert "without releasing" in capsys.readouterr().err
 
@@ -269,7 +287,7 @@ def test_teardown_ignores_a_second_signal_and_restores_the_handlers():
 
 
 def stack_in(tmp_path):
-    ports = {"prometheus_port": 1111, "alertmanager_port": 2222, "telegram_port": 3333}
+    ports = {"prometheus_port": 1111, "alertmanager_port": 2222, "hub_port": 3333}
     return AlertStack(tmp_path, agent=(4444, "secret"), **ports)
 
 
@@ -291,8 +309,12 @@ def test_generated_files_listen_on_loopback_and_keep_the_real_config(tmp_path):
     targets = json.loads((tmp_path / "targets" / "agents.json").read_text())
     assert targets == [{"targets": ["127.0.0.1:4444"], "labels": {"worker": "fault-sim"}}]
     alertmanager = yaml.safe_load((tmp_path / "alertmanager.yml").read_text())
-    urls = [t["api_url"] for r in alertmanager["receivers"] for t in r.get("telegram_configs", [])]
-    assert urls == ["http://127.0.0.1:3333"]
+    assert not [r for r in alertmanager["receivers"] if "telegram_configs" in r]
+    hooks = [w for r in alertmanager["receivers"] for w in r.get("webhook_configs", [])]
+    assert [w["url"] for w in hooks] == ["http://127.0.0.1:3333/api/alertmanager"]
+    assert [w["send_resolved"] for w in hooks] == [True]
+    secret = hooks[0]["http_config"]["authorization"]["credentials_file"]
+    assert services["alertmanager"]["volumes"] == [f"{tmp_path / 'hub_alert_secret'}:{secret}:ro"]
 
 
 def test_a_real_telegram_setting_in_the_shell_never_reaches_the_simulation(tmp_path, monkeypatch):

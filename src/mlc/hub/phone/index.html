@@ -16,6 +16,7 @@
 <script src="shared/agent_request.js" defer></script>
 <script src="fleet_feed.js" defer></script>
 <script src="worker_card.js" defer></script>
+<script src="push.js" defer></script>
 <script src="fleet.js" defer></script>
 <script src="register.js" defer></script>
 </head>
@@ -31,6 +32,8 @@
 <section id="board" hidden>
 <p id="hub-status" role="status">Loading the fleet</p>
 <div id="fleet"></div>
+<p id="alerts-status" role="status"></p>
+<button id="alerts" type="button" disabled>Turn alerts on</button>
 <button id="forget" type="button">Forget token</button>
 </section>
 <template id="card"><a class="card"><span data-field="name"></span><span data-field="state"></span><span data-field="reason"></span><span data-field="live"></span></a></template>
