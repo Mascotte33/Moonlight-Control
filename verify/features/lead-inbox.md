@@ -1,7 +1,7 @@
 # Lead inbox watchdog
 
 The postman tells the Lead when work stops moving, so nothing waits silently: a builder that exits gets READY or
-STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and an idle inbox sends a HEARTBEAT.
+STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and an idle inbox with work queued sends a HEARTBEAT.
 
 ## Sub-features
 
@@ -64,7 +64,8 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   consecutive checks; state in `%LOCALAPPDATA%\moonlight-control\watchdog.json`; one "recovered" notice clears it.
   The pure rule is `Get-WatchdogDecision` in `watchdog-decision.ps1`; `install-watchdog-task.ps1 -Force` is idempotent.
 - `inbox-heartbeat` `wait-inbox.ps1` prints `HEARTBEAT` after 30 min with no messages, never while paused, never
-  before waiting messages.
+  before waiting messages. It keeps waiting while no open `agent-ready` issue without `in-progress` exists, and
+  still beats when GitHub cannot be read.
 - `lead-rotate` each postman run `lead-rotate.ps1` asks `lead-session-tokens.py` (in WSL) for the token total of the
   most recently written Lead chat (live transcript, same counting as the token rows; copied history of a resumed chat
   counts). Above 8M it sends one `postman | lead | ROTATE | session <title> is at <n>M tokens; ...` per session id
