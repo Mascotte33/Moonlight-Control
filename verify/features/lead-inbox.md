@@ -36,7 +36,7 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   shared GraphQL budget is spent only on `gh project` calls. A failing PR list exits the run with 1; a failed merge
   keeps the branch.
 - `board-sync-cache` `board-sync.ps1` reads issues over REST and hashes issues, PRs and running builders into
-  `boardSig` in `postman.json`; unchanged state skips every `gh project` call, a failed sync clears the hash so the
+  `boardSig` in `postman.json`; unchanged state skips every board read, a failed sync clears the hash so the
   next run retries.
 - `merge-gate` `scripts/ci/merge-pr.ps1 -Pr <n> [-Head <sha>]` is the one merge path of the postman and the Lead. It
   squash merges only an open, non-draft PR without `needs-human` whose head SHA has green CI (the `ci-colour.ps1`
@@ -76,7 +76,7 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   one rule, also used by `board-sync`, so a refused issue is not promoted again. An issue whose `## Files` lists both a
   `scripts/` or `src/` path and an `infra/ansible/roles/` path, or more than 8 files, also goes back to `Backlog` with
   `SKIPPED | too big, ...; ask the Lead to split it` and no builder (`oversize-scope.ps1`, also used by `board-sync`). An issue whose builder already runs, or of a repo other than
-  this one and `Mascotte33/Moonlight`, is skipped; a failed board move starts nothing. "Top" is the order `gh project item-list` returns (first 200).
+  this one and `Mascotte33/Moonlight`, is skipped; a failed board move starts nothing. "Top" is the board order of its `Ready` items (first 50), read with one small GraphQL query each minute; `gh project item-list` is too dear for that (it used up the hourly GitHub limit and froze the panel).
 
 - `moonlight-builder` a `Ready` issue of `Mascotte33/Moonlight` on board 1 starts a builder in the same two slots,
   only while that repo has a `safety-critical` label (else `SKIPPED` and back to `Backlog`; unreadable labels wait
