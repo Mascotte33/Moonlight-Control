@@ -1,6 +1,5 @@
 import json
 import os
-import re
 import secrets
 import signal
 import time
@@ -10,7 +9,9 @@ from dataclasses import dataclass
 import httpx
 import pytest
 from e2e.conftest import Stack, free_port, script, start
+from e2e.test_dashboard_controls import wait_for
 from e2e.test_dashboard_estop import bot_state, released, wait_released
+from e2e.test_dashboard_panels import png
 from e2e.tls_proxy import https_front
 from playwright.sync_api import expect, sync_playwright
 
@@ -101,6 +102,7 @@ def assert_fits(page):
 
 
 def test_the_app_is_installable_over_https_and_keeps_only_the_shell(phone_hub, phone_page):
+    phone_hub.bots.log_file.write_text("a line\n")
     open_worker(phone_page, phone_hub)
     assert phone_page.evaluate("isSecureContext && location.protocol") == "https:"
     scope = phone_page.evaluate("navigator.serviceWorker.ready.then((r) => r.scope)")
@@ -112,7 +114,7 @@ def test_the_app_is_installable_over_https_and_keeps_only_the_shell(phone_hub, p
     assert session.send("Page.getInstallabilityErrors")["installabilityErrors"] == []
     phone_page.reload()
     expect(phone_page.locator("#logs-panel")).to_have_attribute(
-        "data-outcome", re.compile("confirmed|failed"), timeout=WAIT_MS
+        "data-outcome", "ok", timeout=WAIT_MS
     )
     cached = phone_page.evaluate(
         """async () => {
@@ -167,7 +169,7 @@ def test_every_stop_button_releases_all_inputs(phone_hub, phone_page, button, st
     bar = "#estop-bar" if button == "estop" else "#control-bar"
     expect(phone_page.locator(bar)).to_have_attribute("data-outcome", "confirmed", timeout=WAIT_MS)
     wait_released(phone_hub.bots, before + 1)
-    assert bot_state(phone_hub.bots) == state
+    wait_for(lambda: bot_state(phone_hub.bots) == state, f"bot never reached {state}")
     expect(phone_page.locator("#card")).to_have_attribute("data-kind", state, timeout=WAIT_MS)
 
 
@@ -219,3 +221,116 @@ def test_estop_says_failed_when_the_hub_is_gone_and_the_app_still_opens(phone_hu
         "data-outcome", "failed", timeout=WAIT_MS
     )
     expect(phone_page.locator("#card")).not_to_have_attribute("data-kind", "running")
+
+
+def test_forgetting_the_token_in_one_tab_stops_the_other_tab(phone_hub, phone_page):
+    open_worker(phone_page, phone_hub)
+    other = phone_page.context.new_page()
+    other.goto(f"{phone_hub.url}/app/")
+    other.tap("#forget")
+    expect(phone_page.locator("#card")).to_contain_text("401", timeout=WAIT_MS)
+    assert phone_page.evaluate("sessionStorage.length") == 0
+    before = len(released(phone_hub.bots))
+    phone_page.tap("#estop")
+    expect(phone_page.locator("#estop-status")).to_contain_text("401", timeout=WAIT_MS)
+    assert len(released(phone_hub.bots)) == before
+
+
+def test_the_worker_page_shows_a_hub_problem_at_once(phone_hub, phone_page):
+    open_worker(phone_page, phone_hub)
+    expect(phone_page.locator("#hub-status")).to_be_hidden()
+    phone_page.route("**/api/fleet", lambda route: route.abort())
+    expect(phone_page.locator("#hub-status")).to_have_text(
+        "Problem: the hub is unreachable", timeout=WAIT_MS
+    )
+    phone_page.unroute("**/api/fleet")
+    expect(phone_page.locator("#hub-status")).to_be_hidden(timeout=WAIT_MS)
+
+
+def test_the_screenshot_is_asked_from_the_hub_for_this_worker_and_shown(phone_hub, phone_page):
+    asked = []
+
+    def answer(route):
+        asked.append(route.request)
+        route.fulfill(status=200, body=png(64, 48), content_type="image/png")
+
+    phone_page.route("**/api/worker/screenshot?*", answer)
+    open_worker(phone_page, phone_hub)
+    expect(phone_page.locator("#screenshot-panel")).to_have_attribute(
+        "data-outcome", "ok", timeout=WAIT_MS
+    )
+    expect(phone_page.locator("#screenshot-img")).to_be_visible()
+    assert asked[0].url == f"{phone_hub.url}/api/worker/screenshot?worker=bot%2Fa%20%26%20b"
+    assert asked[0].headers["authorization"] == f"Bearer {phone_hub.token}"
+    assert_fits(phone_page)
+
+
+def test_a_worker_reported_live_is_marked_live(phone_hub, phone_page):
+    row = {"name": NAME, "status": "ok", "bot_status": "ok", "bot_state": "running"}
+    row |= {"live_mode": True, "state_age_s": 0, "error": None}
+    phone_page.route("**/api/fleet", lambda route: route.fulfill(json={"workers": [row]}))
+    phone_page.goto(f"{phone_hub.url}/app/")
+    phone_page.fill("#token", phone_hub.token)
+    phone_page.tap("#login button")
+    expect(card(phone_page)).to_contain_text("LIVE MODE ON", timeout=WAIT_MS)
+    expect(card(phone_page)).to_have_attribute("data-live", "true")
+
+
+def open_with_estop_script_held(page, phone):
+    page.route("**/sw.js", lambda route: route.abort())
+    connect(page, phone)
+    held = []
+    page.route("**/shared/estop.js", lambda route: held.append(route))
+    page.goto(f"{phone.url}/app/worker.html?worker=bot%2Fa%20%26%20b", wait_until="commit")
+    expect(page.locator("#estop")).to_be_visible(timeout=WAIT_MS)
+    deadline = time.monotonic() + WAIT_MS / 1000
+    while not held:
+        assert time.monotonic() < deadline, "estop.js was never requested"
+        page.wait_for_timeout(50)
+    return held
+
+
+def test_an_early_estop_tap_is_kept_and_sent_once(phone_hub, phone_page):
+    held = open_with_estop_script_held(phone_page, phone_hub)
+    sent = []
+    phone_page.on("request", lambda r: sent.append(r.url) if r.method == "POST" else None)
+    before = len(released(phone_hub.bots))
+    expect(phone_page.locator("#estop-status")).to_have_text("Loading")
+    phone_page.tap("#estop", no_wait_after=True)
+    phone_page.tap("#estop", no_wait_after=True)
+    expect(phone_page.locator("#estop-status")).to_contain_text("not sent yet")
+    assert len(released(phone_hub.bots)) == before
+    held[0].continue_()
+    expect(phone_page.locator("#estop-bar")).to_have_attribute(
+        "data-outcome", "confirmed", timeout=WAIT_MS
+    )
+    wait_released(phone_hub.bots, before + 1)
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("tap_first", [True, False])
+def test_estop_says_failed_when_its_script_cannot_load(phone_hub, phone_page, tap_first):
+    held = open_with_estop_script_held(phone_page, phone_hub)
+    if tap_first:
+        phone_page.tap("#estop", no_wait_after=True)
+    held[0].abort()
+    expect(phone_page.locator("#estop-bar")).to_have_attribute(
+        "data-outcome", "failed", timeout=WAIT_MS
+    )
+    phone_page.tap("#estop")
+    expect(phone_page.locator("#estop-status")).to_contain_text("nothing was sent")
+
+
+@pytest.mark.parametrize("script", ["early_estop.js", "shared/estop.js"])
+def test_estop_never_says_ready_before_its_script_runs(phone_hub, phone_page, script):
+    phone_page.route("**/sw.js", lambda route: route.abort())
+    connect(phone_page, phone_hub)
+    phone_page.route(f"**/{script}", lambda route: route.abort())
+    phone_page.goto(f"{phone_hub.url}/app/worker.html?worker=bot%2Fa%20%26%20b")
+    expect(phone_page.locator("#card")).to_have_attribute("data-kind", "running", timeout=WAIT_MS)
+    assert phone_page.locator("#estop-status").inner_text() != "Ready"
+
+
+def test_estop_says_ready_once_its_script_runs(phone_hub, phone_page):
+    open_worker(phone_page, phone_hub)
+    expect(phone_page.locator("#estop-status")).to_have_text("Ready")
