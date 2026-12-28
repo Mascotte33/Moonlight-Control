@@ -26,6 +26,7 @@ output: Alertmanager reads it from `credentials_file`.
 - On the observability host: put the hub's alert secret (the file `MLC_HUB_ALERT_SECRET_FILE` names) where
   Alertmanager can read it, then
   `MLC_HUB_URL=<hub url> scripts/observability/render-alertmanager.py --out ~/.config/mlc/alertmanager.yml`.
+- With the compose stack `<hub url>` is `http://hub-relay:8788` ([Observability stack](./observability-stack.md)).
 - Check it with `amtool check-config ~/.config/mlc/alertmanager.yml`.
 - Start Alertmanager with `--web.listen-address=127.0.0.1:9093` (or the Tailscale IP) and
   `--cluster.listen-address=`; without the empty cluster flag it listens on `0.0.0.0:9094`.
@@ -40,6 +41,11 @@ output: Alertmanager reads it from `credentials_file`.
   `amtool check-config` on the rendered example (and expect the raw template to fail), and run Alertmanager on
   127.0.0.1 with the cluster listener off against a fake hub on 127.0.0.1. They post critical, warning,
   silenced and info alerts and expect only the first two to arrive, then resolve one and expect one more post.
+
+- `uv run python verify/scripts/mlc-verify hub-relay <name>` needs Docker and port 9093 free. It starts Alertmanager
+  and `hub-relay` from the compose file under its own project name, a real `mlc-hub` on 127.0.0.1 behind a systemd
+  socket, and a local push server as the phone. PASS lines: only Alertmanager is published, on 127.0.0.1;
+  `MlcNoBot` firing and then resolved each reach the phone. It removes the containers afterwards.
 
 ## Gotchas
 

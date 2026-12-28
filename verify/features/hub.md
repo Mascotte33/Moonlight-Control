@@ -35,6 +35,11 @@ pause, stop and E-STOP to the agent of one worker, which sends them to the bot's
   32 ASCII chars), `MLC_TOKEN` (the agent token; the hub refuses to start when both are equal), optional `MLC_HUB_TARGETS` (default
   `infra/observability/targets/agents.json` in the repo, from any directory), `MLC_HUB_PORT` (default 8788) and `MLC_HUB_AGENT_TIMEOUT`.
   Phone alerts need more variables: see [Phone alerts](./phone-push.md).
+- As a service on the control PC: `infra/hub/mlc-hub.service` runs it from `/opt/moonlight-control`, with
+  `MLC_TOKEN` and `MLC_HUB_VAPID_SUBJECT` in `/etc/mlc/hub.env` and `hub_token`, `hub_alert_secret`, `vapid.pem`
+  and `agents.json` in `/etc/mlc/hub/` (root only). `infra/hub/mlc-hub-relay.socket` lets Alertmanager's container
+  reach it. `systemctl enable --now mlc-hub.service mlc-hub-relay.socket` starts both and brings them back when WSL
+  restarts; `tailscale serve --bg 8788` opens the hub to the tailnet over HTTPS and also survives a restart.
 - `curl -s -H "Authorization: Bearer $(cat <token file>)" 127.0.0.1:8788/api/fleet`.
 - The phone app reaches it through `tailscale serve`; the hub itself never listens on Tailscale.
 

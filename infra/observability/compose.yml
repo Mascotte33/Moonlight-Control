@@ -30,8 +30,23 @@ services:
     volumes:
       - alertmanager-data:/alertmanager
       - ${MLC_OBS_ALERTMANAGER_CONFIG?render with scripts/observability/render-alertmanager.py}:/etc/alertmanager/alertmanager.yml:ro
+    networks:
+      - default
+      - hub
     secrets:
       - hub_alert_secret
+
+  hub-relay:
+    image: alpine/socat:1.8.0.3@sha256:beb4a68d9e4fe6b0f21ea774a0fde6c31f580dde6368939ed70100c5385b015e
+    restart: unless-stopped
+    user: "65534:65534"
+    command:
+      - TCP-LISTEN:8788,fork,reuseaddr
+      - UNIX-CONNECT:/run/mlc-hub/hub.sock
+    volumes:
+      - ${MLC_OBS_HUB_SOCKET_DIR?set MLC_OBS_HUB_SOCKET_DIR to the folder of mlc-hub-relay.socket}:/run/mlc-hub:ro
+    networks:
+      - hub
 
   grafana:
     image: grafana/grafana:12.1.1@sha256:a1701c2180249361737a99a01bc770db39381640e4d631825d38ff4535efa47d
@@ -52,6 +67,10 @@ services:
       - ./grafana/dashboards:/etc/grafana/dashboards:ro
     secrets:
       - grafana_admin_password
+
+networks:
+  hub:
+    internal: true
 
 volumes:
   prometheus-data:

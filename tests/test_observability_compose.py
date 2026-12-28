@@ -139,7 +139,7 @@ def test_observability_compose_has_no_violations() -> None:
 
 def test_stack_runs_prometheus_alertmanager_and_grafana_with_named_volumes() -> None:
     compose = load()
-    assert set(compose["services"]) == {"prometheus", "alertmanager", "grafana"}
+    assert set(compose["services"]) == {"prometheus", "alertmanager", "grafana", "hub-relay"}
     named = set(compose["volumes"])
     for svc in compose["services"].values():
         assert svc["volumes"]

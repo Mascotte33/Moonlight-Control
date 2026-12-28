@@ -1,0 +1,11 @@
+[Unit]
+Description=Socket the Alertmanager container uses to reach the phone hub
+
+[Socket]
+ListenStream=/run/mlc-hub/hub.sock
+SocketUser=65534
+SocketGroup=65534
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

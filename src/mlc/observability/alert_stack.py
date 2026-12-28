@@ -40,6 +40,7 @@ class AlertStack:
             "MLC_OBS_AGENT_TOKEN_FILE": str(work / "agent_token"),
             "MLC_OBS_ALERTMANAGER_CONFIG": str(work / "alertmanager.yml"),
             "MLC_OBS_HUB_ALERT_SECRET_FILE": str(work / ALERT_SECRET),
+            "MLC_OBS_HUB_SOCKET_DIR": str(work / "hub-socket"),
         }
         self.prefix: list[str] = []
 
@@ -84,6 +85,7 @@ class AlertStack:
             name: {
                 "network_mode": "host",
                 "ports": "RESET",
+                "networks": "RESET",
                 "restart": "no",
                 "command": [
                     *base[name]["command"],
@@ -94,7 +96,7 @@ class AlertStack:
             for name in SERVICES
         }
         text = yaml.safe_dump({"services": services}, sort_keys=False, width=1000)
-        return text.replace("ports: RESET", "ports: !reset []")
+        return text.replace(": RESET", ": !reset []")
 
     def prepare(self) -> None:
         self._write("grafana_admin_password", secrets.token_urlsafe(18))

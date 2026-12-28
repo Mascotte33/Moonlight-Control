@@ -164,6 +164,7 @@ def read_secret_in_alertmanager(tmp_path, mode: int) -> subprocess.CompletedProc
         "MLC_OBS_AGENT_TOKEN_FILE": str(tmp_path / "agent"),
         "MLC_OBS_ALERTMANAGER_CONFIG": str(config),
         "MLC_OBS_HUB_ALERT_SECRET_FILE": str(secret),
+        "MLC_OBS_HUB_SOCKET_DIR": str(tmp_path / "socket"),
     }
     clean = {k: v for k, v in os.environ.items() if not k.startswith("MLC_OBS_")}
     project = f"ft355{mode:o}"

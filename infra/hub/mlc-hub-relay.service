@@ -1,0 +1,10 @@
+[Unit]
+Description=Relay from the Alertmanager socket to the phone hub on 127.0.0.1
+After=mlc-hub.service
+
+[Service]
+DynamicUser=yes
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:8788
+ProtectHome=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
