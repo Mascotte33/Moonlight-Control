@@ -30,8 +30,8 @@ def make_gh(head, labels, existing, calls):
         if argv[:2] == ("pr", "view"):
             return json.dumps({"labels": labels})
         if argv[:2] == ("issue", "list"):
-            marker = argv[argv.index("--search") + 1]
-            return json.dumps([{"number": 1}] if existing and existing in marker else [])
+            body = f"items\n\nfollowup-of: PR #9 head {existing}"
+            return json.dumps([{"body": body}] if existing else [])
         return ""
 
     return fake_gh

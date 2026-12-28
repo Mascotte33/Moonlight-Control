@@ -70,7 +70,7 @@ def original_review(comments, head):
 def gh(*argv):
     done = subprocess.run(  # noqa: S603 - fixed gh argv, no shell
         ["gh", *argv],  # noqa: S607
-        capture_output=True,
+        stdout=subprocess.PIPE,
         encoding="utf-8",
         check=True,
     )
@@ -94,10 +94,8 @@ def main(pr, head):
     if not items:
         return
     marker = f"followup-of: PR #{pr} head {head}"
-    found = json.loads(
-        gh("issue", "list", "--state", "all", "--search", f'"{marker}" in:body', "--json", "number")
-    )
-    if found:
+    issues = json.loads(gh("issue", "list", "--state", "all", "--limit", "5000", "--json", "body"))
+    if any(marker in (i.get("body") or "") for i in issues):
         return
     text = "\n".join(f"- {i}" for i in items)
     intro = f"Non-blocking review findings from PR #{pr} at {head[:7]}, left without a fix round."

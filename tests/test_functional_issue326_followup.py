@@ -91,9 +91,17 @@ def test_dedupe_marker_is_the_one_in_the_created_body(monkeypatch):
 
     monkeypatch.setattr(followup, "gh", fake_gh)
     followup.main("9", HEAD)
-    search = next(c for c in calls if c[:2] == ("issue", "list"))[5]
     created = next(c for c in calls if c[:2] == ("issue", "create"))
-    assert search.split('"')[1] in created[-1]
+    assert f"followup-of: PR #9 head {HEAD}" in created[-1]
+
+    def second_gh(*argv):
+        assert argv[:2] != ("issue", "create")
+        if argv[:2] == ("issue", "list"):
+            return json.dumps([{"body": created[-1]}])
+        return json.dumps([comment(REVIEW)]) if argv[0] == "api" else "[]"
+
+    monkeypatch.setattr(followup, "gh", second_gh)
+    followup.main("9", HEAD)
 
 
 def test_followup_precedes_merge_in_postman_actions():
