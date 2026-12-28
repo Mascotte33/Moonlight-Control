@@ -6,10 +6,12 @@ $columns = [ordered]@{}
 $problem = $Failure
 if (-not $problem) {
     try {
-        $project = ($Json | ConvertFrom-Json).data.node
+        $pages = $Json | ConvertFrom-Json
+        $projects = @($pages | ForEach-Object { $_.data.node })
+        $project = $projects[0]
         if (-not $project) { throw "project not found" }
         foreach ($o in @($project.field.options)) { $columns[$o.name] = @() }
-        foreach ($n in @($project.items.nodes)) {
+        foreach ($n in @($projects | ForEach-Object { $_.items.nodes })) {
             if (-not $n.content) { continue }
             $name = if ($n.status -and $n.status.name) { $n.status.name } else { "No Status" }
             if (-not $columns.Contains($name)) { $columns[$name] = @() }
@@ -17,7 +19,7 @@ if (-not $problem) {
             if ($name -eq "Done" -and $closed -and ($Now.ToUniversalTime() - $closed).TotalHours -gt $doneWindowHours) { continue }
             $columns[$name] += [pscustomobject]@{ number = $n.content.number; title = $n.content.title; url = $n.content.url; labels = @($n.content.labels.nodes | ForEach-Object { $_.name }) }
         }
-        if ($project.items.pageInfo.hasNextPage) { $problem = "showing first 100 items" }
+        if ($projects[-1].items.pageInfo.hasNextPage) { $problem = "showing first 100 items" }
     }
     catch { $problem = ([string]$_.Exception.Message -split "`n")[0]; $columns = [ordered]@{} }
 }
