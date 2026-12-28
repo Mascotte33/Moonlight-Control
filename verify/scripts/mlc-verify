@@ -911,7 +911,7 @@ def hub(name: str) -> None:
         started = time.monotonic()
         killed = hub_wait(hub_port, auth, {"worker-a": "ok", "worker-b": "unreachable"})
         took = round(time.monotonic() - started, 2)
-        hub_alive = Path(f"/proc/{pids[2]}").exists()
+        hub_alive = hub_fleet(hub_port, auth)[0] == 200
     finally:
         for pid in pids:
             try:
@@ -927,7 +927,7 @@ def hub(name: str) -> None:
         "MLC_HUB_BIND=0.0.0.0 refused at start": refused.returncode != 0 and "127.0.0.1 only" in refused.stderr,
         "worker-b agent killed: worker-b unreachable, worker-a ok": killed.get("worker-b", {}).get("status")
         == "unreachable" and killed.get("worker-a", {}).get("status") == "ok",
-        "hub still running after the kill": hub_alive,
+        "hub still answers after the kill": hub_alive,
         "live_mode false on every worker the hub reported": all(
             w["live_mode"] is False for w in [*both.values(), killed.get("worker-a", {"live_mode": None})]),
         "live_mode still false on the agent": state["snapshot"]["bot"]["live_mode"] is False,

@@ -38,6 +38,8 @@ def main() -> None:  # pragma: no cover
         host = hub_bind_host(os.environ.get("MLC_HUB_BIND", "127.0.0.1"))
         hub_token = load_hub_token(os.environ.get("MLC_HUB_TOKEN_FILE"))
         agent_token = load_token(os.environ)
+        if hub_token == agent_token:
+            raise HubTokenError("the hub token must differ from the agent token MLC_TOKEN")
         timeout_s = agent_timeout(os.environ.get("MLC_HUB_AGENT_TIMEOUT", str(DEFAULT_TIMEOUT_S)))
         workers = load_workers(Path(os.environ.get("MLC_HUB_TARGETS", str(DEFAULT_TARGETS))))
         port = int(os.environ.get("MLC_HUB_PORT", str(DEFAULT_PORT)))

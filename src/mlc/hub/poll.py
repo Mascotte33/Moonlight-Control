@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import time
 from collections.abc import Callable
@@ -11,6 +12,7 @@ from mlc.hub.targets import Worker
 
 DEFAULT_TIMEOUT_S = 2.0
 MAX_TIMEOUT_S = 30.0
+log = logging.getLogger(__name__)
 
 
 def agent_timeout(value: str) -> float:
@@ -29,6 +31,30 @@ class InvalidReply(ValueError):
     pass
 
 
+def text(value: object, field: str) -> str | None:
+    if value is None or (isinstance(value, str) and value.isprintable()):
+        return value
+    raise InvalidReply(f"agent reply has an invalid {field}")
+
+
+def flag(value: object, field: str) -> bool | None:
+    if value is None or isinstance(value, bool):
+        return value
+    raise InvalidReply(f"agent reply has an invalid {field}")
+
+
+def age_s(ts: object, now: float) -> float | None:
+    if isinstance(ts, bool) or not isinstance(ts, int | float):
+        return None
+    try:
+        age = round(now - ts, 3)
+    except OverflowError as exc:
+        raise InvalidReply("agent reply has an invalid ts") from exc
+    if not math.isfinite(age):
+        raise InvalidReply("agent reply has an invalid ts")
+    return age
+
+
 def reading(health: object, state: object, now: float) -> dict:
     if not isinstance(health, dict) or not isinstance(state, dict):
         raise InvalidReply("agent reply is not a JSON object")
@@ -36,13 +62,12 @@ def reading(health: object, state: object, now: float) -> dict:
     bot = snapshot.get("bot") if isinstance(snapshot, dict) else None
     bot = bot if isinstance(bot, dict) else {}
     ts = snapshot.get("ts") if isinstance(snapshot, dict) else None
-    age = round(now - ts, 3) if isinstance(ts, int | float) and not isinstance(ts, bool) else None
     return {
-        "health": health,
-        "bot_status": state.get("status"),
-        "bot_state": bot.get("state"),
-        "live_mode": bot.get("live_mode"),
-        "state_age_s": age,
+        "health": {key: text(health.get(key), f"health {key}") for key in ("agent", "bot")},
+        "bot_status": text(state.get("status"), "bot status"),
+        "bot_state": text(bot.get("state"), "bot state"),
+        "live_mode": flag(bot.get("live_mode"), "live_mode"),
+        "state_age_s": age_s(ts, now),
     }
 
 
@@ -105,6 +130,9 @@ class FleetPoller:
             return self.row(worker, "unreachable", type(exc).__name__, EMPTY)
         except InvalidReply as exc:
             return self.row(worker, "unreachable", str(exc), EMPTY)
+        except Exception as exc:  # noqa: BLE001 - one bad agent must never hide the other workers
+            log.warning("worker %s: poll failed with %s", worker.name, type(exc).__name__)
+            return self.row(worker, "unreachable", type(exc).__name__, EMPTY)
         self.last_ok[worker.name] = self.clock()
         return self.row(worker, "ok", None, data)
 

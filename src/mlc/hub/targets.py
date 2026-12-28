@@ -5,7 +5,10 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-DEFAULT_TARGETS = Path("infra/observability/targets/agents.json")
+from mlc.agent.bind import BindAddressError, allowed_bind_host
+from mlc.hub.token import REPO_ROOT
+
+DEFAULT_TARGETS = REPO_ROOT / "infra/observability/targets/agents.json"
 log = logging.getLogger(__name__)
 
 
@@ -22,8 +25,13 @@ class Worker:
 def valid_target(target: object) -> bool:
     if not isinstance(target, str):
         return False
-    host, sep, port = target.rpartition(":")
-    return bool(sep and host and port.isdigit() and 0 < int(port) < 65536) and "/" not in target
+    host, _, port = target.rpartition(":")
+    if not (port.isascii() and port.isdigit() and len(port) <= 5 and 0 < int(port) < 65536):
+        return False
+    try:
+        return ":" not in host and allowed_bind_host(host) == host
+    except BindAddressError:
+        return False
 
 
 def group_workers(group: object) -> list[Worker]:
@@ -32,7 +40,9 @@ def group_workers(group: object) -> list[Worker]:
     labels = group.get("labels")
     targets = group.get("targets")
     label = labels.get("worker") if isinstance(labels, dict) else None
-    if not isinstance(label, str) or not label or not isinstance(targets, list):
+    if not isinstance(label, str) or not label or not label.isprintable():
+        return []
+    if not isinstance(targets, list):
         return []
     good = [t for t in targets if valid_target(t)]
     if len(good) == 1:
@@ -54,7 +64,8 @@ def load_workers(path: Path) -> list[Worker]:
         found = group_workers(group)
         if not found:
             log.warning(
-                "targets file %s: group %d skipped (needs labels.worker and host:port targets)",
+                "targets file %s: group %d skipped "
+                "(needs labels.worker and 127.0.0.1:port or Tailscale IPv4:port targets)",
                 path,
                 index,
             )

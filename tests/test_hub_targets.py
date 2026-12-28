@@ -15,9 +15,8 @@ def targets(tmp_path, groups):
 
 
 def test_reads_the_prometheus_targets_file():
-    assert load_workers(REPO / DEFAULT_TARGETS) == [
-        Worker("worker-example", "http://100.64.0.10:8787")
-    ]
+    assert DEFAULT_TARGETS == REPO / "infra/observability/targets/agents.json"
+    assert load_workers(DEFAULT_TARGETS) == [Worker("worker-example", "http://100.64.0.10:8787")]
 
 
 def test_one_worker_per_group(tmp_path):
@@ -43,6 +42,17 @@ def test_one_worker_per_group(tmp_path):
         {"targets": ["127.0.0.1:1/x"], "labels": {"worker": "x"}},
         {"targets": [7], "labels": {"worker": "x"}},
         {"targets": ["127.0.0.1:1"], "labels": {"worker": ""}},
+        {"targets": ["127.0.0.1:1"], "labels": {"worker": "\ud800"}},
+        {"targets": ["8.8.8.8:80"], "labels": {"worker": "x"}},
+        {"targets": ["192.168.1.5:8787"], "labels": {"worker": "x"}},
+        {"targets": ["example.com:80"], "labels": {"worker": "x"}},
+        {"targets": ["127.0.0.1@example.com:80"], "labels": {"worker": "x"}},
+        {"targets": ["user@127.0.0.1:80"], "labels": {"worker": "x"}},
+        {"targets": ["example.com#:80"], "labels": {"worker": "x"}},
+        {"targets": ["example.com?127.0.0.1:80"], "labels": {"worker": "x"}},
+        {"targets": [" 127.0.0.1:80"], "labels": {"worker": "x"}},
+        {"targets": ["127.0.0.1:"], "labels": {"worker": "x"}},
+        {"targets": [":80"], "labels": {"worker": "x"}},
         {"targets": ["127.0.0.1:1"], "labels": "x"},
     ],
 )

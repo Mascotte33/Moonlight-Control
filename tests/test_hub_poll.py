@@ -103,6 +103,42 @@ def test_odd_state_shapes_report_nulls(body):
     assert (row["bot_state"], row["live_mode"], row["state_age_s"]) == (None, None, None)
 
 
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ({"status": ["ok"]}, "invalid bot status"),
+        ({"status": "ok", "snapshot": {"bot": {"state": {"a": 1}}}}, "invalid bot state"),
+        ({"status": "ok", "snapshot": {"bot": {"state": "\ud800"}}}, "invalid bot state"),
+        ({"status": "ok", "snapshot": {"bot": {"live_mode": "false"}}}, "invalid live_mode"),
+        ({"status": "ok", "snapshot": {"ts": 10**400}}, "invalid ts"),
+        ({"status": "ok", "snapshot": {"ts": float("nan")}}, "invalid ts"),
+    ],
+)
+def test_wrong_kind_of_value_is_unreachable_and_hides_nobody(body, error):
+    with fake_agent(body=body) as (bad, _), fake_agent() as (good, _):
+        rows, _ = fleet([bad, good])
+    assert rows["w0"]["status"] == "unreachable"
+    assert error in rows["w0"]["error"]
+    assert rows["w0"]["live_mode"] is None
+    assert rows["w1"]["status"] == "ok"
+
+
+def test_unexpected_error_is_logged_and_hides_nobody(monkeypatch, caplog):
+    real = FleetPoller.read
+
+    async def read(self, client, worker):
+        if worker.name == "w0":
+            raise RuntimeError("boom")
+        return await real(self, client, worker)
+
+    monkeypatch.setattr(FleetPoller, "read", read)
+    with fake_agent() as (good, _):
+        rows, _ = fleet([good, good])
+    assert (rows["w0"]["status"], rows["w0"]["error"]) == ("unreachable", "RuntimeError")
+    assert rows["w1"]["status"] == "ok"
+    assert "worker w0: poll failed with RuntimeError" in caplog.text
+
+
 def test_malformed_url_does_not_hide_the_last_worker():
     with fake_agent() as (good, _):
         rows, _ = fleet(["http://bad host:1", "http://[::1:1", good])

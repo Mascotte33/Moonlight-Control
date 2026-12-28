@@ -137,3 +137,17 @@ def test_hub_refuses_to_start(ipc_root, change, message):
     done = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=30, check=False)  # noqa: S603 - fixed argv from this test
     assert done.returncode != 0
     assert message in done.stderr
+
+
+def test_hub_refuses_the_agent_token_as_hub_token(ipc_root):
+    token = secrets.token_hex(32)
+    token_file = ipc_root / "hub.token"
+    token_file.write_text(token)
+    targets = ipc_root / "agents.json"
+    targets.write_text("[]")
+    env = hub_env(ipc_root, free_port(), token, targets, token_file)
+    argv = [script("mlc-hub")]
+    done = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=30, check=False)  # noqa: S603 - fixed argv from this test
+    assert done.returncode != 0
+    assert "must differ from the agent token" in done.stderr
+    assert token not in done.stderr
