@@ -87,3 +87,25 @@ def test_panel_writer_heals_the_server_and_writes_the_handoff():
     assert '"write-handoff.ps1"' in writer
     assert writer.index('"start-panel-server.ps1"') < writer.index("Write-Stale")
     assert "HANDOFF.md" in (AGENTS.parent.parent / ".gitignore").read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(not SHELL, reason="PowerShell not installed")
+def test_handoff_survives_null_rows_and_missing_keys(tmp_path):
+    messy = dict(
+        DATA,
+        builders=[None, {"issue": 9, "title": "Bare"}],
+        prs=[None, {"number": 4}],
+        queue=[None, {"number": 5, "title": "Next"}],
+    )
+    text = handoff(tmp_path, messy, [None, {"number": 6, "title": "Plain"}])
+    assert "#9 Bare (NO builder running)" in section(text, "In progress")
+    assert "#4" in section(text, "Open PRs")
+    assert "#5 Next" in section(text, "Queue")
+    assert "#6 Plain" in section(text, "Other open issues")
+
+
+def test_start_panel_server_does_nothing_off_windows_and_never_binds_all_interfaces():
+    script = (AGENTS / "start-panel-server.ps1").read_text(encoding="utf-8")
+    assert '"127.0.0.1"' in script
+    assert "0.0.0.0" not in script  # noqa: S104 - asserts the absence of an all-interfaces bind
+    assert script.index("Windows_NT") < script.index("Start-Process")
