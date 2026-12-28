@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from hub_fake_agent import fake_agent
 from test_agent_end_to_end import free_port, process, script, wait_for
-from test_hub_end_to_end import hub_env
+from test_hub_end_to_end import hub_env, statuses
 
 from mlc.hub.app import create_app
 from mlc.hub.poll import FleetPoller
@@ -196,3 +196,118 @@ def test_running_hub_listens_on_loopback_only(ipc_root):
     out = (ipc_root / "hub.out").read_text()
     assert HUB_TOKEN not in out
     assert AGENT_TOKEN not in out
+
+
+@pytest.mark.parametrize(
+    "health",
+    [
+        b'{"agent": "\\ud800", "bot": "ok"}',
+        b'{"agent": {"a": 1}, "bot": "ok"}',
+        b'{"agent": "ok", "bot": ' + b"1" * 5000 + b"}",
+        b"[" * 200_000,
+    ],
+    ids=["lone-surrogate", "nested", "huge-int", "deep-nesting"],
+)
+def test_worker_with_a_malformed_health_reply_recovers_and_keeps_its_last_ok_age(health):
+    broken = threading.Event()
+
+    def respond(handler):
+        good = b'{"agent": "ok", "bot": "ok", "extra": "\\ud800"}'
+        payload = state_body()
+        if handler.path == "/health":
+            payload = health if broken.is_set() else good
+        handler.send_response(200)
+        handler.send_header("Content-Length", str(len(payload)))
+        handler.end_headers()
+        handler.wfile.write(payload)
+
+    with raw_agent(respond) as (url, _), fake_agent() as (good, _):
+        workers = [Worker("good", good), Worker("odd", url)]
+        app = create_app(FleetPoller(workers, AGENT_TOKEN, 1.0), hub_token=HUB_TOKEN)
+        client = TestClient(app, raise_server_exceptions=False)
+
+        def poll():
+            reply = client.get("/api/fleet", headers=AUTH)
+            assert reply.status_code == 200, reply.text
+            good_row, odd_row = reply.json()["workers"]
+            assert good_row["status"] == "ok"
+            return odd_row
+
+        first = poll()
+        assert (first["status"], first["health"]) == ("ok", {"agent": "ok", "bot": "ok"})
+        broken.set()
+        row = poll()
+        assert row["status"] == "unreachable"
+        assert row["error"]
+        empty = ("health", "bot_status", "bot_state", "live_mode", "state_age_s")
+        assert [row[key] for key in empty] == [None] * 5
+        assert row["last_ok_age_s"] >= 0
+        broken.clear()
+        assert poll()["status"] == "ok"
+
+
+def test_running_hub_survives_bad_targets_and_a_malformed_last_worker(ipc_root):
+    port = free_port()
+    token_file = ipc_root / "hub.token"
+    token_file.write_text(HUB_TOKEN)
+    targets = ipc_root / "agents.json"
+    with fake_agent() as (good, _), fake_agent(raw=b"[" * 200_000) as (bad, _):
+        addresses = {
+            "good": good.removeprefix("http://"),
+            "public": "8.8.8.8:80",
+            "superscript": "127.0.0.1:\u00b2",
+            "bad": bad.removeprefix("http://"),
+        }
+        targets.write_text(
+            json.dumps([{"targets": [t], "labels": {"worker": n}} for n, t in addresses.items()])
+        )
+        env = hub_env(ipc_root, port, AGENT_TOKEN, targets, token_file)
+        with (
+            process([script("mlc-hub")], env, ipc_root / "hub.out"),
+            httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False) as client,
+        ):
+            statuses(client, AUTH, {"good": "ok", "bad": "unreachable"})
+            agent_auth = {"Authorization": f"Bearer {AGENT_TOKEN}"}
+            assert client.get("/api/fleet", headers=agent_auth).status_code == 401
+    out = (ipc_root / "hub.out").read_text()
+    assert "group 1 skipped" in out
+    assert "group 2 skipped" in out
+    assert AGENT_TOKEN not in out
+
+
+@pytest.mark.parametrize(
+    ("host", "accepted"),
+    [
+        ("100.64.0.0", True),
+        ("100.127.255.255", True),
+        ("100.63.255.255", False),
+        ("100.128.0.0", False),
+        ("0.0.0.0", False),  # noqa: S104 refused input
+        ("127.0.0.2", False),
+        ("localhost", False),
+        ("[fd7a:115c:a1e0::1]", False),
+        ("127.0.0.1\n", False),
+    ],
+)
+def test_agent_token_only_goes_to_loopback_or_tailscale_targets(tmp_path, host, accepted):
+    path = tmp_path / "agents.json"
+    path.write_text(json.dumps([{"targets": [f"{host}:8787"], "labels": {"worker": "w"}}]))
+    assert load_workers(path) == ([Worker("w", f"http://{host}:8787")] if accepted else [])
+
+
+def test_default_targets_file_is_found_from_another_directory(ipc_root, monkeypatch):
+    port = free_port()
+    token_file = ipc_root / "hub.token"
+    token_file.write_text(HUB_TOKEN)
+    env = hub_env(ipc_root, port, AGENT_TOKEN, "", token_file)
+    del env["MLC_HUB_TARGETS"]
+    monkeypatch.chdir(ipc_root)
+
+    def answers():
+        try:
+            return httpx.get(f"http://127.0.0.1:{port}/", headers=AUTH, trust_env=False).status_code
+        except httpx.TransportError:
+            return None
+
+    with process([script("mlc-hub")], env, ipc_root / "hub.out"):
+        assert wait_for("hub answering", answers) == 404
