@@ -226,3 +226,21 @@ def test_repeated_failures_keep_single_stale_key_and_original_since(env):
     assert panel_data(state)["stale"]["since"] == since
     assert status(state)["stale"]["since"] == since
     assert not list(state.glob("*.tmp"))
+
+
+@pwsh
+def test_failed_board_read_keeps_the_last_good_board(env):
+    environ, _, state = env
+    run_writer(environ)
+    saved = status(state)
+    columns = [{"name": "Todo", "items": [{"number": 7, "title": "Queued issue"}]}]
+    saved["board"] = {"columns": columns, "error": ""}
+    (state / "status.json").write_text(json.dumps(saved))
+    for _ in range(2):
+        run_writer(environ)
+    board = status(state)["board"]
+    assert [(c["name"], [i["number"] for i in c["items"]]) for c in board["columns"]] == [
+        ("Todo", [7])
+    ]
+    assert len(board["columns"][0]["items"][0]["agents"]) == 2
+    assert board["error"].count("showing the last good board") == 1

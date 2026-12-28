@@ -3,6 +3,7 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $state = Join-Path $env:LOCALAPPDATA "moonlight-control"
 New-Item -ItemType Directory -Force $state | Out-Null
 Set-Location $repo
+& (Join-Path $PSScriptRoot "start-panel-server.ps1")
 
 function ConvertTo-Run($result, $endedAt) {
     $u = $result.usage
@@ -279,8 +280,17 @@ $tmp = Join-Path $state "panel-data.js.tmp"
 Move-Item -Force $tmp (Join-Path $state "panel-data.js")
 Copy-Item -Force (Join-Path $PSScriptRoot "panel.html") (Join-Path $state "panel.html")
 
+& (Join-Path $PSScriptRoot "write-handoff.ps1") -Data $data -Issues $issues -NotesPath (Join-Path $state "handoff-notes.md") -OutPath (Join-Path $repo "HANDOFF.md")
+
 $progress = & (Join-Path $PSScriptRoot "get-progress.ps1") -EvidenceDir (Join-Path $state "evidence")
 $board = & (Join-Path $PSScriptRoot "get-board.ps1")
+if ($board.error -and -not $board.columns) {
+    try {
+        $last = (Get-Content (Join-Path $state "status.json") -Raw -Encoding utf8 -ErrorAction Stop | ConvertFrom-Json).board
+        if ($last.columns) { $board = [pscustomobject]@{ columns = @($last.columns); error = "$($board.error), showing the last good board" } }
+    }
+    catch { Write-Verbose "no earlier board: $_" }
+}
 $status = & (Join-Path $PSScriptRoot "status-snapshot.ps1") -Data $data -Issues $issues -Prs $prs -Milestones $milestones -Usage $usage -AllIssues $allIssues -PlanPath (Join-Path $repo "docs/plan.md") -Progress $progress -Board $board
 $tmp = Join-Path $state "status.json.tmp"
 [IO.File]::WriteAllText($tmp, ($status | ConvertTo-Json -Depth 8 -Compress), $utf8)

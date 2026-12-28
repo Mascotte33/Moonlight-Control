@@ -131,7 +131,7 @@ def test_moonlight_builder_keeps_limits_deny_rules_and_agent(tmp_path):
 @pytest.mark.parametrize("repo", ["", "Mascotte33/Moonlight"])
 @pytest.mark.parametrize(
     ("labels", "model"),
-    [((), "claude-sonnet-5-5"), (("safety-critical",), "claude-opus-5-5")],
+    [((), "claude-sonnet-5-6"), (("safety-critical",), "claude-opus-5-6")],
 )
 def test_both_repos_follow_the_same_model_rule(tmp_path, repo, labels, model):
     cmd = render(tmp_path, 5, repo=repo, labels=labels)

@@ -161,4 +161,4 @@ def test_start_builder_reads_labels_over_rest(stack):
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert not (data / "graphql.txt").exists()
-    assert "claude-opus-5-5" in (data / "wsl-args.txt").read_text()
+    assert "claude-opus-5-6" in (data / "wsl-args.txt").read_text()

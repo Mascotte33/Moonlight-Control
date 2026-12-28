@@ -98,6 +98,15 @@ ISSUES_JQ = (
 )
 
 
+PAGE_JQ = (
+    "def page(xs): {data: {node: {items: {nodes: [xs[] | {id, status: {name: .status}, content: ("
+    "(.content | {type, number, url, body, repository: {nameWithOwner: .repository}}) "
+    "+ {labels: {nodes: [.labels[]? | {name: .}]}})}]}}}}; "
+)
+READY_JQ = PAGE_JQ + "page(.items)"
+BOARD_JQ = PAGE_JQ + "[page(.items[:1]), page(.items[1:])]"
+
+
 HELD_JQ = "[[.[] | {number, title, html_url: .url}]]"
 
 
@@ -162,6 +171,9 @@ def build_stack(tmp_path):
         'a="$*"\n'
         'n="${a#*/pulls/}"; n="${n%%/*}"; n="${n%%\\?*}"\n'
         'case "$a" in\n'
+        f'  *"filter=status:Ready"*) jq -c \'{READY_JQ}\' "{data}/board.json";;\n'
+        f'  "api graphql --paginate --slurp"*"ProjectV2"*) echo x >> "{data}/board-polls.txt"; '
+        f"jq -c '{BOARD_JQ}' \"{data}/board.json\";;\n"
         f'  *"repos/Mascotte33/Moonlight/labels"*) [ -e "{data}/labels-down" ] && exit 1; '
         f'cat "{data}/other-labels.txt";;\n'
         f'  *"-X PUT"*"/merge"*) [ -e "{data}/merge-fails" ] && exit 1; '
@@ -218,8 +230,6 @@ def build_stack(tmp_path):
         f'  "project field-list") cat "{data}/fields.json";;\n'
         f'  "project item-add") [ -e "{data}/add-down" ] && exit 1; '
         f'echo "$*" >> "{data}/adds.txt"; echo \'{{"id": "new-item"}}\';;\n'
-        f'  "project item-list") case "$*" in *1000*) '
-        f'echo x >> "{data}/board-polls.txt";; esac; cat "{data}/board.json";;\n'
         f'  "project item-edit") [ -e "{data}/edit-down" ] && exit 1; '
         f'echo "$*" >> "{data}/edits.txt";;\n'
         f'  "issue edit") ;;\n'

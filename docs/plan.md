@@ -32,17 +32,19 @@ This file is the copy agents read.
 - ModemManager grabs the Leonardo: udev ignore rule or remove it.
 - Tailscale key expiry after ~180 days: disable for the machine.
 - Network loss: the bot must stay safe on its own (local safety rules, dead-man switch).
+- Phone app: the hub binds to 127.0.0.1 behind `tailscale serve`, control needs a token, push payloads and the repo
+  carry no secrets (VAPID key stays outside it), and the phone has no `live_mode` switch.
 - Local CI runner (billing fallback) runs PR code with secrets and passwordless sudo on a persistent WSL distro:
   same-repo PRs only (forks stay on GitHub-hosted), actions pinned to SHAs, distro isolated from the builders'.
 
 ## Environment
 - Machine: Linux Mint 22.3 Cinnamon (Ubuntu 24.04 base), X11, LightDM.
 - PC: Windows with WSL2 (Ansible, Docker, k3s run there).
-- Alerts: Telegram bot.
+- Alerts: Web Push to the phone app (Telegram until #361 removes it).
 
 ## Review pipeline
 Implementer (Claude) -> CI -> functional testing agent (Claude, tests only) -> independent reviewer
-(Claude Sonnet 5.5 high, comments only) -> auto-merge for low-risk labels, human approval for `needs-human`.
+(Claude Sonnet 5.6 high, comments only) -> auto-merge for low-risk labels, human approval for `needs-human`.
 
 ## Process changes log
 What changed in the agent process, newest first. Add a row when a PR changes how agents work; the Metric column names the metric it should move, and the charts mark the date.

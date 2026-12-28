@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
 
 SPEC = importlib.util.spec_from_file_location(
@@ -56,8 +57,10 @@ def test_issue_opened_once_with_agent_ready(monkeypatch):
         if argv[0] == "api":
             return "[" + json.dumps(comment(REVIEW)) + "]"
         if argv[:2] == ("issue", "list"):
-            return (
-                "[]" if sum(c[:2] == ("issue", "create") for c in calls) == 0 else '[{"number": 1}]'
+            assert "--search" not in argv
+            assert argv[argv.index("--state") + 1] == "all"
+            return json.dumps(
+                [{"body": None}] + [{"body": c[-1]} for c in calls if c[:2] == ("issue", "create")]
             )
         return ""
 
@@ -149,3 +152,59 @@ def test_unlabelled_pr_gets_only_agent_ready(monkeypatch):
 
 def test_source_pr_label_adds_safety_critical(monkeypatch):
     assert "agent-ready,safety-critical" in _run(monkeypatch, [{"name": "safety-critical"}])
+
+
+def carried(old, new, login="github-actions[bot]"):
+    why = "the head only adds the tester's own tests"
+    return comment(
+        f"REVIEW: APPROVE (carried over from {old}: {why})\n<!-- reviewed-sha: {new} -->", login
+    )
+
+
+def test_carried_over_review_keeps_the_original_findings():
+    middle, last = "b" * 40, "c" * 40
+    rows = [comment(REVIEW), carried(HEAD, middle), carried(middle, last)]
+    assert followup.original_review(rows, last) == REVIEW
+
+
+def test_carried_over_review_never_reads_an_untrusted_original():
+    new = "b" * 40
+    rows = [comment(REVIEW, login="someone"), carried(HEAD, new)]
+    assert followup.original_review(rows, new) is None
+
+
+def test_reviews_carried_from_each_other_end_the_search():
+    new = "b" * 40
+    rows = [carried(new, HEAD), carried(HEAD, new)]
+    assert followup.non_blocking_items(followup.original_review(rows, new)) == []
+
+
+def test_issue_lists_findings_of_a_carried_over_review(monkeypatch):
+    calls = []
+    new = "b" * 40
+
+    def fake_gh(*argv):
+        calls.append(argv)
+        if argv[0] == "api":
+            return json.dumps([comment(REVIEW), carried(HEAD, new)])
+        return "{}" if argv[:2] == ("pr", "view") else "[]"
+
+    monkeypatch.setattr(followup, "gh", fake_gh)
+    followup.main("7", new)
+    created = next(c for c in calls if c[:2] == ("issue", "create"))
+    assert "scripts/x.py:3" in created[-1]
+    assert f"head {new}" in created[-1]
+
+
+def test_gh_error_text_is_not_swallowed(monkeypatch):
+    seen = {}
+
+    def fake_run(argv, **options):
+        seen.update(options)
+        return subprocess.CompletedProcess(argv, 0, stdout="[]")
+
+    monkeypatch.setattr(followup.subprocess, "run", fake_run)
+    assert followup.gh("issue", "list") == "[]"
+    assert seen["check"] is True
+    assert not seen.get("capture_output")
+    assert seen.get("stderr") is None

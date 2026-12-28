@@ -142,19 +142,6 @@ a { color: var(--accent); }
   </header>
   <div class="stale-banner" id="stale-banner" role="alert" hidden></div>
 
-  <nav class="tabs" role="tablist" aria-label="Panel views">
-    <button class="tab" role="tab" id="tab-btn-agents" aria-selected="true" aria-controls="view-agents">Agents</button>
-    <button class="tab" role="tab" id="tab-btn-progress" aria-selected="false" aria-controls="view-progress">Progress</button>
-    <button class="tab" role="tab" id="tab-btn-board" aria-selected="false" aria-controls="view-board">Board</button>
-  </nav>
-
-  <div class="view" id="view-agents" role="tabpanel" aria-labelledby="tab-btn-agents">
-  <section class="card needs clear" id="needs" aria-live="polite">
-    <h2 class="h2">Needs you</h2>
-    <p class="muted" id="needs-empty" style="margin:0">Nothing needs you right now.</p>
-    <ul id="needs-list"></ul>
-  </section>
-
   <section class="progress">
     <div class="card">
       <h2 class="h2">Current phase</h2>
@@ -166,8 +153,21 @@ a { color: var(--accent); }
       <h2 class="h2">Whole project</h2>
       <div class="pct" id="all-pct">–</div>
       <div class="bar" aria-hidden="true"><i id="all-bar" style="width:0%"></i></div>
-      <div class="row"><span id="all-name">Phases 0 to 9</span><span id="all-count"></span></div>
+      <div class="row"><span id="all-name">All phases</span><span id="all-count"></span></div>
     </div>
+  </section>
+
+  <nav class="tabs" role="tablist" aria-label="Panel views">
+    <button class="tab" role="tab" id="tab-btn-agents" aria-selected="true" aria-controls="view-agents">Phases and agents</button>
+    <button class="tab" role="tab" id="tab-btn-progress" aria-selected="false" aria-controls="view-progress">Progress</button>
+    <button class="tab" role="tab" id="tab-btn-board" aria-selected="false" aria-controls="view-board">Board</button>
+  </nav>
+
+  <div class="view" id="view-agents" role="tabpanel" aria-labelledby="tab-btn-agents">
+  <section class="card needs clear" id="needs" aria-live="polite">
+    <h2 class="h2">Needs you</h2>
+    <p class="muted" id="needs-empty" style="margin:0">Nothing needs you right now.</p>
+    <ul id="needs-list"></ul>
   </section>
 
   <section class="card" aria-label="Phases">
@@ -203,13 +203,13 @@ a { color: var(--accent); }
 
 <script>
 const ROLES = [
-  { role: "lead", label: "Lead", model: "Sonnet 5.5 · medium effort", about: "A chat that wakes on inbox messages. Plans the phase into issues, starts builders, fixes its own PRs." },
+  { role: "lead", label: "Lead", model: "Sonnet 5.6 · medium effort", about: "A chat that wakes on inbox messages. Plans the phase into issues, starts builders, fixes its own PRs." },
   { role: "postman", label: "Postman", model: "Script, no model · every minute", about: "Merges green PRs, starts builder fix rounds, pauses on usage limits, posts to the Lead's inbox." },
-  { role: "builder", label: "Builder", model: "Opus 5.5 medium on safety issues · Sonnet 5.5 medium otherwise", about: "Builds one issue on its own branch and drives its PR to green." },
-  { role: "tester", label: "Functional tester", model: "Sonnet 5.5 medium · Opus on safety PRs", about: "After CI passes, tests the PR against its issue and adds tests." },
-  { role: "reviewer", label: "Reviewer", model: "Sonnet 5.5 · medium effort", about: "Independent code and safety review of every PR. Only comments." },
-  { role: "operator", label: "Machine operator", model: "Opus 5.5 · medium effort", about: "Does machine-labelled tasks on the Linux worker machines." },
-  { role: "auditor", label: "Weekly auditor", model: "Opus 5.5 · medium effort · last day of the usage week", about: "Only with leftover weekly usage: audits the code and agents, updates CLAUDE.md." },
+  { role: "builder", label: "Builder", model: "Opus 5.6 medium on safety issues · Sonnet 5.6 medium otherwise", about: "Builds one issue on its own branch and drives its PR to green." },
+  { role: "tester", label: "Functional tester", model: "Sonnet 5.6 medium · Opus on safety PRs", about: "After CI passes, tests the PR against its issue and adds tests." },
+  { role: "reviewer", label: "Reviewer", model: "Sonnet 5.6 · medium effort", about: "Independent code and safety review of every PR. Only comments." },
+  { role: "operator", label: "Machine operator", model: "Opus 5.6 · medium effort", about: "Does machine-labelled tasks on the Linux worker machines." },
+  { role: "auditor", label: "Weekly auditor", model: "Opus 5.6 · medium effort · last day of the usage week", about: "Only with leftover weekly usage: audits the code and agents, updates CLAUDE.md." },
   { role: "retro", label: "Retro writer", model: "Haiku 5.5 · low effort", about: "Writes a lesson for a merged PR that had problems." },
 ];
 const STATE = {

@@ -3,6 +3,7 @@ $repo = "Mascotte33/Moonlight-Control"
 $project = "PVT_kwHOBhKdj84BtT28"
 $maxReady = 3
 $listLimit = 1000
+$query = 'query($id: ID!, $status: String!, $endCursor: String) { node(id: $id) { ... on ProjectV2 { items(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { id status: fieldValueByName(name: $status) { ... on ProjectV2ItemFieldSingleSelectValue { name } } content { type: __typename ... on Issue { number repository { nameWithOwner } } } } } } } }'
 
 $rules = @(
     @{ name = "closed-done"; to = "Done"; when = { param($i) $i.closed } },
@@ -46,9 +47,10 @@ $shape = [pscustomobject]@{
 }
 $sig = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $shape -Depth 6 -Compress)))).Replace("-", "")
 if ($Db.boardSig -eq $sig -and -not $Db.boardDown) { return }
-$board = gh project item-list 1 --owner Mascotte33 --limit $listLimit --format json | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or -not $board) { Stop-BoardSync "gh project item-list failed" }
-if (@($board.items).Count -ge $listLimit -or $issues.Count -ge $listLimit) { Stop-BoardSync "board or issue list reached $listLimit items" }
+$pages = gh api graphql --paginate --slurp -f query=$query -f id=$project -f status=Status | Out-String | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not $pages) { Stop-BoardSync "reading the board failed" }
+$board = @($pages.data.node.items.nodes)
+if ($board.Count -ge $listLimit -or $issues.Count -ge $listLimit) { Stop-BoardSync "board or issue list reached $listLimit items" }
 $fields = gh project field-list 1 --owner Mascotte33 --format json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $fields) { Stop-BoardSync "gh project field-list failed" }
 $status = @($fields.fields | Where-Object { $_.name -eq "Status" })[0]
@@ -58,7 +60,7 @@ foreach ($o in @($status.options)) { $options[$o.name] = $o.id }
 $Db.boardDown = $false
 
 $items = @{}
-foreach ($it in @($board.items | Where-Object { $_.content.type -eq "Issue" -and $_.content.repository -eq $repo })) { $items["$($it.content.number)"] = $it }
+foreach ($it in @($board | Where-Object { $_.content.type -eq "Issue" -and $_.content.repository.nameWithOwner -eq $repo })) { $items["$($it.content.number)"] = $it }
 
 $states = @()
 foreach ($issue in $issues) {
@@ -70,7 +72,7 @@ foreach ($issue in $issues) {
     $own = @($Prs | Where-Object { $_.headRefName -match "^claude/issue-$n(\D|$)" })
     $states += [pscustomobject]@{
         number = $n; issue = $issue; item = $it; labels = $labels; closed = -not $open
-        status = if ($it) { "$($it.status)" } else { "" }
+        status = if ($it) { "$($it.status.name)" } else { "" }
         openPr = @($own | Where-Object { -not $_.isDraft }).Count -gt 0
         prsTruncated = @($Prs).Count -ge $PrListLimit
         running = @($Running) -contains $n

@@ -392,7 +392,15 @@ def test_report_pr_does_not_close_the_phase_while_the_readme_has_no_section(tmp_
 def test_the_repo_readme_names_each_phase_once_in_the_status_table():
     status = (ROOT / "README.md").read_text().split("## Status", 1)[1].split("\n## ", 1)[0]
     numbers = [row.split("|")[1].strip() for row in status.splitlines() if row.startswith("| ")]
-    assert numbers == ["#", "---", *map(str, range(10)), "End"]
+    assert numbers == ["#", "---", *map(str, range(11)), "End"]
+    plan = (
+        (ROOT / "docs" / "plan.md")
+        .read_text(encoding="utf-8")
+        .split("## Phases", 1)[1]
+        .split("\n## ", 1)[0]
+    )
+    planned = [row.split("|")[1].strip() for row in plan.splitlines() if row.startswith("| ")]
+    assert numbers[2:-1] == [number for number in planned if number.isdigit()]
 
 
 def lines(path):

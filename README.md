@@ -39,9 +39,10 @@ Can AI agents build, test and ship this while a human only decides? **For code, 
 | 4 | Dashboard MVP with E-STOP and staleness | Playwright suite green | Done. Not yet tried against a real worker |
 | 5 | Releases, rollback, firmware flash, remote power | One-command deploy and rollback | Done, except Wake-on-LAN (#300), moved to the end of the project |
 | 6 | Observability in Docker on the PC | Alerts fire on simulated faults | In progress. Left: the run on the PC and the canary (#319) |
-| 7 | Config, profiles, sessions | Hot reload works | |
-| 8 | k3s | Stack runs on k3s via Helm | |
-| 9 | Extras: map, perception debug, Tauri | | |
+| 7 | Phone app: status, controls, E-STOP and push alerts (replaces Telegram) | Phone gets a push from the canary, phone E-STOP releases inputs | Next (#357 to #361) |
+| 8 | Config, profiles, sessions | Hot reload works | |
+| 9 | k3s | Stack runs on k3s via Helm | |
+| 10 | Extras: map, perception debug, Tauri | | |
 | End | Wake-on-LAN on real hardware | Worker powers off and wakes on command | Left for last (#300) |
 
 **Not proven yet**
@@ -104,6 +105,7 @@ Scenarios: `hunt`, `low_hp`, `stuck`, `black_frame`, `arduino_lost`.
 | [docs/workflow.md](docs/workflow.md) | How an issue becomes a merged PR |
 | [docs/agent-metrics.md](docs/agent-metrics.md) | What is measured and the targets |
 | [docs/lessons.md](docs/lessons.md) | Mistakes not to repeat |
+| `HANDOFF.md` (local, rewritten every minute) | Point a new AI session here to continue the work |
 
 The tester and reviewer workflows need the repository secret `CLAUDE_CODE_OAUTH_TOKEN`
 (from `claude setup-token`, uses a Claude subscription, no API key).

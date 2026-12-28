@@ -41,7 +41,7 @@ Preconditions:
 
 ## Gotchas
 
-- Unpriced models (Haiku) get `cost_usd` null. Prices are in `scripts/agents/model_price.py`; they are estimates, not checked against the published price list, so check them before comparing phases by cost. Builder rows join a PR by issue number, so a PR merged before the daily export has no builder cost until the next merge after the export. If an issue has two merged PRs, its builder cost counts in both.
+- Unpriced models (Haiku) get `cost_usd` null. Prices are in `scripts/agents/model_price.py`; they match the published price list of 2026-12-28, with every cache write priced as a 1-hour write, so costs are estimates. Rows exported before that date priced Opus 5.5 at the old, wrong rates. Builder rows join a PR by issue number, so a PR merged before the daily export has no builder cost until the next merge after the export. If an issue has two merged PRs, its builder cost counts in both.
 - No `tokens.jsonl` on `agent-data` means the export never ran: check the scheduled task exists (`Get-ScheduledTask 'Moonlight Control Token Export'`) and `ensure.log`; the postman registers a missing task itself.
 - A new task first runs at the next 03:00, so one `TOKENS-STALE` right after the install is expected.
 - A day with no finished agent run adds no row and no commit, so it also reports `TOKENS-STALE`.
