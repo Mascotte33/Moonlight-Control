@@ -20,3 +20,6 @@ const phoneToken = {
 };
 
 phoneToken.load();
+window.addEventListener("storage", (event) => {
+  if (event.key === phoneToken.KEY || event.key === null) phoneToken.load();
+});

@@ -7,6 +7,7 @@ const SHELL = [
   "/app/index.html",
   "/app/worker.html",
   "/app/phone.css",
+  "/app/early_estop.js",
   "/app/token.js",
   "/app/relay.js",
   "/app/fleet_feed.js",
