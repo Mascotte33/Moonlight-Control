@@ -1012,6 +1012,83 @@ def phone(name: str) -> None:
     sys.exit(0 if all(checks.values()) else 1)
 
 
+def phone_push(name: str) -> None:
+    from playwright.sync_api import expect, sync_playwright
+
+    from mlc.observability.alert_stack import ALERT_SECRET
+    from mlc.observability.fake_push import FakePush
+    from mlc.observability.hub_process import HubProcess
+
+    out = EVIDENCE / time.strftime("phone-push-%Y%m%d-%H%M%S")
+    out.mkdir(parents=True)
+    checks = {}
+    push = FakePush()
+    push.start()
+    with tempfile.TemporaryDirectory(prefix="mlc-push-") as work:
+        hub = HubProcess(Path(work), free_port(), agent=(free_port(), secrets.token_urlsafe(32)), push_origin=push.origin)
+        base = f"http://127.0.0.1:{hub.port}"
+        stored = Path(work) / "hub_subscriptions.json"
+        browser_phone = push.subscription("browser")
+
+        def tell(status: str, alert: str, auth: str) -> int:
+            row = {"status": status, "labels": {"alertname": alert, "host": "worker-a", "severity": "critical"},
+                   "annotations": {"summary": "No bot is running"}, "fingerprint": alert,
+                   "startsAt": "2026-12-28T10:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}
+            request = urllib.request.Request(f"{base}/api/alertmanager", json.dumps({"alerts": [row]}).encode(),
+                                             {"Authorization": f"Bearer {auth}"})
+            try:
+                with urllib.request.urlopen(request, timeout=30) as reply:  # noqa: S310 - fixed loopback URL
+                    return reply.status
+            except urllib.error.HTTPError as exc:
+                return exc.code
+
+        try:
+            hub.start(push.subscription("other"))
+            secret = (Path(work) / ALERT_SECRET).read_text()
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(channel="chromium")
+                context = browser.new_context(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
+                context.grant_permissions(["notifications"], origin=base)
+                fake = (REPO / "tests/e2e/fake_push_manager.js").read_text()
+                context.add_init_script(f"({fake})({json.dumps(browser_phone)})")
+                page = context.new_page()
+                page.goto(f"{base}/app/")
+                page.fill("#token", hub.token)
+                page.tap("#login button")
+                status = page.locator("#alerts-status")
+                expect(status).to_have_text("Alerts are off for this phone.", timeout=15_000)
+                page.tap("#alerts")
+                expect(status).to_have_text("Alerts are on for this phone.", timeout=15_000)
+                page.screenshot(path=out / f"{name}.png")
+                browser.close()
+            checks["app: alerts turned on, phone stored"] = browser_phone["endpoint"] in stored.read_text()
+            checks["hub token refused on the alert path"] = tell("firing", "MlcNoBot", hub.token) == 401
+            checks["nothing pushed by a refused alert"] = push.requests == []
+            for status_name in ("firing", "resolved"):
+                since = len(push.messages)
+                answer = tell(status_name, "MlcNoBot", secret)
+                got = push.messages[since:]
+                checks[f"{status_name}: both phones told, with alert and worker"] = (
+                    answer == 200 and len(got) == 2
+                    and all((m["status"], m["alert"], m["worker"]) == (status_name, "MlcNoBot", "worker-a") for m in got))
+            since = len(push.messages)
+            push.replies.extend([503, 503])
+            checks["push service down: retried until delivered"] = (
+                tell("firing", "MlcBotError", secret) == 200 and len(push.told("firing", "MlcBotError", since)) == 2)
+            push.replies.extend([410, 410])
+            tell("firing", "MlcBotStale", secret)
+            checks["phones reported gone are removed"] = push.origin not in stored.read_text()
+        finally:
+            hub.stop()
+            push.stop()
+            shutil.copy(Path(work) / "hub.log", out / "hub.log")
+    (out / f"{name}.json").write_text(json.dumps({"checks": checks, "messages": push.messages}, indent=2))
+    for check, ok in checks.items():
+        print(f"{'PASS' if ok else 'FAIL'}  {check}")
+    print(f"evidence: {out}")
+    sys.exit(0 if all(checks.values()) else 1)
+
+
 def cleanup() -> None:
     if not CURRENT.exists():
         print("nothing to clean")
@@ -1053,9 +1130,10 @@ mlc-verify panel <cache> <name>    screenshot the panel Progress tab built from 
 mlc-verify firmware-flash <name>   run moonlight-firmware-flash against the fake Leonardo: ok, refusals, not verified
 mlc-verify observability-telegram <name> render the Alertmanager config with a fake chat id and run the Telegram route tests; save config, junit, summary
 mlc-verify observability <name>    compose config, bring the stack up with temp secrets; loopback-only ports, auth and admin API probes, then down
-mlc-verify fault-sim <name> [fault]... run mlc-fault-sim: each fault fires and resolves its alert, with Telegram messages
+mlc-verify fault-sim <name> [fault]... run mlc-fault-sim: each fault fires and resolves its alert, with a push to a fake phone
 mlc-verify hub <name>             start mlc-hub over this run and a second fake worker, kill one agent; save evidence
 mlc-verify phone <name>           start mlc-hub, open the phone app at 375x812, tap E-STOP; save evidence + PNGs
+mlc-verify phone-push <name>      start mlc-hub and a fake push service, turn alerts on, fire, resolve, retry, gone; save evidence + PNG
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 
 
@@ -1093,6 +1171,7 @@ def main(argv: list[str]) -> None:
         "fault-sim": lambda: fault_sim(rest[0], rest[1:]),
         "hub": lambda: hub(rest[0]),
         "phone": lambda: phone(rest[0]),
+        "phone-push": lambda: phone_push(rest[0]),
         "cleanup": cleanup,
     }
     if op not in actions:

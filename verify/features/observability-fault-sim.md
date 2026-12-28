@@ -1,9 +1,9 @@
 # Fault simulation
 
-`mlc-fault-sim` proves that the alerts reach Telegram. It starts the fake Arduino, the fake bot and the agent, runs
-Prometheus and Alertmanager from `infra/observability/compose.yml`, and puts one fault after another on the bot. For
-each it waits for the alert in Prometheus and for the message at a fake Telegram, then removes the fault and waits
-for the resolve. Nothing touches a real bot, a real chat or the game.
+`mlc-fault-sim` proves that the alerts reach the phone. It starts the fake Arduino, the fake bot and the agent and
+`mlc-hub`, runs Prometheus and Alertmanager from `infra/observability/compose.yml`, and puts one fault after another on the bot. For
+each it waits for the alert in Prometheus and for the hub's push at a fake push service, then removes the fault and waits
+for the resolve. Nothing touches a real bot, a real phone or the game.
 
 ## Sub-features
 
@@ -19,7 +19,7 @@ for the resolve. Nothing touches a real bot, a real chat or the game.
 - `fault-sim-teardown`: removes its containers, volumes and processes, also after a failure, Ctrl-C (exit 130) or
   SIGTERM (exit 143). Anything left behind makes the run fail.
 - `fault-sim-isolation`: free 127.0.0.1 ports and its own compose project, so it can run beside the real stack.
-  `MLC_*` settings of the shell, such as a real Telegram token, are not passed on.
+  `MLC_*` settings of the shell, such as a real agent token, are not passed on.
 
 ## How to get to it (user POV)
 
