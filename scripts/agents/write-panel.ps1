@@ -3,6 +3,7 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $state = Join-Path $env:LOCALAPPDATA "moonlight-control"
 New-Item -ItemType Directory -Force $state | Out-Null
 Set-Location $repo
+& (Join-Path $PSScriptRoot "start-panel-server.ps1")
 
 function ConvertTo-Run($result, $endedAt) {
     $u = $result.usage
@@ -278,6 +279,8 @@ $tmp = Join-Path $state "panel-data.js.tmp"
 [IO.File]::WriteAllText($tmp, $js, $utf8)
 Move-Item -Force $tmp (Join-Path $state "panel-data.js")
 Copy-Item -Force (Join-Path $PSScriptRoot "panel.html") (Join-Path $state "panel.html")
+
+& (Join-Path $PSScriptRoot "write-handoff.ps1") -Data $data -Issues $issues -NotesPath (Join-Path $state "handoff-notes.md") -OutPath (Join-Path $repo "HANDOFF.md")
 
 $progress = & (Join-Path $PSScriptRoot "get-progress.ps1") -EvidenceDir (Join-Path $state "evidence")
 $board = & (Join-Path $PSScriptRoot "get-board.ps1")

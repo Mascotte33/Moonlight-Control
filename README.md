@@ -104,6 +104,7 @@ Scenarios: `hunt`, `low_hp`, `stuck`, `black_frame`, `arduino_lost`.
 | [docs/workflow.md](docs/workflow.md) | How an issue becomes a merged PR |
 | [docs/agent-metrics.md](docs/agent-metrics.md) | What is measured and the targets |
 | [docs/lessons.md](docs/lessons.md) | Mistakes not to repeat |
+| `HANDOFF.md` (local, rewritten every minute) | Point a new AI session here to continue the work |
 
 The tester and reviewer workflows need the repository secret `CLAUDE_CODE_OAUTH_TOKEN`
 (from `claude setup-token`, uses a Claude subscription, no API key).
