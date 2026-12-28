@@ -5,7 +5,7 @@ function Test-HiddenTask($name, $script) {
     $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
     if (-not $task) { return $false }
     $action = $task.Actions | Select-Object -First 1
-    ($action.Execute -eq "wscript.exe") -and ($action.Arguments -like "*$script*")
+    ($action.Execute -match '(^|\\)wscript\.exe$') -and ($action.Arguments -like "*$script*")
 }
 
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath)
