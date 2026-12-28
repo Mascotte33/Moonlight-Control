@@ -76,6 +76,13 @@ def test_the_manifest_makes_the_app_installable(client):
     assert {icon["sizes"] for icon in manifest["icons"]} == {"192x192", "512x512"}
 
 
+def test_the_early_estop_listener_blocks_the_page_and_comes_before_every_other_script():
+    head, _ = (PHONE_DIR / "worker.html").read_text().split('<button id="estop"')
+    scripts = re.findall(r"<script [^>]*>", head)
+    assert scripts[0] == '<script src="early_estop.js">'
+    assert all(" defer>" in script for script in scripts[1:])
+
+
 def test_no_page_offers_live_mode_or_resume():
     for page in PAGES:
         html = (PHONE_DIR / page).read_text()
