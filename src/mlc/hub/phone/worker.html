@@ -12,6 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="shared/style.css">
 <link rel="stylesheet" href="phone.css">
+<script src="early_estop.js"></script>
 <script src="token.js" defer></script>
 <script src="relay.js" defer></script>
 <script src="shared/estop.js" defer></script>
@@ -28,12 +29,13 @@
 <body>
 <aside id="estop-bar" data-outcome="idle" aria-label="Emergency stop">
 <button id="estop" type="button">E-STOP</button>
-<p id="estop-status" role="status" aria-live="assertive">Ready</p>
+<p id="estop-status" role="status" aria-live="assertive">Loading</p>
 <button id="estop-retry" type="button" hidden>Retry E-STOP</button>
 </aside>
 <header><a href="./">Back to the fleet</a><h1 id="worker-name"></h1></header>
 <main>
 <section>
+<p id="hub-status" role="status" data-problem="true" hidden></p>
 <div id="card" class="card" data-kind="stale" data-live="null"><span data-field="name"></span><span data-field="state">STALE</span><span data-field="reason">Waiting for the hub</span><span data-field="live">live_mode unknown</span></div>
 <div id="controls" role="group" aria-label="Bot controls">
 <button id="pause" type="button">Pause</button>

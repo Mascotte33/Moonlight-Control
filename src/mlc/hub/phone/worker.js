@@ -14,6 +14,8 @@
   }
 
   function render(view, nowMs) {
+    node("hub-status").hidden = !view.problem;
+    node("hub-status").textContent = view.problem ? `Problem: ${view.problem}` : "";
     const row = view.rows.find((candidate) => candidate.name === workerName);
     if (row) fillCard(node("card"), row, view, nowMs);
     else problem(view.problem || "the hub does not know this worker");

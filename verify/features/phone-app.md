@@ -9,11 +9,13 @@ never sends game input and has no `live_mode` switch and no resume.
 - `phone-install` has a manifest, icons and a service worker, so Android offers "Add to Home screen".
   The service worker caches only the app files, never state, logs, screenshots or the token.
 - `phone-token` asks for the hub token once and keeps it on the phone; a wrong one shows an error and is not
-  kept; "Forget token" removes it.
+  kept; "Forget token" removes it, also from other open tabs.
 - `phone-fleet` shows a card per worker; a stale or unreachable one is never shown as running.
 - `phone-worker` shows state, screenshot and logs of one worker and fits 375x812 without sideways scroll.
+  It says so at once when the hub does not answer.
 - `phone-estop` sends E-STOP with one tap, also while the card is stale; all inputs are released
-  (firmware `X`). With the hub gone it says failed and offers a retry.
+  (firmware `X`). With the hub gone it says failed and offers a retry. A tap while the page still loads
+  says "not sent yet" and is sent as soon as it can be; if the app cannot load it says failed, nothing sent.
 - `phone-stop-pause` stops or pauses the bot; both release all inputs.
 
 ## How to get to it (user POV)
@@ -32,7 +34,7 @@ Preconditions:
   agent (`worker-a`) and a dead address (`worker-b`) and opens the app at 375x812. PASS lines: wrong token
   refused; worker-a running and worker-b not; installable; E-STOP confirmed and `X` in `firmware.log`;
   `live_mode` false. It saves JSON and two PNGs and stops its hub; `mlc-verify cleanup` after.
-- **HTTPS, stop, pause, stale, hub gone.** `uv run pytest -q tests/e2e/test_phone_app.py`.
+- **HTTPS, stop, pause, stale, hub gone, early E-STOP tap.** `uv run pytest -q tests/e2e/test_phone_app.py`.
 
 ## Gotchas
 
