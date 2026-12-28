@@ -3,6 +3,7 @@
 const phonePush = (() => {
   const TIMEOUT_MS = 8000;
   const WORKER_MS = 10_000;
+  const FORGET_MS = 3000;
   const SUPPORTED = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const node = (id) => document.getElementById(id);
   let on = false;
@@ -92,7 +93,8 @@ const phonePush = (() => {
   }
 
   async function forget() {
-    if (SUPPORTED) await turnOff().catch(() => {});
+    const late = new Promise((resolve) => { setTimeout(resolve, FORGET_MS); });
+    if (SUPPORTED) await Promise.race([turnOff().catch(() => {}), late]);
   }
 
   node("alerts").addEventListener("click", async () => {
