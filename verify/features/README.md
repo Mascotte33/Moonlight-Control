@@ -25,8 +25,8 @@ feature file as the recipe.
 ## Phase 3 gate
 
 `uv run pytest -q tests/test_agent_end_to_end.py` runs the real `mlc-fake-bot` and `mlc-agent` processes
-together: refusal without a token, then state, WS state, pause, resume, estop, logs, screenshot (503
-without a display) and one alert to a local fake Telegram endpoint, with `live_mode` false throughout.
+together: refusal without a token, then state, WS state, pause, resume, estop, logs and screenshot (503
+without a display), with `live_mode` false throughout.
 Run it after any change to the agent, the fake bot or the contract.
 
 ## Feature entry contract
@@ -40,7 +40,6 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Agent metrics](./agent-metrics.md): Prometheus `GET /metrics` (bot status, state, tripped safety, live mode, state age), behind the token.
 - [Agent logs](./agent-logs.md): last N lines of the bot log file (`GET /logs`), path from `MLC_LOG_FILE` only.
 - [Agent screenshot](./agent-screenshot.md): PNG of the worker's X11 screen (`GET /screenshot`), 503 with a reason when no display, Wayland or capture error.
-- [Agent Telegram alerts](./agent-alerts.md): one message per safety trip, bot error/stop or blind status.
 - [Dashboard](./dashboard.md): `/dashboard` page with token entry (sessionStorage only) and live bot status; WS token as subprotocol; `dashboard-all` release check and smoke.
 - [Observability dashboard](./observability-dashboard.md): provisioned Grafana fleet table and alert list.
 - [Bot state snapshot](./bot-state.md): the live state the dashboard will show.
@@ -70,6 +69,6 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Phase close-out issue](./phase-close.md): one `Phase N close-out` issue when a phase's issues and PRs are done.
 - [Prometheus agent scrape](./observability-scrape.md): one `mlc-agent` job on `/metrics` every 15 s, targets from `agents.json` (loopback or Tailscale only), token from a mounted file.
 - [Prometheus alert rules](./observability-rules.md): one rule per agent alert condition plus agent down and live mode, promtool-tested, severity and host on each.
-- [Alertmanager Telegram route](./observability-telegram.md): critical and warning alerts to Telegram, grouped by host, token only from a file outside the repo.
+- [Alertmanager to the phone hub](./observability-hub-webhook.md): critical and warning alerts to the hub, grouped by host, secret only from a file outside the repo.
 - [Fault simulation](./observability-fault-sim.md): `mlc-fault-sim` puts five faults on the fake stack; each alert fires, reaches a fake phone through the hub and resolves.
-- [Canary alert check](./canary-check.md): `mlc-canary-check` runs the real stack, stops the bot on the canary, and proves the alert reaches Telegram and resolves (#319).
+- [Canary alert check](./canary-check.md): `mlc-canary-check` runs the real stack, stops the bot on the canary, and proves the hub accepts the alert for the phone and that it resolves (#319).

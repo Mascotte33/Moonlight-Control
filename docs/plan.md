@@ -9,11 +9,11 @@ This file is the copy agents read.
 | 0 | Foundations: contract, fake bot, fake Arduino, CI, review agents | CI green; simulators cover all scenarios |
 | 1 | Machine hardening (Ansible base role, Mint 22.3 Cinnamon, X11, LightDM autologin, no blanking/lid sleep, ModemManager off, udev, Tailscale, self-hosted runner, nightly HIL) | Fresh machine ready with one command; nightly HIL green |
 | 2 | Moonlight integration PR: safety rules, systemd watchdog, release-all, telemetry snapshots, command socket, dead-man switch | Bot passes contract tests against this repo |
-| 3 | Agent MVP: control, WS state, screenshot, logs, token auth, Tailscale bind, alerts (Telegram replaced by phone push, #359/#360) | Works end to end against fake bot |
+| 3 | Agent MVP: control, WS state, screenshot, logs, token auth, Tailscale bind, alerts (now phone push, #359/#360) | Works end to end against fake bot |
 | 4 | Dashboard MVP with E-STOP and staleness | Playwright suite green |
 | 5 | Full automation: releases, rollback, firmware flash | One-command deploy and rollback |
 | 6 | Observability in Docker on the PC (WSL2) | Alerts fire on simulated faults |
-| 7 | Phone app: fleet hub, installable PWA with E-STOP, Web Push alerts; Telegram removed (#357–#361) | Canary alert arrives as a phone push; phone E-STOP releases inputs |
+| 7 | Phone app: fleet hub, installable PWA with E-STOP, Web Push as the only alert channel (#357–#361) | Canary alert arrives as a phone push; phone E-STOP releases inputs |
 | 8 | Config, profiles, sessions | Hot reload works |
 | 9 | k3s in WSL2 or a Hyper-V VM | Stack runs on k3s via Helm |
 | 10 | Extras: map, perception debug, Tauri | — |
@@ -40,7 +40,7 @@ This file is the copy agents read.
 ## Environment
 - Machine: Linux Mint 22.3 Cinnamon (Ubuntu 24.04 base), X11, LightDM.
 - PC: Windows with WSL2 (Ansible, Docker, k3s run there).
-- Alerts: Web Push to the phone app (Telegram until #361 removes it).
+- Alerts: Web Push to the phone app, the only channel.
 
 ## Review pipeline
 Implementer (Claude) -> CI -> functional testing agent (Claude, tests only) -> independent reviewer

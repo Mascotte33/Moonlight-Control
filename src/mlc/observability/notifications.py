@@ -8,26 +8,26 @@ SAMPLE = re.compile(r"^(?P<name>[a-z_]+)\{(?P<labels>[^}]*)\}\s+(?P<value>\S+)$"
 
 
 @dataclass(frozen=True)
-class TelegramSends:
+class PhoneSends:
     total: float
     failed: float
 
 
-def telegram_sends(metrics_text: str) -> TelegramSends:
+def phone_sends(metrics_text: str) -> PhoneSends:
     totals = {
         "alertmanager_notifications_total": 0.0,
         "alertmanager_notifications_failed_total": 0.0,
     }
     for line in metrics_text.splitlines():
         match = SAMPLE.match(line.strip())
-        if match and match["name"] in totals and 'integration="telegram"' in match["labels"]:
+        if match and match["name"] in totals and 'integration="webhook"' in match["labels"]:
             totals[match["name"]] += float(match["value"])
-    return TelegramSends(
+    return PhoneSends(
         totals["alertmanager_notifications_total"],
         totals["alertmanager_notifications_failed_total"],
     )
 
 
-def read_telegram_sends(port: int) -> TelegramSends:
+def read_phone_sends(port: int) -> PhoneSends:
     with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=5) as reply:  # noqa: S310 - fixed loopback URL
-        return telegram_sends(reply.read().decode())
+        return phone_sends(reply.read().decode())

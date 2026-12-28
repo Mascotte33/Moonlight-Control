@@ -280,24 +280,24 @@ def test_grafana_password_and_agent_token_are_mounted_secrets() -> None:
     assert set(compose["secrets"]) == {
         "grafana_admin_password",
         "agent_token",
-        "telegram_bot_token",
+        "hub_alert_secret",
     }
 
 
-def test_alertmanager_gets_the_telegram_token_where_its_config_reads_it() -> None:
+def test_alertmanager_gets_the_hub_secret_where_its_config_reads_it() -> None:
     compose = load()
     template = yaml.safe_load((STACK / "alertmanager.yml").read_text())
     paths = {
-        tg["bot_token_file"]
+        hook["http_config"]["authorization"]["credentials_file"]
         for receiver in template["receivers"]
-        for tg in receiver.get("telegram_configs", [])
+        for hook in receiver.get("webhook_configs", [])
     }
     assert len(paths) == 1
     assert compose["services"]["alertmanager"]["secrets"] == [
-        {"source": "telegram_bot_token", "target": paths.pop()}
+        paths.pop().removeprefix("/run/secrets/")
     ]
-    source = compose["secrets"]["telegram_bot_token"]["file"]
-    assert source.startswith("${MLC_OBS_TELEGRAM_TOKEN_FILE:?")
+    source = compose["secrets"]["hub_alert_secret"]["file"]
+    assert source.startswith("${MLC_OBS_HUB_ALERT_SECRET_FILE:?")
 
 
 def test_env_example_names_secret_paths_outside_the_repo() -> None:
@@ -313,7 +313,7 @@ def test_env_example_names_secret_paths_outside_the_repo() -> None:
     assert {k for k, _ in pairs} >= {
         "MLC_OBS_GRAFANA_PASSWORD_FILE",
         "MLC_OBS_AGENT_TOKEN_FILE",
-        "MLC_OBS_TELEGRAM_TOKEN_FILE",
+        "MLC_OBS_HUB_ALERT_SECRET_FILE",
     }
 
 

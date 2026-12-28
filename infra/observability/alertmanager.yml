@@ -8,20 +8,16 @@ route:
   group_interval: 5m
   repeat_interval: 4h
   routes:
-    - receiver: telegram
+    - receiver: phone
       matchers:
         - severity=~"critical|warning"
 
 receivers:
   - name: drop
-  - name: telegram
-    telegram_configs:
-      - api_url: https://api.telegram.org
-        bot_token_file: /etc/alertmanager/telegram_bot_token
-        chat_id: ${MLC_TELEGRAM_CHAT_ID}
+  - name: phone
+    webhook_configs:
+      - url: ${MLC_HUB_URL}/api/alertmanager
         send_resolved: true
-        parse_mode: ""
-        message: >-
-          {{ with .Alerts.Resolved }}RESOLVED {{ $.GroupLabels.host }}: {{ range $i, $a := . }}{{ if $i }}, {{ end }}{{ $a.Labels.alertname }}{{ with $a.Labels.severity }} ({{ . }}){{ end }}{{ end }}{{ end }}
-          {{- if and .Alerts.Resolved .Alerts.Firing }}{{ "\n" }}{{ end }}
-          {{- with .Alerts.Firing }}FIRING {{ $.GroupLabels.host }}: {{ range $i, $a := . }}{{ if $i }}, {{ end }}{{ $a.Labels.alertname }}{{ with $a.Labels.severity }} ({{ . }}){{ end }}{{ end }}{{ end }}
+        http_config:
+          authorization:
+            credentials_file: /run/secrets/hub_alert_secret

@@ -140,8 +140,8 @@ def test_compose_alertmanager_mounts_a_config_alertmanager_can_load():
             continue
         config = yaml.safe_load((OBS / source).read_text())
         for receiver in config.get("receivers") or []:
-            for tg in receiver.get("telegram_configs") or []:
-                assert isinstance(tg.get("chat_id"), int), (source, tg.get("chat_id"))
+            for hook in receiver.get("webhook_configs") or []:
+                assert str(hook.get("url")).startswith("http"), (source, hook.get("url"))
 
 
 def required_compose_variables() -> set[str]:
@@ -174,10 +174,14 @@ def test_mlc_verify_render_env_produces_a_config_alertmanager_can_load(tmp_path)
     import os
     import sys
 
-    token = tmp_path / "telegram_bot_token"
-    token.write_text("0:verify")
+    token = tmp_path / "hub_alert_secret"
+    token.write_text("verify")
     out = tmp_path / "alertmanager.yml"
-    env = {**os.environ, "MLC_TELEGRAM_CHAT_ID": "1", "MLC_TELEGRAM_BOT_TOKEN_FILE": str(token)}
+    env = {
+        **os.environ,
+        "MLC_HUB_URL": "http://127.0.0.1:8090",
+        "MLC_ALERTMANAGER_HUB_SECRET_FILE": str(token),
+    }
     result = subprocess.run(  # noqa: S603 - fixed argv
         [
             sys.executable,
@@ -192,10 +196,12 @@ def test_mlc_verify_render_env_produces_a_config_alertmanager_can_load(tmp_path)
     )
     assert result.returncode == 0, result.stderr
     config = yaml.safe_load(out.read_text())
-    tgs = [tg for r in config["receivers"] for tg in r.get("telegram_configs") or []]
-    assert tgs
-    assert all(tg["chat_id"] == 1 and tg["bot_token_file"] == str(token) for tg in tgs)
+    hooks = [hook for r in config["receivers"] for hook in r.get("webhook_configs") or []]
+    assert hooks
+    for hook in hooks:
+        assert hook["url"] == "http://127.0.0.1:8090/api/alertmanager"
+        assert hook["http_config"]["authorization"]["credentials_file"] == str(token)
     body = mlc_verify_observability_source()
-    assert '"MLC_TELEGRAM_CHAT_ID": "1"' in body
+    assert '"MLC_HUB_URL": "http://127.0.0.1:8090"' in body
     assert '(secret_dir / "alertmanager.yml").chmod(0o644)' in body
     assert body.index('"alertmanager.yml").chmod(0o644)') < body.index('"up", "-d"')

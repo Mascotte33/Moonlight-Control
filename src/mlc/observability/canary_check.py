@@ -21,7 +21,7 @@ from mlc.hil.sigterm import TerminatedError, sigterm_raises
 from mlc.observability.errors import FaultSimError, RefusedError
 from mlc.observability.listeners import listener_problems
 from mlc.observability.live_mode_guard import refuse_live_env
-from mlc.observability.notifications import TelegramSends, read_telegram_sends
+from mlc.observability.notifications import PhoneSends, read_phone_sends
 from mlc.observability.prometheus_api import PrometheusApi
 from mlc.observability.repo_files import REPO, STACK, require_checkout
 from mlc.observability.waiting import wait_until
@@ -63,7 +63,7 @@ class Machine:
     run: Callable[[list[str]], subprocess.CompletedProcess[str]] = _run
     http_ok: Callable[[str], bool] = _http_ok
     prometheus: PrometheusApi = field(default_factory=lambda: PrometheusApi(PROMETHEUS))
-    sends: Callable[[], TelegramSends] = lambda: read_telegram_sends(ALERTMANAGER)
+    sends: Callable[[], PhoneSends] = lambda: read_phone_sends(ALERTMANAGER)
     live_mode: Callable[[Host, str], bool | None] = reported_live_mode
     agent_failure: Callable[[Host, str], str | None] = failed_check
     wait: Callable[[str, Callable[[], object], float], float] = wait_until
@@ -170,12 +170,10 @@ class CanaryCheck:
             raise CheckFailed(f"mlc-fault-sim exited {done.returncode}; see fault-sim.log")
         self.report.add("PASS", "fault-sim", "every simulated fault fired and resolved")
 
-    def _sends_rose(self, before: TelegramSends) -> bool:
+    def _sends_rose(self, before: PhoneSends) -> bool:
         now = self.m.sends()
         if now.failed > before.failed:
-            raise CheckFailed(
-                f"alertmanager failed {now.failed - before.failed:g} telegram send(s)"
-            )
+            raise CheckFailed(f"alertmanager failed {now.failed - before.failed:g} phone send(s)")
         return now.total > before.total
 
     def real_alert(self, worker: str) -> None:
@@ -190,9 +188,9 @@ class CanaryCheck:
             lambda: self.m.prometheus.host_alerts(worker, "firing") & BOT_DOWN_ALERTS,
             FIRE_S,
         )
-        self._wait("telegram FIRING send", lambda: self._sends_rose(before), SEND_S)
+        self._wait("phone FIRING send", lambda: self._sends_rose(before), SEND_S)
         self.report.add(
-            "PASS", "alert", f"bot-down alert fired after {fired:g} s; telegram accepted it"
+            "PASS", "alert", f"bot-down alert fired after {fired:g} s; the hub accepted it"
         )
         sent = self.m.sends()
         self.start_bot()
@@ -201,8 +199,8 @@ class CanaryCheck:
             lambda: not self.m.prometheus.host_alerts(worker, "firing") & BOT_DOWN_ALERTS,
             RESOLVE_S,
         )
-        self._wait("telegram RESOLVED send", lambda: self._sends_rose(sent), RESOLVED_SEND_S)
-        self.report.add("PASS", "resolve", "alert resolved; telegram accepted the RESOLVED message")
+        self._wait("phone RESOLVED send", lambda: self._sends_rose(sent), RESOLVED_SEND_S)
+        self.report.add("PASS", "resolve", "alert resolved; the hub accepted the RESOLVED message")
 
     def start_bot(self) -> None:
         if not self.bot_stopped:

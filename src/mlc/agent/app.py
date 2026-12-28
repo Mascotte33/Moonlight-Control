@@ -4,14 +4,10 @@ import json
 import logging
 import os
 import time
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 
-from mlc.agent.alert_sender import Sender, sender_from_env
-from mlc.agent.alert_watcher import AlertDispatcher, AlertWatcher
 from mlc.agent.auth import BearerTokenMiddleware, TokenError, load_token
 from mlc.agent.bind import BindAddressError, allowed_bind_host
 from mlc.agent.bot_socket import BotSocket
@@ -32,8 +28,6 @@ GRACEFUL_SHUTDOWN_S = 3
 
 def create_app(
     state_file: Path | None = None,
-    alert_sender: tuple[Sender, str] | None = None,
-    alert_interval_s: float = 1.0,
     *,
     token: str,
     command_endpoint: str | None = None,
@@ -64,22 +58,7 @@ def create_app(
         snap, status = read_state()
         return {"status": status, "snapshot": snap}
 
-    @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        if alert_sender is None:
-            yield
-            return
-        sender, secret = alert_sender
-        watcher = AlertWatcher(
-            read_state, AlertDispatcher(sender, secret), interval_s=alert_interval_s
-        )
-        watcher.start()
-        try:
-            yield
-        finally:
-            watcher.stop()
-
-    app = FastAPI(title="Moonlight Control agent", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Moonlight Control agent", version="0.1.0")
     app.add_middleware(BearerTokenMiddleware, token=token)
     app.include_router(command_router(BotSocket(endpoint, command_timeout_s)))
     app.include_router(logs_router(log_file))
@@ -116,14 +95,9 @@ def main() -> None:  # pragma: no cover
     except TokenError as exc:
         raise SystemExit(f"mlc-agent: {exc}") from exc
     state_file = os.environ.get("MLC_STATE_FILE")
-    try:
-        alert_sender = sender_from_env()
-    except ValueError as exc:
-        raise SystemExit(f"mlc-agent: {exc}") from exc
     logging.basicConfig(level=logging.INFO)
     app = create_app(
         Path(state_file) if state_file else None,
-        alert_sender,
         token=token,
         command_endpoint=os.environ.get("MLC_COMMAND_ENDPOINT"),
         log_file=log_file_from_env(os.environ),

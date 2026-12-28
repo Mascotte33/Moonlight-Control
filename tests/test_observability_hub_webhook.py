@@ -27,13 +27,15 @@ AM_VERSION = "0.35.1"
 AM_TARBALL = f"alertmanager-{AM_VERSION}.linux-amd64.tar.gz"
 AM_SHA256 = "626bb9ae4486e14044705a6d6a0394f2ad8e3bf40df918f18f15b3d3775aa069"
 AM_URL = f"https://github.com/prometheus/alertmanager/releases/download/v{AM_VERSION}/{AM_TARBALL}"
-CHAT_ID = "-1001234567"
-BOT_TOKEN = "424242:fake-token-for-the-local-endpoint"  # noqa: S105 - token of the local fake endpoint
+HUB_URL = "http://127.0.0.1:8090"
+SECRET = "fake-hub-secret-for-the-local-endpoint"  # noqa: S105 - secret of the local fake endpoint
 TOKEN_SHAPE = re.compile(r"(?<![0-9])[0-9]{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])")
 
 
 def render(out: Path, **env: str) -> subprocess.CompletedProcess:
-    base = {k: v for k, v in os.environ.items() if not k.startswith("MLC_TELEGRAM")}
+    base = {
+        k: v for k, v in os.environ.items() if not k.startswith(("MLC_HUB", "MLC_ALERTMANAGER"))
+    }
     return subprocess.run(  # noqa: S603 - fixed script path from the repo
         [sys.executable, str(RENDER), "--out", str(out)],
         env=base | env,
@@ -44,10 +46,10 @@ def render(out: Path, **env: str) -> subprocess.CompletedProcess:
 
 
 def secrets_dir(tmp_path: Path) -> tuple[Path, Path]:
-    token = tmp_path / "secrets" / "telegram_bot_token"
-    token.parent.mkdir()
-    token.write_text(BOT_TOKEN + "\n")
-    return token, tmp_path / "out" / "alertmanager.yml"
+    secret = tmp_path / "secrets" / "hub_alert_secret"
+    secret.parent.mkdir()
+    secret.write_text(SECRET + "\n")
+    return secret, tmp_path / "out" / "alertmanager.yml"
 
 
 @pytest.fixture(scope="session")
@@ -88,31 +90,16 @@ def free_port() -> int:
 
 
 @contextmanager
-def fake_telegram(status: int = 200):
+def fake_hub(status: int = 200):
     messages: list[dict] = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            if self.headers.get("Content-Type", "").startswith("application/json"):
-                fields = json.loads(body or b"{}")
-            else:
-                from urllib.parse import parse_qsl
-
-                fields = dict(parse_qsl(body.decode()))
-            if self.path.endswith("/sendMessage"):
-                messages.append({"path": self.path, **fields})
-            reply = {
-                "ok": status == 200,
-                "description": "Bad Request: chat not found",
-                "result": {"message_id": len(messages), "date": 0, "chat": {"id": int(CHAT_ID)}},
-            }
-            data = json.dumps(reply).encode()
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+            messages.append({"path": self.path, "auth": self.headers.get("Authorization"), **body})
             self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Length", "0")
             self.end_headers()
-            self.wfile.write(data)
 
         def log_message(self, *_):
             pass
@@ -125,6 +112,13 @@ def fake_telegram(status: int = 200):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def said(message: dict) -> list[tuple[str, str, str, str]]:
+    return sorted(
+        (a["status"], a["labels"]["host"], a["labels"]["alertname"], a["labels"]["severity"])
+        for a in message["alerts"]
+    )
 
 
 def api(port: int, path: str, body=None):
@@ -221,61 +215,80 @@ def token_hits(paths: list[Path]) -> list[str]:
     return hits
 
 
-def test_template_routes_critical_and_warning_to_telegram_grouped_by_host():
+def phone_webhook(text: str) -> dict:
+    receivers = {r["name"]: r for r in yaml.safe_load(text)["receivers"]}
+    [webhook] = receivers["phone"]["webhook_configs"]
+    return webhook
+
+
+def test_template_routes_critical_and_warning_to_the_phone_grouped_by_host():
     config = yaml.safe_load(TEMPLATE.read_text())
     route = config["route"]
     assert route["group_by"] == ["host"]
     assert route["repeat_interval"] == "4h"
     assert route["receiver"] == "drop"
     [sub] = route["routes"]
-    assert sub["receiver"] == "telegram"
+    assert sub["receiver"] == "phone"
     assert sub["matchers"] == ['severity=~"critical|warning"']
     receivers = {r["name"]: r for r in config["receivers"]}
+    assert set(receivers) == {"drop", "phone"}
     assert set(receivers["drop"]) == {"name"}
-    [tg] = receivers["telegram"]["telegram_configs"]
-    assert tg["send_resolved"] is True
-    assert tg["bot_token_file"].startswith("/etc/")
-    assert "bot_token" not in tg
-    assert tg["chat_id"] == "${MLC_TELEGRAM_CHAT_ID}"
+    assert set(receivers["phone"]) == {"name", "webhook_configs"}
+    webhook = phone_webhook(TEMPLATE.read_text())
+    assert webhook["send_resolved"] is True
+    assert webhook["url"] == "${MLC_HUB_URL}/api/alertmanager"
+    assert webhook["http_config"]["authorization"] == {
+        "credentials_file": "/run/secrets/hub_alert_secret"
+    }
 
 
-def test_render_fills_chat_id_and_never_writes_the_token(tmp_path):
-    token, out = secrets_dir(tmp_path)
-    result = render(out, MLC_TELEGRAM_CHAT_ID=CHAT_ID, MLC_TELEGRAM_BOT_TOKEN_FILE=str(token))
+@pytest.mark.parametrize("hub_url", [HUB_URL, HUB_URL + "/"])
+def test_render_fills_the_hub_url_and_never_writes_the_secret(tmp_path, hub_url):
+    secret, out = secrets_dir(tmp_path)
+    result = render(out, MLC_HUB_URL=hub_url, MLC_ALERTMANAGER_HUB_SECRET_FILE=str(secret))
     assert result.returncode == 0, result.stderr
     text = out.read_text()
-    assert BOT_TOKEN not in text + result.stdout + result.stderr
-    [tg] = yaml.safe_load(text)["receivers"][1]["telegram_configs"]
-    assert tg["chat_id"] == int(CHAT_ID)
-    assert tg["bot_token_file"] == str(token)
-    assert tg["api_url"] == "https://api.telegram.org"
+    assert SECRET not in text + result.stdout + result.stderr
+    webhook = phone_webhook(text)
+    assert webhook["url"] == f"{HUB_URL}/api/alertmanager"
+    assert webhook["http_config"]["authorization"] == {"credentials_file": str(secret)}
     assert stat.S_IMODE(out.stat().st_mode) == 0o600
 
 
-def test_render_keeps_the_default_token_path_outside_the_repo(tmp_path):
+def test_render_keeps_the_default_secret_path_outside_the_repo(tmp_path):
     out = tmp_path / "alertmanager.yml"
-    assert render(out, MLC_TELEGRAM_CHAT_ID="42").returncode == 0
-    [tg] = yaml.safe_load(out.read_text())["receivers"][1]["telegram_configs"]
-    assert tg["bot_token_file"] == "/etc/alertmanager/telegram_bot_token"  # noqa: S105 - a path, not a secret
+    assert render(out, MLC_HUB_URL=HUB_URL).returncode == 0
+    authorization = phone_webhook(out.read_text())["http_config"]["authorization"]
+    assert authorization["credentials_file"] == "/run/secrets/hub_alert_secret"
 
 
 @pytest.mark.parametrize(
     ("env", "message"),
     [
-        ({}, "MLC_TELEGRAM_CHAT_ID"),
-        ({"MLC_TELEGRAM_CHAT_ID": ""}, "MLC_TELEGRAM_CHAT_ID"),
-        ({"MLC_TELEGRAM_CHAT_ID": "0"}, "MLC_TELEGRAM_CHAT_ID"),
-        ({"MLC_TELEGRAM_CHAT_ID": "12ab"}, "MLC_TELEGRAM_CHAT_ID"),
-        ({"MLC_TELEGRAM_CHAT_ID": "1e9"}, "MLC_TELEGRAM_CHAT_ID"),
-        ({"MLC_TELEGRAM_CHAT_ID": "12\nx: 1"}, "MLC_TELEGRAM_CHAT_ID"),
-        ({"MLC_TELEGRAM_CHAT_ID": "42", "MLC_TELEGRAM_BOT_TOKEN_FILE": "token"}, "absolute"),
-        (
-            {"MLC_TELEGRAM_CHAT_ID": "42", "MLC_TELEGRAM_BOT_TOKEN_FILE": str(REPO / "token")},
-            "outside the repository",
+        ({}, "MLC_HUB_URL"),
+        *(
+            ({"MLC_HUB_URL": url}, "MLC_HUB_URL")
+            for url in (
+                "",
+                "127.0.0.1:8090",
+                "file:///etc/passwd",
+                "http://",
+                "http://127.0.0.1:0",
+                "http://127.0.0.1:abc",
+                "http://127.0.0.1:99999",
+                "http://user:pass@127.0.0.1:8090",
+                "http://127.0.0.1:8090?x=1",
+                "http://127.0.0.1:8090#x",
+                "http://127.0.0.1:8090\nx: 1",
+            )
         ),
         (
-            {"MLC_TELEGRAM_CHAT_ID": "42", "MLC_TELEGRAM_API": "file:///etc/passwd"},
-            "MLC_TELEGRAM_API",
+            {"MLC_HUB_URL": HUB_URL, "MLC_ALERTMANAGER_HUB_SECRET_FILE": "secret"},
+            "absolute",
+        ),
+        (
+            {"MLC_HUB_URL": HUB_URL, "MLC_ALERTMANAGER_HUB_SECRET_FILE": str(REPO / "secret")},
+            "outside the repository",
         ),
     ],
 )
@@ -284,43 +297,44 @@ def test_render_refuses_bad_input_and_writes_nothing(tmp_path, env, message):
     result = render(out, **env)
     assert result.returncode == 2
     assert message in result.stderr
+    assert "Traceback" not in result.stderr
+    assert "user:pass" not in result.stderr
     assert not out.exists()
 
 
 def test_render_refuses_an_output_inside_the_repo():
     out = REPO / "alertmanager.rendered.yml"
-    result = render(out, MLC_TELEGRAM_CHAT_ID="42")
+    result = render(out, MLC_HUB_URL=HUB_URL)
     assert result.returncode == 2
     assert "--out must be outside the repository" in result.stderr
     assert not out.exists()
 
 
-def inline_token_template() -> str:
+def inline_secret_template() -> str:
     template = yaml.safe_load(TEMPLATE.read_text())
-    template["receivers"][1]["telegram_configs"][0]["bot_token"] = "x"  # noqa: S105 - fake inline token the renderer must refuse
+    webhook = template["receivers"][1]["webhook_configs"][0]
+    webhook["http_config"]["authorization"]["credentials"] = "x"
     return yaml.safe_dump(template)
 
 
 @pytest.mark.parametrize(
     ("template", "message"),
     [
-        (inline_token_template(), "bot_token_file"),
+        (inline_secret_template(), "inline secret"),
         ("- a\n- b\n", "YAML mapping"),
-        ("receivers: [1, {name: x, telegram_configs: [2]}]\n", "no telegram_configs"),
+        ("receivers: [1, {name: x, webhook_configs: [2]}]\n", "no webhook_configs"),
         ("route: [unclosed\n", "not valid YAML"),
-        (TEMPLATE.read_text().replace("${MLC_TELEGRAM_CHAT_ID}", "42"), "chat_id must be"),
+        (TEMPLATE.read_text().replace("${MLC_HUB_URL}", "http://x"), "url must be"),
         (None, "cannot read template"),
         (
-            TEMPLATE.read_text().replace(
-                "/etc/alertmanager/telegram_bot_token", "secrets/telegram_bot_token"
-            ),
-            "bot_token_file must be an absolute path",
+            TEMPLATE.read_text().replace("/run/secrets/hub_alert_secret", "secrets/hub"),
+            "credentials_file must be an absolute path",
         ),
         (
             TEMPLATE.read_text().replace(
-                "bot_token_file: /etc/alertmanager/telegram_bot_token", "send_resolved: true"
+                "credentials_file: /run/secrets/hub_alert_secret", "type: Bearer"
             ),
-            "bot_token_file must be an absolute path",
+            "credentials_file must be an absolute path",
         ),
     ],
 )
@@ -331,7 +345,7 @@ def test_render_refuses_a_bad_template_and_writes_nothing(tmp_path, template, me
     out = tmp_path / "out.yml"
     result = subprocess.run(  # noqa: S603 - fixed script path from the repo
         [sys.executable, str(RENDER), "--out", str(out), "--template", str(bad)],
-        env=os.environ | {"MLC_TELEGRAM_CHAT_ID": "42"},
+        env=os.environ | {"MLC_HUB_URL": HUB_URL},
         capture_output=True,
         text=True,
         timeout=30,
@@ -345,9 +359,9 @@ def test_render_refuses_a_bad_template_and_writes_nothing(tmp_path, template, me
 def test_amtool_accepts_the_rendered_example_and_rejects_the_raw_template(
     tmp_path, alertmanager_bin
 ):
-    token, out = secrets_dir(tmp_path)
+    secret, out = secrets_dir(tmp_path)
     assert (
-        render(out, MLC_TELEGRAM_CHAT_ID=CHAT_ID, MLC_TELEGRAM_BOT_TOKEN_FILE=str(token)).returncode
+        render(out, MLC_HUB_URL=HUB_URL, MLC_ALERTMANAGER_HUB_SECRET_FILE=str(secret)).returncode
         == 0
     )
     amtool = str(alertmanager_bin / "amtool")
@@ -356,7 +370,7 @@ def test_amtool_accepts_the_rendered_example_and_rejects_the_raw_template(
     )
     assert ok.returncode == 0, ok.stdout + ok.stderr
     assert "SUCCESS" in ok.stdout
-    assert BOT_TOKEN not in ok.stdout + ok.stderr
+    assert SECRET not in ok.stdout + ok.stderr
     raw = subprocess.run(  # noqa: S603 - pinned amtool binary
         [amtool, "check-config", str(TEMPLATE)], capture_output=True, text=True, timeout=30
     )
@@ -366,13 +380,12 @@ def test_amtool_accepts_the_rendered_example_and_rejects_the_raw_template(
 def test_alertmanager_sends_one_message_per_firing_alert_one_on_resolve_none_silenced(
     tmp_path, alertmanager_bin
 ):
-    token, out = secrets_dir(tmp_path)
-    with fake_telegram() as (telegram_url, messages):
+    secret, out = secrets_dir(tmp_path)
+    with fake_hub() as (hub_url, messages):
         result = render(
             out,
-            MLC_TELEGRAM_CHAT_ID=CHAT_ID,
-            MLC_TELEGRAM_BOT_TOKEN_FILE=str(token),
-            MLC_TELEGRAM_API=telegram_url,
+            MLC_HUB_URL=hub_url,
+            MLC_ALERTMANAGER_HUB_SECRET_FILE=str(secret),
         )
         assert result.returncode == 0, result.stderr
         config = yaml.safe_load(out.read_text())
@@ -392,7 +405,7 @@ def test_alertmanager_sends_one_message_per_firing_alert_one_on_resolve_none_sil
                     "startsAt": now.isoformat(),
                     "endsAt": (now + timedelta(hours=1)).isoformat(),
                     "createdBy": "test",
-                    "comment": "silenced alert must not reach Telegram",
+                    "comment": "silenced alert must not reach the hub",
                 },
             )
             api(
@@ -408,14 +421,10 @@ def test_alertmanager_sends_one_message_per_firing_alert_one_on_resolve_none_sil
             wait_for("two firing messages", lambda: len(messages) >= 2)
             time.sleep(4)
             assert len(messages) == 2, (messages, log.read_text()[-2000:])
-            texts = sorted(m["text"] for m in messages)
-            assert texts == [
-                "FIRING worker-1: BotDown (critical)",
-                "FIRING worker-2: DiskFull (warning)",
+            assert sorted(said(m) for m in messages) == [
+                [("firing", "worker-1", "BotDown", "critical")],
+                [("firing", "worker-2", "DiskFull", "warning")],
             ]
-            for m in messages:
-                assert m["path"] == f"/bot{BOT_TOKEN}/sendMessage"
-                assert str(m["chat_id"]) == CHAT_ID
 
             api(
                 port,
@@ -425,29 +434,22 @@ def test_alertmanager_sends_one_message_per_firing_alert_one_on_resolve_none_sil
             wait_for("the resolved message", lambda: len(messages) >= 3)
             time.sleep(4)
             assert len(messages) == 3, messages
-            assert messages[2]["text"] == "RESOLVED worker-1: BotDown (critical)"
-            assert all(
-                "worker-3" not in m["text"] and "worker-4" not in m["text"] for m in messages
-            )
-            assert BOT_TOKEN not in log.read_text()
+            assert said(messages[2]) == [("resolved", "worker-1", "BotDown", "critical")]
+            for m in messages:
+                assert m["path"] == "/api/alertmanager"
+                assert m["auth"] == f"Bearer {SECRET}"
+            assert SECRET not in log.read_text()
 
 
-def assert_no_token(text: str) -> None:
-    secret = BOT_TOKEN.split(":", 1)[1]
-    forms = [BOT_TOKEN, secret, BOT_TOKEN.replace(":", "%3a"), BOT_TOKEN.replace(":", "%3A")]
-    assert [form for form in forms if form in text] == [], text[-2000:]
-
-
-@pytest.mark.parametrize("failure", ["http-400", "connection-refused"])
-def test_a_failing_telegram_never_puts_the_token_in_the_log(tmp_path, alertmanager_bin, failure):
-    token, out = secrets_dir(tmp_path)
-    with fake_telegram(status=400) as (telegram_url, messages):
+@pytest.mark.parametrize("failure", ["http-400", "http-503", "connection-refused"])
+def test_a_failing_hub_never_puts_the_secret_in_the_log(tmp_path, alertmanager_bin, failure):
+    secret, out = secrets_dir(tmp_path)
+    with fake_hub(status=400 if failure == "http-400" else 503) as (hub_url, messages):
         if failure == "connection-refused":
-            telegram_url = f"http://127.0.0.1:{free_port()}"
+            hub_url = f"http://127.0.0.1:{free_port()}"
         env = {
-            "MLC_TELEGRAM_CHAT_ID": CHAT_ID,
-            "MLC_TELEGRAM_BOT_TOKEN_FILE": str(token),
-            "MLC_TELEGRAM_API": telegram_url,
+            "MLC_HUB_URL": hub_url,
+            "MLC_ALERTMANAGER_HUB_SECRET_FILE": str(secret),
         }
         assert render(out, **env).returncode == 0
         config = yaml.safe_load(out.read_text())
@@ -458,17 +460,18 @@ def test_a_failing_telegram_never_puts_the_token_in_the_log(tmp_path, alertmanag
         with running_alertmanager(alertmanager_bin, out, storage) as (port, log):
             api(port, "/api/v2/alerts", [alert("BotDown", "worker-1", "critical")])
             wait_for(
-                "a failed notify in the log", lambda: "Notify attempt failed" in log.read_text()
+                "a failed notify in the log",
+                lambda: re.search("Notify (attempt|for alerts) failed", log.read_text()),
             )
             text = log.read_text()
-    assert messages if failure == "http-400" else not messages
-    assert_no_token(text)
+    assert bool(messages) == failure.startswith("http")
+    assert SECRET not in text
 
 
 def test_alertmanager_listens_only_on_loopback(tmp_path, alertmanager_bin):
-    token, out = secrets_dir(tmp_path)
+    secret, out = secrets_dir(tmp_path)
     assert (
-        render(out, MLC_TELEGRAM_CHAT_ID=CHAT_ID, MLC_TELEGRAM_BOT_TOKEN_FILE=str(token)).returncode
+        render(out, MLC_HUB_URL=HUB_URL, MLC_ALERTMANAGER_HUB_SECRET_FILE=str(secret)).returncode
         == 0
     )
     storage = tmp_path / "data"
@@ -480,7 +483,7 @@ def test_alertmanager_listens_only_on_loopback(tmp_path, alertmanager_bin):
         assert ":9094" not in text
 
 
-def test_no_telegram_token_shaped_string_in_the_repo():
+def test_no_chat_bot_token_shaped_string_in_the_repo():
     assert token_hits(tracked_files()) == []
 
 
@@ -488,6 +491,6 @@ def test_token_scan_catches_a_planted_token(tmp_path):
     planted = tmp_path / "leak.env"
     planted.write_text("TOKEN=" + "1234567890" + ":" + "A" * 20 + "b_c-" + "Z" * 11 + "\n")
     harmless = tmp_path / "ok.txt"
-    harmless.write_text(BOT_TOKEN + " 12345678901:" + "A" * 35 + "\n")
+    harmless.write_text("424242:fake-token 12345678901:" + "A" * 35 + "\n")
     assert len(token_hits([planted])) == 1
     assert token_hits([harmless]) == []
