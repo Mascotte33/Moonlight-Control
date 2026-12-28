@@ -12,6 +12,7 @@ dependencies = [
     "websockets>=13",
     "mss>=10.2",
     "pyyaml>=6",
+    "httpx>=0.27",
 ]
 
 [dependency-groups]
@@ -36,6 +37,7 @@ mlc-power = "mlc.power.cli:main"
 mlc-deploy = "mlc.deploy.cli:main"
 mlc-fault-sim = "mlc.observability.fault_sim:main"
 mlc-canary-check = "mlc.observability.canary_check:main"
+mlc-hub = "mlc.hub.app:main"
 
 [build-system]
 requires = ["hatchling"]
