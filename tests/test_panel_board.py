@@ -140,3 +140,22 @@ def test_render_board_runs_on_stub_dom():
         "err2": "Board unavailable: boom",
         "n2": 0,
     }
+
+
+@pwsh
+def test_board_merges_every_page():
+    pages = []
+    for number, more in ((1, True), (365, False)):
+        page = json.loads(json.dumps(GRAPHQL))
+        items = page["data"]["node"]["items"]
+        items["nodes"] = [{"status": {"name": "Todo"}, "content": {"number": number}}]
+        items["pageInfo"] = {"hasNextPage": more}
+        pages.append(page)
+    board = board_from(pages)
+    assert [i["number"] for i in board["columns"][0]["items"]] == [1, 365]
+    assert board["error"] == ""
+
+
+def test_phase_cards_are_above_the_tabs():
+    html = (AGENTS / "panel.html").read_text(encoding="utf-8")
+    assert html.index('id="phase-pct"') < html.index('id="all-pct"') < html.index('role="tablist"')

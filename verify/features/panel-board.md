@@ -6,7 +6,7 @@ The owner sees the GitHub project board (Status columns and their cards) in the 
 
 - `board-columns` every Status column is shown with its cards (number, title link, labels, agents); empty columns read "Empty".
 - `board-agents` each card lists the agents on it: a running builder by issue number, tester and reviewer by the PR branch `claude/issue-N`; states working, waiting, ok, fail. Done shows 5 cards and "+N more"; all columns fit the page width; the Board tab uses the full window width with roomy cards.
-- `board-error` when the board call fails the snapshot still builds, the board is empty and the tab shows "Board unavailable: <reason>".
+- `board-error` when the board call fails the snapshot still builds and the tab shows "Board unavailable: <reason>" above the last good board, or above nothing when there is none.
 - `panel-stale` when a GitHub read fails, `write-panel.ps1` keeps the last good `panel-data.js` and `status.json`, adds `stale` (reason, since) and the panel shows a red banner "data from HH:MM, GitHub unreachable: <reason>"; the next good run clears it.
 
 ## How to get to it (user POV)
@@ -31,4 +31,4 @@ Preconditions:
 - Issues, PRs, merged PRs, checks and milestones are read through REST (`gh api repos/{owner}/{repo}/...`); only the board is GraphQL. PR checks count check runs only, not commit statuses; the stale reason carries the first line of gh stderr. Stale data never replaces good data with empty data.
 - The board comes from `get-board.ps1` (GraphQL on project `PVT_kwHOBhKdj84BtT28`); `status-snapshot.ps1` falls back to "Board not loaded".
 - Items with no Status land in a "No Status" column; draft items without an issue or PR are skipped.
-- Only the first 100 board items are read; past that the tab shows "Board unavailable: showing first 100 items" above the columns.
+- `get-board.ps1` reads every page of board items (`gh api graphql --paginate --slurp`); `board-snapshot.ps1` accepts one page or a list of pages.

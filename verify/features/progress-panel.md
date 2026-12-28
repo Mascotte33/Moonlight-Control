@@ -11,6 +11,7 @@ proof for each, and what each merged PR made work.
   with the `verdict.py` line grammar: only a `FUNCTIONAL-TEST:` at a line start counts, quoted text does not.
 - `panel-verdicts` the status panel's tester and reviewer columns come from `verdict.py` for the PR head
   (trusted author, SHA marker); `INVALID` marks an unknown value and is listed as a reason on the PR.
+- `phase-cards` the current phase and whole project cards sit above the tabs, so every tab shows them; all phases are on the first tab, "Phases and agents".
 - `progress-empty` with no evidence and no PRs the tab still renders.
 - `panel-server` the every-minute panel task starts the local server when port 8765 is dead, so the page survives a restart.
 - `handoff-file` the same task writes `HANDOFF.md` (gitignored, repo root): phase, work in progress, PRs, queue and the
