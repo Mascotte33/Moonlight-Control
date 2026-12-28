@@ -40,3 +40,5 @@ Preconditions:
 
 - E-STOP leaves the bot stopped; launch again before a second run.
 - The app files need no token and hold no secrets; every `/api/` path needs the hub token.
+- Playwright's `page.route` never sees `sw.js` or a script the service worker fetches. A test that holds
+  or aborts an app script must open the page with service workers blocked (`WITHOUT_SW` in the e2e tests).

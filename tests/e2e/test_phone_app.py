@@ -19,6 +19,7 @@ WAIT_MS = 15_000
 STALE_MS = 25_000
 NAME = "bot/a & b"
 PHONE = {"width": 375, "height": 812}
+WITHOUT_SW = pytest.mark.parametrize("phone_page", ["block"], indirect=True)
 
 
 @dataclass
@@ -64,10 +65,15 @@ def phone_hub(firmware_stack, tmp_path):
 
 
 @pytest.fixture
-def phone_page():
+def phone_page(request):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--ignore-certificate-errors"])
-        context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
+        context = browser.new_context(
+            viewport=PHONE,
+            is_mobile=True,
+            has_touch=True,
+            service_workers=getattr(request, "param", "allow"),
+        )
         page = context.new_page()
         page.problems = []
         page.on("pageerror", lambda error: page.problems.append(str(error)))
@@ -84,6 +90,12 @@ def connect(page, phone):
     page.fill("#token", phone.token)
     page.tap("#login button")
     expect(page.locator("#fleet .card")).to_have_count(2, timeout=WAIT_MS)
+
+
+def connect_without_sw(page, phone):
+    connect(page, phone)
+    count = page.evaluate("navigator.serviceWorker.getRegistrations().then((all) => all.length)")
+    assert count == 0, "a service worker can fetch scripts that page.route never sees"
 
 
 def card(page, index=0):
@@ -277,8 +289,7 @@ def test_a_worker_reported_live_is_marked_live(phone_hub, phone_page):
 
 
 def open_with_estop_script_held(page, phone):
-    page.route("**/sw.js", lambda route: route.abort())
-    connect(page, phone)
+    connect_without_sw(page, phone)
     held = []
     page.route("**/shared/estop.js", lambda route: held.append(route))
     page.goto(f"{phone.url}/app/worker.html?worker=bot%2Fa%20%26%20b", wait_until="commit")
@@ -290,6 +301,7 @@ def open_with_estop_script_held(page, phone):
     return held
 
 
+@WITHOUT_SW
 def test_an_early_estop_tap_is_kept_and_sent_once(phone_hub, phone_page):
     held = open_with_estop_script_held(phone_page, phone_hub)
     sent = []
@@ -308,6 +320,7 @@ def test_an_early_estop_tap_is_kept_and_sent_once(phone_hub, phone_page):
     assert len(sent) == 1
 
 
+@WITHOUT_SW
 @pytest.mark.parametrize("tap_first", [True, False])
 def test_estop_says_failed_when_its_script_cannot_load(phone_hub, phone_page, tap_first):
     held = open_with_estop_script_held(phone_page, phone_hub)
@@ -321,10 +334,32 @@ def test_estop_says_failed_when_its_script_cannot_load(phone_hub, phone_page, ta
     expect(phone_page.locator("#estop-status")).to_contain_text("nothing was sent")
 
 
+def test_estop_says_failed_when_the_service_worker_cannot_get_its_script(phone_hub, phone_page):
+    open_worker(phone_page, phone_hub)
+    phone_page.evaluate("navigator.serviceWorker.ready.then(() => null)")
+    phone_page.reload()
+    assert phone_page.evaluate("navigator.serviceWorker.controller !== null")
+    expect(phone_page.locator("#estop-status")).to_have_text("Ready")
+    phone_hub.hub.kill()
+    phone_hub.hub.wait()
+    assert phone_page.evaluate(
+        "caches.open('mlc-phone-shell').then((cache) => cache.delete('/app/shared/estop.js'))"
+    )
+    session = phone_page.context.new_cdp_session(phone_page)
+    session.send("Network.enable")
+    session.send("Network.setCacheDisabled", {"cacheDisabled": True})
+    phone_page.reload(wait_until="commit")
+    expect(phone_page.locator("#estop-bar")).to_have_attribute(
+        "data-outcome", "failed", timeout=WAIT_MS
+    )
+    phone_page.tap("#estop")
+    expect(phone_page.locator("#estop-status")).to_contain_text("nothing was sent")
+
+
+@WITHOUT_SW
 @pytest.mark.parametrize("script", ["shared/early_estop.js", "shared/estop.js"])
 def test_estop_never_says_ready_before_its_script_runs(phone_hub, phone_page, script):
-    phone_page.route("**/sw.js", lambda route: route.abort())
-    connect(phone_page, phone_hub)
+    connect_without_sw(phone_page, phone_hub)
     phone_page.route(f"**/{script}", lambda route: route.abort())
     phone_page.goto(f"{phone_hub.url}/app/worker.html?worker=bot%2Fa%20%26%20b")
     expect(phone_page.locator("#card")).to_have_attribute("data-kind", "running", timeout=WAIT_MS)

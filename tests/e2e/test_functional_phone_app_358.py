@@ -9,8 +9,10 @@ from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
     NAME,
     STALE_MS,
     WAIT_MS,
+    WITHOUT_SW,
     card,
     connect,
+    connect_without_sw,
     open_with_estop_script_held,
     open_worker,
     phone_hub,
@@ -150,9 +152,9 @@ def test_no_reading_that_is_old_missing_or_odd_is_ever_running(phone_hub, phone_
         assert shown["live"] is None, (row, waited, shown)
 
 
+@WITHOUT_SW
 def test_an_estop_that_looks_ready_never_ignores_a_tap_while_scripts_load(phone_hub, phone_page):  # noqa: F811
-    phone_page.route("**/sw.js", lambda route: route.abort())
-    connect(phone_page, phone_hub)
+    connect_without_sw(phone_page, phone_hub)
     held = []
     phone_page.route("**/shared/estop.js", lambda route: held.append(route))
     before = len(released(phone_hub.bots))
@@ -175,6 +177,7 @@ def test_an_estop_that_looks_ready_never_ignores_a_tap_while_scripts_load(phone_
     wait_released(phone_hub.bots, before + 1)
 
 
+@WITHOUT_SW
 def test_an_early_tap_sent_to_a_frozen_bot_is_failed_then_the_retry_releases(phone_hub, phone_page):  # noqa: F811
     stack = phone_hub.bots
     held = open_with_estop_script_held(phone_page, phone_hub)
@@ -196,6 +199,7 @@ def test_an_early_tap_sent_to_a_frozen_bot_is_failed_then_the_retry_releases(pho
     wait_for(lambda: bot_state(stack) == "stopped", "bot never reached stopped")
 
 
+@WITHOUT_SW
 def test_an_early_tap_without_the_relay_script_is_never_confirmed(phone_hub, phone_page):  # noqa: F811
     phone_page.route("**/app/relay.js", lambda route: route.abort())
     held = open_with_estop_script_held(phone_page, phone_hub)
