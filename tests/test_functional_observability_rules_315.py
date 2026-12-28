@@ -179,7 +179,7 @@ def test_mlc_verify_render_env_produces_a_config_alertmanager_can_load(tmp_path)
     out = tmp_path / "alertmanager.yml"
     env = {
         **os.environ,
-        "MLC_HUB_URL": "http://127.0.0.1:8090",
+        "MLC_HUB_URL": "http://hub-relay:8788",
         "MLC_ALERTMANAGER_HUB_SECRET_FILE": str(token),
     }
     result = subprocess.run(  # noqa: S603 - fixed argv
@@ -199,9 +199,9 @@ def test_mlc_verify_render_env_produces_a_config_alertmanager_can_load(tmp_path)
     hooks = [hook for r in config["receivers"] for hook in r.get("webhook_configs") or []]
     assert hooks
     for hook in hooks:
-        assert hook["url"] == "http://127.0.0.1:8090/api/alertmanager"
+        assert hook["url"] == "http://hub-relay:8788/api/alertmanager"
         assert hook["http_config"]["authorization"]["credentials_file"] == str(token)
     body = mlc_verify_observability_source()
-    assert '"MLC_HUB_URL": "http://127.0.0.1:8090"' in body
+    assert '"MLC_HUB_URL": "http://hub-relay:8788"' in body
     assert '(secret_dir / "alertmanager.yml").chmod(0o644)' in body
     assert body.index('"alertmanager.yml").chmod(0o644)') < body.index('"up", "-d"')
