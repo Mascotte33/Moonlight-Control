@@ -89,15 +89,24 @@ def test_failing_task_install_is_logged_and_the_run_goes_on(stack):
     assert len(stale(inbox)) == 1
 
 
-@pytest.mark.parametrize("present", [False, True], ids=["missing", "present"])
-def test_ensure_installs_the_token_task_only_when_missing(tmp_path, present):
+@pytest.mark.parametrize(
+    ("present", "execute", "expected"),
+    [
+        (False, "wscript.exe", ["tokens"]),
+        (True, "wscript.exe", []),
+        (True, r"C:\WINDOWS\System32\wscript.exe", []),
+        (True, "powershell.exe", ["panel", "postman", "tokens", "wsl", "watchdog"]),
+    ],
+    ids=["missing", "present", "present-full-path", "other-program"],
+)
+def test_ensure_installs_only_missing_or_wrong_tasks(tmp_path, present, execute, expected):
     shutil.copy(AGENTS / "ensure-agent-tasks.ps1", tmp_path)
     for name in ("panel", "postman", "tokens", "wsl", "watchdog"):
         (tmp_path / f"install-{name}-task.ps1").write_text(
             f"Add-Content '{tmp_path / 'installed.txt'}' '{name}'\n"
         )
     action = (
-        "[pscustomobject]@{ Actions = @([pscustomobject]@{ Execute = 'wscript.exe'; "
+        f"[pscustomobject]@{{ Actions = @([pscustomobject]@{{ Execute = '{execute}'; "
         "Arguments = 'write-panel.ps1 postman.ps1 run-tokens.ps1 keep-wsl.ps1 watchdog.ps1' }) }"
     )
     hidden = "$true" if present else "($TaskName -ne 'Moonlight Control Token Export')"
@@ -113,6 +122,4 @@ def test_ensure_installs_the_token_task_only_when_missing(tmp_path, present):
         [PWSH, "-NoProfile", "-Command", command], check=True, capture_output=True, timeout=60
     )
     installed = tmp_path / "installed.txt"
-    assert (installed.read_text().split() if installed.exists() else []) == (
-        [] if present else ["tokens"]
-    )
+    assert (installed.read_text().split() if installed.exists() else []) == expected

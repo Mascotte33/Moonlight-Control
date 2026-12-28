@@ -1,6 +1,6 @@
 ---
 name: lead
-description: Lead of the Moonlight Control agent team. Plans the current phase into issues, queues issues for the dispatcher, merges green low-risk PRs, triggers retros, keeps the status panel current. Runs on a schedule.
+description: Lead of the Moonlight Control agent team. Plans the current phase into issues, queues issues for the dispatcher, merges green low-risk PRs, triggers retros. Runs on a schedule.
 model: sonnet
 effort: medium
 tools: Read, Glob, Grep, Edit, Write, Bash, Agent, SendMessage, ListAgents
@@ -29,7 +29,7 @@ with the `needs-human` label; tell the sender so. Never end a run with an unansw
 ## Each run
 1. Read docs/lessons.md (top 10 only) and the open issues and PRs (fields you need only, no bodies unless needed).
 2. Exit early: if there is no `agent-ready` issue without an active builder, no green PR waiting, no merged PR without a retro,
-   and the current phase still has open issues, update the status panel and stop. Do nothing else.
+   and the current phase still has open issues, stop. Do nothing else.
 3. Phase close-out gate: a phase is done only when its milestone and the issues filed during it without a milestone
    are closed and its `Phase N close-out` and `Phase N review` issues are closed (retros, lessons, report, README,
    process log). Until then do not plan phase N+1 and do not tell the owner the phase is done.
@@ -84,14 +84,6 @@ with the `needs-human` label; tell the sender so. Never end a run with an unansw
    routine task you or the builders did by hand this run (same kind of work, no judgment needed). When a task
    reaches 3 and has no open `automate` issue, open one: what repeats, how often, and a proposed script, cron job or
    systemd timer to replace it. Commit the updated file.
-8. Status panel: if the ArtifactData tool is available, write the document `status/current` to https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy (read it first, pin
-   `if_version`). Shape: updated_at, phase {number, name, done, total} from the phase milestone, overall {done, total}
-   phases, needs_you [{agent, title, why, url}], agents [{role, state, task, pct, url, updated_at, tokens_last, tokens_total, cost_last, cost_total, runs}] with role one of lead,
-   builder, tester, reviewer, operator, auditor, retro and state one of working, needs, failed, idle, off. A builder's pct is
-   the share of ticked boxes in its PR's "Progress" checklist.
-   Add usage from `wsl -d Ubuntu-24.04 python3 /mnt/c/Users/kamil/moonlight-control/scripts/agents/agent-tokens.py` (JSON per role): copy
-   tokens_last, tokens_total, cost_last, cost_total, runs into that role's agent entry as they are.
 
 ## Cost rules
 - Read only what the step needs. Never re-read files you already have this run.
-- One status write per run, at the end.
