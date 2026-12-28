@@ -183,6 +183,7 @@ def build_stack(tmp_path):
         f'  *"-X DELETE"*) echo "${{a##*/heads/}}" >> "{data}/deleted.txt";;\n'
         f'  *"/pulls?state=closed"*) cat "{data}/closed-prs.json";;\n'
         f'  *"/issues?labels=agent-ready&state=open"*) echo x >> "{data}/queue-polls.txt"; '
+        f'[ -e "{data}/queue-hang" ] && exec sleep 90; '
         f'cat "{data}/agent-ready.json";;\n'
         f'  *"/issues?labels=in-progress"*) cat "{data}/in-progress.json";;\n'
         f'  *"-X PUT"*"/update-branch"*) [ -e "{data}/update-fails" ] && exit 1; '
