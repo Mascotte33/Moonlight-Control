@@ -16,5 +16,5 @@ description: Weekly self-audit. Reviews the whole codebase against the risk regi
    prevention is now a test can be archived to the bottom.
 5. Skills: update functional-test with any new failure scenario that escaped before.
 6. Dependencies: list outdated packages; open an issue for any with security fixes.
-7. Report the outcome in the weekly session; the Lead shows it on the status panel.
+7. Report the outcome in the weekly session.
 Never weaken tests, hard rules or safety checks.
