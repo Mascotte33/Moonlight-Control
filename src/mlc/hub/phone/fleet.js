@@ -62,6 +62,7 @@
   node("forget").addEventListener("click", async () => {
     feed.stop();
     node("forget").disabled = true;
+    localStorage.removeItem(phoneToken.KEY);
     await phonePush.forget();
     node("forget").disabled = false;
     phoneToken.forget();
