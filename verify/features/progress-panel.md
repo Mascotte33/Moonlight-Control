@@ -12,6 +12,9 @@ proof for each, and what each merged PR made work.
 - `panel-verdicts` the status panel's tester and reviewer columns come from `verdict.py` for the PR head
   (trusted author, SHA marker); `INVALID` marks an unknown value and is listed as a reason on the PR.
 - `progress-empty` with no evidence and no PRs the tab still renders.
+- `panel-server` the every-minute panel task starts the local server when port 8765 is dead, so the page survives a restart.
+- `handoff-file` the same task writes `HANDOFF.md` (gitignored, repo root): phase, work in progress, PRs, queue and the
+  last session's notes from `%LOCALAPPDATA%\moonlight-control\handoff-notes.md`, for any AI that takes over.
 
 ## How to get to it (user POV)
 
@@ -29,6 +32,9 @@ Preconditions:
   `<cache>/pr-<n>/<run_id>/` and add `<cache>/pr-<n>/artifact.json` with `{"id": 1, "pr": <n>, "created_at": "<iso>"}`.
   Run `mlc-verify panel <cache> progress-evidence`. Agent health shows `GET /health` and its response.
 - **Data only.** Run `uv run python scripts/agents/progress-snapshot.py <cache>`; the JSON holds `features` and `timeline`.
+
+- **Server and handoff.** With nothing on port 8765, run `scripts/agents/write-panel.ps1` on the PC. `/panel.html` returns
+  200 and `HANDOFF.md` carries the current time.
 
 ## Gotchas
 

@@ -10,3 +10,5 @@ dist/
 .verify-evidence/
 .ansible/
 .collections/
+HANDOFF.md
+HANDOFF.md.tmp
