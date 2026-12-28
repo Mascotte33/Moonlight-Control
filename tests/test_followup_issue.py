@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
 
 SPEC = importlib.util.spec_from_file_location(
@@ -56,8 +57,10 @@ def test_issue_opened_once_with_agent_ready(monkeypatch):
         if argv[0] == "api":
             return "[" + json.dumps(comment(REVIEW)) + "]"
         if argv[:2] == ("issue", "list"):
-            return (
-                "[]" if sum(c[:2] == ("issue", "create") for c in calls) == 0 else '[{"number": 1}]'
+            assert "--search" not in argv
+            assert argv[argv.index("--state") + 1] == "all"
+            return json.dumps(
+                [{"body": None}] + [{"body": c[-1]} for c in calls if c[:2] == ("issue", "create")]
             )
         return ""
 
@@ -191,3 +194,17 @@ def test_issue_lists_findings_of_a_carried_over_review(monkeypatch):
     created = next(c for c in calls if c[:2] == ("issue", "create"))
     assert "scripts/x.py:3" in created[-1]
     assert f"head {new}" in created[-1]
+
+
+def test_gh_error_text_is_not_swallowed(monkeypatch):
+    seen = {}
+
+    def fake_run(argv, **options):
+        seen.update(options)
+        return subprocess.CompletedProcess(argv, 0, stdout="[]")
+
+    monkeypatch.setattr(followup.subprocess, "run", fake_run)
+    assert followup.gh("issue", "list") == "[]"
+    assert seen["check"] is True
+    assert not seen.get("capture_output")
+    assert seen.get("stderr") is None
