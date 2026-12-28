@@ -11,6 +11,7 @@ from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
     WAIT_MS,
     card,
     connect,
+    open_with_estop_script_held,
     open_worker,
     phone_hub,
     phone_page,
@@ -170,5 +171,57 @@ def test_an_estop_that_looks_ready_never_ignores_a_tap_while_scripts_load(phone_
     if not offered:
         expect(button).to_be_enabled(timeout=WAIT_MS)
         phone_page.tap("#estop")
+    estop_is(phone_page, "confirmed")
+    wait_released(phone_hub.bots, before + 1)
+
+
+def test_an_early_tap_sent_to_a_frozen_bot_is_failed_then_the_retry_releases(phone_hub, phone_page):  # noqa: F811
+    stack = phone_hub.bots
+    held = open_with_estop_script_held(phone_page, phone_hub)
+    before = len(released(stack))
+    stack.bot.send_signal(signal.SIGSTOP)
+    try:
+        phone_page.tap("#estop", no_wait_after=True)
+        expect(phone_page.locator("#estop-status")).to_contain_text("not sent yet")
+        expect(phone_page.locator("#estop-retry")).to_be_hidden()
+        held[0].continue_()
+        estop_is(phone_page, "failed")
+        expect(phone_page.locator("#estop-retry")).to_be_visible()
+        assert len(released(stack)) == before
+    finally:
+        stack.bot.send_signal(signal.SIGCONT)
+    phone_page.tap("#estop-retry")
+    estop_is(phone_page, "confirmed")
+    wait_released(stack, before + 1)
+    wait_for(lambda: bot_state(stack) == "stopped", "bot never reached stopped")
+
+
+def test_an_early_tap_without_the_relay_script_is_never_confirmed(phone_hub, phone_page):  # noqa: F811
+    phone_page.route("**/app/relay.js", lambda route: route.abort())
+    held = open_with_estop_script_held(phone_page, phone_hub)
+    before = len(released(phone_hub.bots))
+    phone_page.tap("#estop", no_wait_after=True)
+    held[0].continue_()
+    estop_is(phone_page, "failed")
+    expect(phone_page.locator("#estop-status")).to_contain_text("E-STOP FAILED")
+    phone_page.tap("#estop")
+    estop_is(phone_page, "failed")
+    assert len(released(phone_hub.bots)) == before
+    phone_page.problems.clear()
+
+
+def test_a_tap_on_the_cached_page_while_the_hub_is_slow_still_releases(phone_hub, phone_page):  # noqa: F811
+    open_worker(phone_page, phone_hub)
+    phone_page.evaluate("navigator.serviceWorker.ready.then(() => null)")
+    phone_page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=WAIT_MS)
+    before = len(released(phone_hub.bots))
+    phone_hub.hub.send_signal(signal.SIGSTOP)
+    try:
+        phone_page.reload(wait_until="commit")
+        phone_page.tap("#estop", no_wait_after=True)
+        estop_is(phone_page, "sending")
+        assert len(released(phone_hub.bots)) == before
+    finally:
+        phone_hub.hub.send_signal(signal.SIGCONT)
     estop_is(phone_page, "confirmed")
     wait_released(phone_hub.bots, before + 1)
