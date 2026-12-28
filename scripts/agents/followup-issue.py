@@ -14,6 +14,7 @@ INLINE = re.compile(
     re.I,
 )
 SAFETY_PATH = re.compile(r"firmware|input|auth|network|contract|ansible|socket|estop", re.I)
+CARRIED = re.compile(r"^REVIEW:.*\(carried over from ([0-9a-f]{40})\b", re.M)
 ITEM = re.compile(r"^\s*(?:\d+\.|[-*])\s+(\S.*)$")
 OTHER_SECTION = re.compile(r"^\s*(?:#+\s|\**BLOCKING\b)", re.I)
 
@@ -57,6 +58,15 @@ def review_body(comments, head):
     return found
 
 
+def original_review(comments, head):
+    seen = set()
+    body = review_body(comments, head)
+    while body and (carried := CARRIED.search(body)) and carried[1] not in seen:
+        seen.add(carried[1])
+        body = review_body(comments, carried[1])
+    return body
+
+
 def gh(*argv):
     done = subprocess.run(  # noqa: S603 - fixed gh argv, no shell
         ["gh", *argv],  # noqa: S607
@@ -79,7 +89,7 @@ def main(pr, head):
     comments = read_comments(
         gh("api", "--paginate", f"repos/{{owner}}/{{repo}}/issues/{pr}/comments")
     )
-    body = review_body(comments, head)
+    body = original_review(comments, head)
     items = non_blocking_items(body) if body else []
     if not items:
         return
