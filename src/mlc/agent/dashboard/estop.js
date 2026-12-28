@@ -28,7 +28,7 @@
     let status;
     let body = null;
     try {
-      const reply = await fetch(window.mlcPath ? window.mlcPath("/command") : "/command", {
+      const reply = await fetch("/command", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY) || ""}`,
