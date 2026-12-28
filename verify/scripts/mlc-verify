@@ -853,6 +853,95 @@ def fault_sim(name: str, faults: list[str]) -> None:
     sys.exit(result.returncode)
 
 
+def hub_fleet(port: int, auth: str = "") -> tuple[int, dict]:
+    status, body = http_reply(f"http://127.0.0.1:{port}/api/fleet", auth=auth)
+    try:
+        workers = {w["name"]: w for w in json.loads(body)["workers"]} if status == 200 else {}
+    except (ValueError, KeyError, TypeError):
+        workers = {}
+    return status, workers
+
+
+def hub_wait(port: int, auth: str, wanted: dict, timeout: float = 30) -> dict:
+    deadline = time.monotonic() + timeout
+    workers: dict = {}
+    while time.monotonic() < deadline:
+        status, workers = hub_fleet(port, auth)
+        if status == 200 and {n: w["status"] for n, w in workers.items()} == wanted:
+            return workers
+        time.sleep(0.3)
+    return workers
+
+
+def hub(name: str) -> None:
+    m = meta()
+    rd = run_dir()
+    work = rd / "hub-worker-b"
+    work.mkdir(exist_ok=True)
+    port_b, hub_port = free_port(), free_port()
+    token_file = rd / "hub.token"
+    token_file.touch(mode=0o600)
+    token_file.write_text(secrets.token_urlsafe(32))
+    hub_token = token_file.read_text()
+    targets = rd / "hub-agents.json"
+    targets.write_text(json.dumps([{"targets": [f"127.0.0.1:{m['port']}"], "labels": {"worker": "worker-a"}},
+                                   {"targets": [f"127.0.0.1:{port_b}"], "labels": {"worker": "worker-b"}}]))
+    env = {**os.environ, "MLC_TOKEN": token(m), "MLC_BIND": "127.0.0.1"}
+    env_b = {**env, "MLC_PORT": str(port_b), "MLC_STATE_FILE": str(work / "state.json"),
+             "MLC_COMMAND_ENDPOINT": f"ipc://{work}/command", "MLC_LOG_FILE": str(work / "bot.log")}
+    env_hub = {**env, "MLC_HUB_BIND": "127.0.0.1", "MLC_HUB_PORT": str(hub_port), "MLC_HUB_TOKEN_FILE": str(token_file),
+               "MLC_HUB_TARGETS": str(targets), "MLC_HUB_AGENT_TIMEOUT": "1"}
+    uv = ["uv", "run", "--quiet"]
+    pids = [
+        spawn([*uv, "mlc-fake-bot", "--scenario", "hunt", "--rate", "10", "--state-endpoint", f"ipc://{work}/telemetry",
+               "--command-endpoint", f"ipc://{work}/command", "--state-file", str(work / "state.json")],
+              work / "bot.out", env_b),
+        spawn([*uv, "mlc-agent"], work / "agent.out", env_b),
+        spawn([*uv, "mlc-hub"], rd / "hub.out", env_hub),
+    ]
+    auth = f"Bearer {hub_token}"
+    try:
+        both = hub_wait(hub_port, auth, {"worker-a": "ok", "worker-b": "ok"}, timeout=60)
+        no_token = http_reply(f"http://127.0.0.1:{hub_port}/api/fleet")[0]
+        wrong = http_reply(f"http://127.0.0.1:{hub_port}/api/fleet", auth=f"Bearer {secrets.token_urlsafe(32)}")[0]
+        refused = subprocess.run(  # noqa: S603 - argv built here
+            [*uv, "mlc-hub"], cwd=REPO, env={**env_hub, "MLC_HUB_BIND": "0.0.0.0"},  # noqa: S104 refused input
+            capture_output=True, text=True, timeout=60, check=False)
+        os.killpg(pids[1], signal.SIGKILL)
+        started = time.monotonic()
+        killed = hub_wait(hub_port, auth, {"worker-a": "ok", "worker-b": "unreachable"})
+        took = round(time.monotonic() - started, 2)
+        hub_alive = Path(f"/proc/{pids[2]}").exists()
+    finally:
+        for pid in pids:
+            try:
+                os.killpg(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+    state = get(m, "/state")
+    checks = {
+        "both fake workers ok with health, bot state and live_mode": len(both) == 2
+        and all(w["status"] == "ok" and w["health"]["agent"] == "ok" and w["bot_state"] for w in both.values()),
+        "no hub token: 401": no_token == 401,
+        "wrong hub token: 401": wrong == 401,
+        "MLC_HUB_BIND=0.0.0.0 refused at start": refused.returncode != 0 and "127.0.0.1 only" in refused.stderr,
+        "worker-b agent killed: worker-b unreachable, worker-a ok": killed.get("worker-b", {}).get("status")
+        == "unreachable" and killed.get("worker-a", {}).get("status") == "ok",
+        "hub still running after the kill": hub_alive,
+        "live_mode false on every worker the hub reported": all(
+            w["live_mode"] is False for w in [*both.values(), killed.get("worker-a", {"live_mode": None})]),
+        "live_mode still false on the agent": state["snapshot"]["bot"]["live_mode"] is False,
+    }
+    out = EVIDENCE / m["run_id"] / f"{name}.json"
+    out.write_text(json.dumps({"checks": checks, "both_ok": both, "after_kill": killed, "seconds_to_unreachable": took,
+                               "no_token_status": no_token, "wrong_token_status": wrong,
+                               "bind_refusal": refused.stderr.strip()[-300:], "state_after": state}, indent=2))
+    for check, ok in checks.items():
+        print(f"{'PASS' if ok else 'FAIL'}  {check}")
+    print(f"evidence: {out}")
+    sys.exit(0 if all(checks.values()) else 1)
+
+
 def cleanup() -> None:
     if not CURRENT.exists():
         print("nothing to clean")
@@ -895,6 +984,7 @@ mlc-verify firmware-flash <name>   run moonlight-firmware-flash against the fake
 mlc-verify observability-telegram <name> render the Alertmanager config with a fake chat id and run the Telegram route tests; save config, junit, summary
 mlc-verify observability <name>    compose config, bring the stack up with temp secrets; loopback-only ports, auth and admin API probes, then down
 mlc-verify fault-sim <name> [fault]... run mlc-fault-sim: each fault fires and resolves its alert, with Telegram messages
+mlc-verify hub <name>             start mlc-hub over this run and a second fake worker, kill one agent; save evidence
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 
 
@@ -930,6 +1020,7 @@ def main(argv: list[str]) -> None:
         "observability-telegram": lambda: observability_telegram(rest[0]),
         "observability": lambda: observability(rest[0]),
         "fault-sim": lambda: fault_sim(rest[0], rest[1:]),
+        "hub": lambda: hub(rest[0]),
         "cleanup": cleanup,
     }
     if op not in actions:

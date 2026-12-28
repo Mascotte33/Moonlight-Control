@@ -1,0 +1,52 @@
+# Fleet hub
+
+`mlc-hub` runs on the control PC and answers `GET /api/fleet` with every worker in
+`infra/observability/targets/agents.json`: its name, the agent `/health`, the bot status and state,
+`live_mode`, the snapshot age and the age of the last good poll. It only reads `/health` and `/state`
+from each agent; it has no command path and never sends game input.
+
+## Sub-features
+
+- `hub-fleet` lists one row per worker with `status: ok`, `health`, `bot_status`, `bot_state`,
+  `live_mode`, `state_age_s` and `last_ok_age_s`.
+- `hub-stale` marks a worker `stale` when its agent does not answer within `MLC_HUB_AGENT_TIMEOUT`
+  (default 2 s, above 0 and at most 30); the other rows still answer within that time.
+- `hub-unreachable` marks a worker `unreachable` when its agent refuses the connection, answers
+  non-200 (a wrong agent token gives `answered 401`) or sends a body that is not a JSON object.
+  Rows that are not `ok` carry `null` health, state and `live_mode`; `last_ok_age_s` says how old the last good poll is.
+- `hub-auth` needs `Authorization: Bearer <hub token>` on every path, `/docs` and `/openapi.json`
+  included (both 401 without it, 404 with it); the compare is constant time.
+- `hub-bind` binds 127.0.0.1 only; `MLC_HUB_BIND=0.0.0.0` or a Tailscale IP stops it at start.
+- `hub-targets` skips a target group without `labels.worker` or a `host:port` target with a
+  warning, so one bad group never hides the others; a group with several targets names each
+  `<worker>@<host:port>`.
+
+## How to get to it (user POV)
+
+- `uv run mlc-hub` on the control PC with `MLC_HUB_TOKEN_FILE` (a file outside the repo, at least
+  32 ASCII chars), `MLC_TOKEN` (the agent token), optional `MLC_HUB_TARGETS` (default
+  `infra/observability/targets/agents.json`), `MLC_HUB_PORT` (default 8788) and `MLC_HUB_AGENT_TIMEOUT`.
+- `curl -s -H "Authorization: Bearer $(cat <token file>)" 127.0.0.1:8788/api/fleet`.
+- The phone app reaches it later through `tailscale serve`; the hub itself never listens on Tailscale.
+
+## Driving it with mlc-verify
+
+Preconditions:
+
+- A fresh `mlc-verify launch hunt`; doctor passes.
+
+- **Fleet, auth, bind, one worker killed.** Run `mlc-verify hub hub-fleet`. It starts a second fake
+  bot and agent as `worker-b`, uses the run's agent as `worker-a`, writes the hub token to
+  `hub.token` in the run directory and starts `mlc-hub`. PASS lines: both workers `ok` with health,
+  bot state and `live_mode`; 401 without and with a wrong hub token; `MLC_HUB_BIND=0.0.0.0` refused;
+  after `SIGKILL` on worker-b's agent, worker-b is `unreachable` and worker-a is `ok`; the hub keeps
+  running; `live_mode` false throughout. It stops the processes it started; `mlc-verify cleanup` after.
+- **Slow agent.** `uv run pytest -q tests/test_hub_end_to_end.py` also stops one agent with `SIGSTOP`:
+  that worker is `stale` and the fleet still answers in under 3 s.
+
+## Gotchas
+
+- The token file is refused when it resolves inside the repo, symlinks included.
+- `stale` means the agent did not answer in time; a bot that stopped publishing shows as
+  `ok` with `bot_status: stale` from the agent.
+- `mlc-hub` starts with an empty fleet when the targets file is `[]`.

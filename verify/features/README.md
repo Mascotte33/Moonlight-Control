@@ -55,6 +55,7 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Machine Tailscale role](./infra-tailscale.md): retried install, tagged join, agent bind, idempotent.
 - [Wake-on-LAN power wake](./power-wake.md): `wol` role sets `wol g` on the wired NIC across reboots; `mlc-power wake` sends the magic packet and waits for `/health`.
 - [Canary-first deploy](./deploy.md): `mlc-deploy` rolls a bot or agent release canary first, checks `/health` and `/state`, rolls back a failed host.
+- [Fleet hub](./hub.md): `mlc-hub` on the control PC, `GET /api/fleet` with every worker's health, bot state, `live_mode` and staleness; 127.0.0.1 and hub token only.
 - [Agent service role](./infra-agent-service.md): mlc-agent at a pinned sha, Tailscale-only bind, one-run rollback.
 - [Panel Progress tab](./progress-panel.md): feature map, latest evidence and merged-PR timeline in the local panel.
 - [Panel Board tab](./panel-board.md): GitHub project board columns and cards in the local panel.
