@@ -50,7 +50,7 @@ def test_writer_exit_code_is_reported_as_failure(panel, tmp_path):  # noqa: F811
     assert request(url + "/status.json") == (200, b"{}")
 
 
-@pytest.mark.parametrize("limit", ["nan", "inf", "0", "-1"])
+@pytest.mark.parametrize("limit", ["nan", "inf", "0", "-1", "0.4", "86401"])
 def test_invalid_refresh_limit_stops_the_server_before_it_serves(tmp_path: Path, limit):
     if SHELL is None:
         pytest.skip("PowerShell is not installed")
@@ -71,3 +71,14 @@ def test_invalid_refresh_limit_stops_the_server_before_it_serves(tmp_path: Path,
     finally:
         server.kill()
         server.wait(10)
+
+
+@pytest.mark.parametrize("refresh_limit", [1, 86400])
+def test_boundary_refresh_limits_are_accepted(panel, refresh_limit):  # noqa: F811
+    url, state = panel
+    assert request(url + "/status.json") == (200, b"{}")
+    if refresh_limit > 1:
+        (state / "finish").touch()
+        assert request(url + "/refresh", "POST", 60) == (200, b"ok")
+    else:
+        assert status_of(url + "/refresh", "POST", 60) == 500
