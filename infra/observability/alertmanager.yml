@@ -19,5 +19,6 @@ receivers:
       - url: ${MLC_HUB_URL}/api/alertmanager
         send_resolved: true
         http_config:
+          follow_redirects: false
           authorization:
             credentials_file: /run/secrets/hub_alert_secret

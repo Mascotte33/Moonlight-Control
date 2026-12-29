@@ -23,9 +23,9 @@ import yaml
 REPO = Path(__file__).resolve().parents[1]
 TEMPLATE = REPO / "infra" / "observability" / "alertmanager.yml"
 RENDER = REPO / "scripts" / "observability" / "render-alertmanager.py"
-AM_VERSION = "0.35.1"
+AM_VERSION = "0.28.1"
 AM_TARBALL = f"alertmanager-{AM_VERSION}.linux-amd64.tar.gz"
-AM_SHA256 = "626bb9ae4486e14044705a6d6a0394f2ad8e3bf40df918f18f15b3d3775aa069"
+AM_SHA256 = "5ac7ab5e4b8ee5ce4d8fb0988f9cb275efcc3f181b4b408179fafee121693311"
 AM_URL = f"https://github.com/prometheus/alertmanager/releases/download/v{AM_VERSION}/{AM_TARBALL}"
 HUB_URL = "http://127.0.0.1:8090"
 SECRET = "fake-hub-secret-for-the-local-endpoint"  # noqa: S105 - secret of the local fake endpoint
@@ -90,7 +90,7 @@ def free_port() -> int:
 
 
 @contextmanager
-def fake_hub(status: int = 200):
+def fake_hub(status: int = 200, location: str | None = None):
     messages: list[dict] = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -98,6 +98,14 @@ def fake_hub(status: int = 200):
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
             messages.append({"path": self.path, "auth": self.headers.get("Authorization"), **body})
             self.send_response(status)
+            if location:
+                self.send_header("Location", location)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_GET(self):
+            messages.append({"path": self.path, "auth": self.headers.get("Authorization")})
+            self.send_response(200)
             self.send_header("Content-Length", "0")
             self.end_headers()
 
@@ -237,9 +245,39 @@ def test_template_routes_critical_and_warning_to_the_phone_grouped_by_host():
     webhook = phone_webhook(TEMPLATE.read_text())
     assert webhook["send_resolved"] is True
     assert webhook["url"] == "${MLC_HUB_URL}/api/alertmanager"
-    assert webhook["http_config"]["authorization"] == {
-        "credentials_file": "/run/secrets/hub_alert_secret"
+    assert webhook["http_config"] == {
+        "follow_redirects": False,
+        "authorization": {"credentials_file": "/run/secrets/hub_alert_secret"},
     }
+
+
+def test_the_tests_run_the_alertmanager_version_that_ships():
+    compose = yaml.safe_load((TEMPLATE.parent / "compose.yml").read_text())
+    assert f":v{AM_VERSION}@" in compose["services"]["alertmanager"]["image"] + "@"
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_a_redirecting_hub_never_sends_the_secret_to_another_host(
+    alertmanager_bin, tmp_path, status
+):
+    secret, out = secrets_dir(tmp_path)
+    with (
+        fake_hub() as (other, leaked),
+        fake_hub(status, location=other.replace("127.0.0.1", "localhost") + "/x") as (hub, got),
+    ):
+        env = {"MLC_HUB_URL": hub, "MLC_ALERTMANAGER_HUB_SECRET_FILE": str(secret)}
+        assert render(out, **env).returncode == 0
+        config = yaml.safe_load(out.read_text())
+        config["route"] |= {"group_wait": "1s", "group_interval": "1s"}
+        out.write_text(yaml.safe_dump(config))
+        with running_alertmanager(alertmanager_bin, out, tmp_path / "data") as (port, log):
+            api(port, "/api/v2/alerts", [alert("MlcNoBot", "worker-a", "critical")])
+            wait_for(
+                "a leak or a refused delivery",
+                lambda: leaked or re.search(r"Notify (attempt|for alerts) failed", log.read_text()),
+            )
+    assert got[0]["auth"] == f"Bearer {SECRET}"
+    assert leaked == []
 
 
 @pytest.mark.parametrize("hub_url", [HUB_URL, HUB_URL + "/"])

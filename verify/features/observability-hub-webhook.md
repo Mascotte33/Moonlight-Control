@@ -37,7 +37,7 @@ output: Alertmanager reads it from `credentials_file`.
 - `uv run python verify/scripts/mlc-verify observability-hub-webhook <name>` renders the config into the
   evidence folder (`alertmanager.rendered.yml`) and runs `tests/test_observability_hub_webhook.py`
   (`junit.xml`, `summary.txt`). Exit 0 only if both pass.
-- The tests download Alertmanager 0.35.1 (sha256-pinned, cached in `~/.cache/mlc-alertmanager`), run
+- The tests download Alertmanager 0.28.1 (sha256-pinned, cached in `~/.cache/mlc-alertmanager`), run
   `amtool check-config` on the rendered example (and expect the raw template to fail), and run Alertmanager on
   127.0.0.1 with the cluster listener off against a fake hub on 127.0.0.1. They post critical, warning,
   silenced and info alerts and expect only the first two to arrive, then resolve one and expect one more post.
