@@ -242,6 +242,11 @@ def test_pull_request_rows_of_the_listing_are_skipped(monkeypatch):
     assert len(filed(monkeypatch, ["a.py:1 rename"], [row])) == 1
 
 
+def test_malformed_listing_rows_do_not_hide_the_marker(monkeypatch):
+    marker = earlier(f"<!-- followup-of: PR #7 head {HEAD} -->")
+    assert filed(monkeypatch, ["a.py:1 rename"], [None, "x", 5, {}, marker]) == []
+
+
 def test_same_findings_on_a_newer_head_are_not_filed_again(monkeypatch):
     old = f"- a.py:1 rename\r\n- b\r\n\r\n<!-- followup-of: PR #7 head {HEAD} -->"
     new = "b" * 40
