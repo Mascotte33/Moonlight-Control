@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 from hub_push_kit import pem
@@ -27,8 +28,8 @@ def phone():
     return make
 
 
-def store(folder):
-    return Subscriptions(folder / "subscriptions.json", ORIGIN)
+def store(folder, vapid="key-1"):
+    return Subscriptions(folder / "subscriptions.json", vapid, ORIGIN)
 
 
 def test_subscriptions_survive_a_restart_without_copies(tmp_path, phone):
@@ -55,10 +56,28 @@ def test_the_list_has_a_limit_but_a_known_phone_can_renew(tmp_path, phone):
 
 
 def test_malformed_rows_are_skipped_and_good_ones_kept(tmp_path, phone, caplog):
-    rows = [None, 3, {}, phone("bad", keys={}), phone(endpoint="https://evil.example/x"), phone()]
+    rows = [None, 3, {}, phone("bad", keys={}), phone(endpoint="https://evil.example/x")]
+    rows.append(phone(vapid="key-1"))
     (tmp_path / "subscriptions.json").write_text(json.dumps(rows))
     assert [s.endpoint for s in store(tmp_path).all()] == [f"{ORIGIN}/one"]
     assert caplog.text.count("skipped") == 5
+
+
+def test_phones_of_another_vapid_key_are_dropped_and_free_their_place(tmp_path, phone, caplog):
+    old = store(tmp_path, "old-key")
+    for number in range(MAX_SUBSCRIPTIONS):
+        old.add(Subscription.model_validate(phone(str(number))))
+    new = store(tmp_path, "new-key")
+    assert new.all() == []
+    assert caplog.text.count("another VAPID key") == MAX_SUBSCRIPTIONS
+    assert ORIGIN not in caplog.text
+    new.add(Subscription.model_validate(phone("0")))
+    assert [s.endpoint for s in store(tmp_path, "new-key").all()] == [f"{ORIGIN}/0"]
+
+
+def test_a_row_without_a_vapid_key_is_dropped(tmp_path, phone):
+    (tmp_path / "subscriptions.json").write_text(json.dumps([phone()]))
+    assert store(tmp_path).all() == []
 
 
 @pytest.mark.parametrize("text", ["", "{", "{}", "3", "null"])
@@ -155,6 +174,14 @@ def test_alerts_are_off_without_settings_and_on_with_all(env):
     push = load_push(env, ("other",))
     assert push.alert_secret == SECRET
     assert push.sender.key.subject == "mailto:admin@example.com"
+
+
+def test_a_new_vapid_key_file_drops_the_old_phones(env, phone):
+    settings = env | {"MLC_HUB_PUSH_TEST_ORIGIN": ORIGIN}
+    load_push(settings, ()).sender.subscriptions.add(Subscription.model_validate(phone()))
+    assert len(load_push(settings, ()).sender.subscriptions.all()) == 1
+    Path(env["MLC_HUB_VAPID_KEY_FILE"]).write_bytes(pem())
+    assert load_push(settings, ()).sender.subscriptions.all() == []
 
 
 @pytest.mark.parametrize("index", [0, 1, 2])

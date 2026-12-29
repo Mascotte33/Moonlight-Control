@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from followup_rest import body_of, created, kind
 
 SPEC = importlib.util.spec_from_file_location(
     "followup_issue_fn", Path(__file__).parents[1] / "scripts" / "agents" / "followup-issue.py"
@@ -36,13 +37,13 @@ def test_non_dict_row_in_stream_is_survivable(monkeypatch):
 
     def fake_gh(*argv):
         calls.append(argv)
-        if argv[0] == "api":
+        if kind(argv) == "comments":
             return json.dumps([None, 3, comment(REVIEW)])
         return "[]"
 
     monkeypatch.setattr(followup, "gh", fake_gh)
     followup.main("9", HEAD)
-    assert [c for c in calls if c[:2] == ("issue", "create")]
+    assert created(calls)
 
 
 def test_paginated_concatenated_pages_are_read(monkeypatch):
@@ -50,13 +51,13 @@ def test_paginated_concatenated_pages_are_read(monkeypatch):
 
     def fake_gh(*argv):
         calls.append(argv)
-        if argv[0] == "api":
+        if kind(argv) == "comments":
             return json.dumps([comment("hi")]) + json.dumps([comment(REVIEW)])
         return "[]"
 
     monkeypatch.setattr(followup, "gh", fake_gh)
     followup.main("9", HEAD)
-    assert [c for c in calls if c[:2] == ("issue", "create")]
+    assert created(calls)
 
 
 def test_later_changes_requested_on_same_head_means_no_followup(monkeypatch):
@@ -72,14 +73,14 @@ def test_gh_failure_raises_without_creating(monkeypatch):
 
     def fake_gh(*argv):
         calls.append(argv)
-        if argv[:2] == ("issue", "list"):
+        if kind(argv) == "list":
             raise subprocess.CalledProcessError(1, "gh")
         return json.dumps([comment(REVIEW)])
 
     monkeypatch.setattr(followup, "gh", fake_gh)
     with pytest.raises(subprocess.CalledProcessError):
         followup.main("9", HEAD)
-    assert not [c for c in calls if c[:2] == ("issue", "create")]
+    assert not created(calls)
 
 
 def test_dedupe_marker_is_the_one_in_the_created_body(monkeypatch):
@@ -87,18 +88,18 @@ def test_dedupe_marker_is_the_one_in_the_created_body(monkeypatch):
 
     def fake_gh(*argv):
         calls.append(argv)
-        return json.dumps([comment(REVIEW)]) if argv[0] == "api" else "[]"
+        return json.dumps([comment(REVIEW)]) if kind(argv) == "comments" else "[]"
 
     monkeypatch.setattr(followup, "gh", fake_gh)
     followup.main("9", HEAD)
-    created = next(c for c in calls if c[:2] == ("issue", "create"))
-    assert f"followup-of: PR #9 head {HEAD}" in created[-1]
+    body = body_of(created(calls)[0])
+    assert f"followup-of: PR #9 head {HEAD}" in body
 
     def second_gh(*argv):
-        assert argv[:2] != ("issue", "create")
-        if argv[:2] == ("issue", "list"):
-            return json.dumps([{"body": created[-1]}])
-        return json.dumps([comment(REVIEW)]) if argv[0] == "api" else "[]"
+        assert kind(argv) != "create"
+        if kind(argv) == "list":
+            return json.dumps([{"body": body}])
+        return json.dumps([comment(REVIEW)]) if kind(argv) == "comments" else "[]"
 
     monkeypatch.setattr(followup, "gh", second_gh)
     followup.main("9", HEAD)

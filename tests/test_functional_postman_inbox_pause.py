@@ -35,6 +35,50 @@ def test_wait_inbox_heartbeat_when_nothing_arrives(stack):
     assert "| HEARTBEAT |" in result.stdout
 
 
+def wait_inbox_argv(scripts, state):
+    argv = [PWSH, "-NoProfile", "-File", str(scripts / "wait-inbox.ps1"), "-StateDir", str(state)]
+    return argv + ["-PollSeconds", "1", "-HeartbeatMinutes", "0"]
+
+
+@pytest.mark.parametrize("queue", ["[]", '[{"number": 1, "labels": [{"name": "in-progress"}]}]'])
+def test_wait_inbox_keeps_waiting_when_nothing_is_queued(stack, queue):
+    _, _, _, data, scripts, state, env = stack
+    (data / "agent-ready.json").write_text(queue)
+    with subprocess.Popen(  # noqa: S603 - fixed argv
+        wait_inbox_argv(scripts, state), env=env, stdout=subprocess.PIPE, text=True
+    ) as waiter:
+        polls = data / "queue-polls.txt"
+        deadline = time.time() + 40
+        while time.time() < deadline and waiter.poll() is None:
+            if polls.exists() and len(polls.read_text().split()) >= 2:
+                break
+            time.sleep(0.2)
+        assert waiter.poll() is None
+        (state / "inbox" / "1-a.msg").write_text("first")
+        out, _ = waiter.communicate(timeout=40)
+    assert out.split() == ["first"]
+
+
+@pytest.mark.parametrize(
+    "queue",
+    [
+        '[{"number": 1, "labels": [{"name": "agent-ready"}]}]',
+        '[{"number": 1, "labels": [{"name": "in-progress"}]}, {"number": 2, "labels": []}]',
+        "not json",
+        "",
+        None,
+    ],
+)
+def test_wait_inbox_heartbeat_when_work_is_queued_or_github_is_unreadable(stack, queue):
+    _, _, _, data, scripts, state, env = stack
+    if queue is not None:
+        (data / "agent-ready.json").write_text(queue)
+    result = subprocess.run(  # noqa: S603 - fixed argv
+        wait_inbox_argv(scripts, state), env=env, capture_output=True, text=True, timeout=60
+    )
+    assert "| HEARTBEAT |" in result.stdout
+
+
 def test_usage_limit_pauses_everything_and_tells_the_lead_once(stack):
     run, started, inbox, *_ = stack
     run([pr(checks="FAILURE")], usage_txt=usage(status="rejected"))

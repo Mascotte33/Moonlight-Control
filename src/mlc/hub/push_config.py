@@ -39,4 +39,4 @@ def load_push(env: Mapping[str, str], other_tokens: tuple[str, ...]) -> Push | N
         raise HubTokenError("the alert secret must differ from the hub token and MLC_TOKEN")
     key = load_vapid_key(env[VAPID_KEY_FILE], env.get("MLC_HUB_VAPID_SUBJECT") or DEFAULT_SUBJECT)
     path = outside_repo(SUBSCRIPTIONS_FILE, env[SUBSCRIPTIONS_FILE], "subscriptions")
-    return Push(PushSender(key, Subscriptions(path, test_origin)), secret)
+    return Push(PushSender(key, Subscriptions(path, key.public, test_origin)), secret)

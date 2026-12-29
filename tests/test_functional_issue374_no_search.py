@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 
 import pytest
+from followup_rest import body_of
+from followup_rest import created as created_issues
 
 SCRIPT = Path(__file__).parents[1] / "scripts" / "agents" / "followup-issue.py"
 HEAD = "d" * 40
@@ -20,16 +22,25 @@ args = sys.argv[1:]
 with (root / "calls.jsonl").open("a") as log:
     log.write(json.dumps(args) + "\\n")
 data = json.loads((root / "data.json").read_text())
-if args[:2] == ["issue", "list"]:
-    if "--search" in args or data["list_refused"]:
-        sys.stderr.write(data["reason"] + "\\n")
-        raise SystemExit(1)
-    limit = int(args[args.index("--limit") + 1]) if "--limit" in args else 30
-    print(json.dumps(data["issues"][:limit]))
-elif args[0] == "api":
+def refuse():
+    sys.stderr.write(data["reason"] + "\\n")
+    raise SystemExit(1)
+
+if args[0] != "api":
+    refuse()
+target = args[-1]
+if "/issues?" in target:
+    if data["list_refused"]:
+        refuse()
+    size = int(target.split("per_page=")[1].split("&")[0])
+    rows = data["issues"]
+    pages = [rows[i:i + size] for i in range(0, len(rows), size)] or [[]]
+    for page in pages if "--paginate" in args else pages[:1]:
+        print(json.dumps(page))
+elif target.endswith("/comments"):
     print(json.dumps(data["comments"]))
-elif args[:2] == ["pr", "view"]:
-    print(json.dumps({"labels": []}))
+elif args[1].endswith("/labels"):
+    print("[]")
 """
 
 
@@ -70,7 +81,7 @@ def run(tmp_path):
         )
         log = (tmp_path / "calls.jsonl").read_text(encoding="utf-8")
         calls = [json.loads(line) for line in log.splitlines()]
-        return done, [c for c in calls if c[:2] == ["issue", "create"]]
+        return done, created_issues(calls)
 
     return start
 
@@ -79,7 +90,7 @@ def test_issue_is_created_when_github_refuses_search(run):
     done, created = run([])
     assert done.returncode == 0, done.stderr
     assert len(created) == 1
-    assert MARKER in created[0][-1]
+    assert MARKER in body_of(created[0])
 
 
 def test_marker_on_the_last_of_many_issues_stops_a_duplicate(run):

@@ -2,11 +2,16 @@
 
 Prometheus alerts reach the phone as Web Push notifications, also with the app closed: Alertmanager calls
 `mlc-hub` on the same PC, and the hub sends one encrypted message per alert to every subscribed phone.
+Production is not wired yet: the stack's Alertmanager still sends only to Telegram until #361 adds the hub. Today only
+the fault simulation connects Alertmanager to the hub.
 
 ## Sub-features
 
-- `push-subscribe`: "Turn on alerts" in the app asks for permission and subscribes this phone; "Turn off alerts" and
+- `push-subscribe`: "Turn alerts on" in the app asks for permission and subscribes this phone; "Turn alerts off" and
   "Forget token" unsubscribe it. At most 20 phones. The list survives a hub restart.
+- `push-off-failed`: if the browser cannot unsubscribe, the app says alerts may still be on, and after "Forget token"
+  the login screen says how to block them.
+- `push-token-refused`: when the hub refuses the token (401) the open app also turns alerts off on that phone.
 - `push-alert`: each firing and each resolved alert shows the worker and the alert name, for example
   `Firing: MlcNoBot`. A repeat of the same alert within an hour is not sent again.
 - `push-source`: `POST /api/alertmanager` answers only 127.0.0.1 with the alert secret; the hub token does not work
@@ -36,4 +41,8 @@ Prometheus alerts reach the phone as Web Push notifications, also with the app c
 - `MLC_HUB_PUSH_TEST_ORIGIN` lets the hub push to a fake service on `http://127.0.0.1:<port>`; never set it on the
   control PC.
 - Headless Chromium has no push service, so the proof replaces the browser's subscription with the fake one.
-- A new VAPID key makes every phone's subscription useless: turn alerts off and on again on each phone.
+- A new VAPID key makes every phone's subscription useless: the hub drops them at start, and each phone subscribes
+  again when its app is opened.
+- A lost phone keeps getting alerts until its app is opened and refused. When you rotate the hub token for a lost
+  phone, also stop `mlc-hub`, delete the `MLC_HUB_SUBSCRIPTIONS_FILE` file and start it again; each other phone needs the
+  new token and "Turn alerts on".
