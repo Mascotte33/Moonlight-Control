@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -370,7 +371,7 @@ def test_ai_runs_done_without_verdict_rerun_ci_and_stall():
         pr(head_at=YOUNG), facts={"aiRuns": [{"status": "completed"}, {"status": "completed"}]}
     )
     assert dos(actions) == ["rerun-ci", "message"]
-    assert actions[1]["reason"] == "CI green but no verdict 30 min after the head, CI rerun"
+    assert actions[1]["reason"] == "CI green but no verdict, CI rerun"
     assert changes == {"rerunHead": "h1"}
 
 
@@ -381,9 +382,40 @@ def test_ai_runs_still_going_wait():
 
 
 def test_old_head_without_verdict_stalls_once_per_head():
-    _, actions, _ = decide(pr())
-    assert dos(actions) == ["rerun-ci", "message"]
+    changes, actions, _ = decide(pr(), facts={"aiRuns": []})
+    assert dos(actions) == ["rerun-ci", "message"] and changes == {"rerunHead": "h1"}
     assert decide(pr(), state={"rung": 0, "rerunHead": "h1"}) == ({}, [], None)
+
+
+def green_at(seconds_ago, head_at=OLD, **kwargs):
+    view = pr(head_at=head_at, **kwargs)
+    done = datetime.fromtimestamp(NOW - seconds_ago, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    view["checks"][0]["completedAt"] = done
+    return view
+
+
+@pytest.mark.parametrize("status", ["queued", "in_progress", "waiting", "pending", "unknown"])
+@pytest.mark.parametrize("green_for", [30, 3600])
+def test_running_ai_jobs_on_an_old_commit_are_never_rerun(status, green_for):
+    view = green_at(green_for, head_at=NOW - 7200)
+    assert decide(view) == ({}, [], "aiRuns")
+    facts = {"aiRuns": [{"status": "completed"}, {"status": status}]}
+    assert decide(view, facts=facts) == ({}, [], None)
+
+
+@pytest.mark.parametrize("runs", [[], [{"status": "completed"}]], ids=["none", "one-done"])
+def test_wait_for_a_missing_verdict_counts_from_ci_green(runs):
+    facts = {"aiRuns": runs}
+    assert decide(green_at(1700, head_at=NOW - 7200), facts=facts) == ({}, [], None)
+    changes, actions, _ = decide(green_at(1900, head_at=NOW - 7200), facts=facts)
+    assert dos(actions) == ["rerun-ci", "message"] and changes == {"rerunHead": "h1"}
+
+
+def test_ci_green_time_is_the_newest_ci_job():
+    view = green_at(3600)
+    view["checks"].append(green_at(60)["checks"][0])
+    view["checks"].append({**green_at(3600)["checks"][0], "workflowName": "Feature docs"})
+    assert decide(view, facts={"aiRuns": []}) == ({}, [], None)
 
 
 def test_no_ci_on_an_old_head_stalls_once():

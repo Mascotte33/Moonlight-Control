@@ -20,6 +20,11 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
 - `inbox-infra` `FUNCTIONAL-TEST: INFRA` or `REVIEW: INFRA` reruns CI (and with it the missing agent) once per head, then
   `STALLED` after 30 min without a verdict, naming the tester, the reviewer or both. INFRA starts no builder and never
   merges; a `FAIL`, `CHANGES-REQUESTED`, red CI or conflict beside it still does start one.
+- `inbox-no-verdict` green CI with a verdict missing reruns CI once per head and sends `STALLED` (`CI green but no
+  verdict, CI rerun`). `get-ai-runs.ps1` finds the review and functional-test runs by the head sha at the end of the
+  run name (their `headSha` is main's). While one is queued or in progress, or `gh run list` fails, nothing is rerun,
+  whatever the age of the commit. Both finished reruns at once; runs that never started (none, or only skipped) wait
+  30 min from the newest CI job's `completedAt`.
 - `checkout-follows-main` the live checkout follows origin/main; a dirty checkout or failed fetch sends one
   `checkout FAILED` per outage.
 - `inbox-verdicts` postman reads verdicts with `verdict.py` (shared rule, see pr-ai-checks `verdict-rule`) from
@@ -156,6 +161,8 @@ Preconditions:
 - **Escalation policy.** `uv run pytest -q tests/test_escalation_policy.py` drives `escalation.ps1` and
   `ci-colour.ps1` with plain data and an empty `PATH`, including the PR #388 rollup (INFRA status, replaced cancelled
   run).
+- **Missing verdict.** `uv run pytest -q tests/test_postman_ai_runs.py` runs the postman on a day-old commit whose AI
+  runs are queued, running, finished, skipped or absent (pwsh required).
 - **Lead rotation.** `uv run pytest -q tests/test_functional_postman_lead_rotate.py`: 7.9M sends nothing, 8.1M sends
   one `ROTATE`, the next run none. On the PC, `wsl -d Ubuntu-24.04 python3 scripts/agents/lead-session-tokens.py`
   prints the current Lead chat's total.

@@ -74,7 +74,7 @@ COMMITS_JQ = (
 
 RUNS_JQ = (
     "first(.[] | select(.headRefOid == $h)) | {check_runs: [.statusCheckRollup[] | "
-    "select(.context | not) | {name, started_at: .startedAt, "
+    "select(.context | not) | {name, started_at: .startedAt, completed_at: .completedAt, "
     'check_suite: {id: (.workflowName // "none")}, '
     'conclusion: (if (.conclusion // "") == "" then null '
     "else (.conclusion | ascii_downcase) end)}]}"
@@ -136,6 +136,7 @@ def build_stack(tmp_path):
         "verdict",
         "flatten-pages",
         "get-open-prs",
+        "get-ai-runs",
         "board-sync",
         "done-issues",
         "other-repo-exits",
@@ -267,7 +268,7 @@ def build_stack(tmp_path):
     (data / "closed-prs.json").write_text("[]")
     (data / "in-progress.json").write_text("[]")
     (data / "issues.json").write_text("[]")
-    (data / "ai-runs.json").write_text('[{"status": "in_progress"}]')
+    (data / "ai-runs.json").write_text("[]")
     (data / "failed-runs.json").write_text("[]")
     (data / "board.json").write_text('{"items": []}')
     (data / "tokens-commits.json").write_text(tokens_commits(0))

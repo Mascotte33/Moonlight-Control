@@ -197,7 +197,7 @@ foreach ($pr in $prs) {
         foreach ($a in $d.actions) { Invoke-Action $a $n $pr $facts }
         switch ($d.need) {
             "behind" { $facts.behind = "$(gh api "repos/{owner}/{repo}/compare/main...$($pr.headRefOid)" --jq .behind_by)" }
-            "aiRuns" { $facts.aiRuns = @("functional-test.yml", "review.yml" | ForEach-Object { gh run list --commit $pr.headRefOid --workflow $_ --limit 1 --json status | ConvertFrom-Json | ForEach-Object { $_ } }) }
+            "aiRuns" { $facts.aiRuns = @(& (Join-Path $PSScriptRoot "get-ai-runs.ps1") -Head $pr.headRefOid) }
         }
     } while ($d.need -and $rounds -lt 8)
     if ($d.need -and $s.cappedHead -ne $pr.headRefOid) {

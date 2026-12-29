@@ -105,15 +105,17 @@ if (-not $red) {
         return Out-Decision
     }
     $old = $Now - [long]$Pr.headAt -gt 1800
-    if (-not $old -and $ci -eq "green" -and $verdictMissing) {
+    if ($ci -eq "green" -and $verdictMissing -and $State.rerunHead -ne $head) {
         if (-not $Facts.ContainsKey("aiRuns")) { return Out-Decision "aiRuns" }
         $ai = @($Facts.aiRuns | Where-Object { $_ })
-        $old = $ai.Count -eq 2 -and @($ai | Where-Object { $_.status -ne "completed" }).Count -eq 0
-    }
-    if ($ci -eq "green" -and $verdictMissing -and $old -and $State.rerunHead -ne $head) {
-        $set.rerunHead = $head
-        Add-Action "rerun-ci"
-        Add-Message $prRef "STALLED" "CI green but no verdict 30 min after the head, CI rerun"
+        if (@($ai | Where-Object { $_.status -ne "completed" }).Count) { return Out-Decision }
+        $greenAt = @($Pr.checks | Where-Object { $_.workflowName -eq "CI" -and $_.completedAt } | ForEach-Object { ([DateTimeOffset]$_.completedAt).ToUnixTimeSeconds() } | Sort-Object)[-1]
+        if (-not $greenAt) { $greenAt = [long]$Pr.headAt }
+        if ($ai.Count -eq 2 -or $Now - $greenAt -gt 1800) {
+            $set.rerunHead = $head
+            Add-Action "rerun-ci"
+            Add-Message $prRef "STALLED" "CI green but no verdict, CI rerun"
+        }
     }
     if ($ci -eq "none" -and $old -and $State.noCiHead -ne $head) {
         $set.noCiHead = $head
