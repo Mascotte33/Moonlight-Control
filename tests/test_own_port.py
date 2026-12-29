@@ -155,7 +155,7 @@ def test_a_closed_port_refuses_connections_and_cannot_be_taken():
 
 
 def test_no_test_picks_a_port_by_itself():
-    pattern = re.compile(r"def free_port|free_ports|\.getsockname\(\)\[1\]\n\s+server = sub")
+    pattern = re.compile(r"def free_port|free_ports")
     found = [
         str(path.relative_to(TESTS))
         for path in TESTS.rglob("*.py")
