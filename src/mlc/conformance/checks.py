@@ -7,6 +7,8 @@ from typing import Any
 from mlc.conformance.client import BotClient, CheckFailed, describe
 from mlc.contract import ContractError, validate
 
+MAX_CLOCK_AHEAD_S = 0.1
+
 
 def _state_is(name: str) -> Callable[[dict[str, Any]], bool]:
     return lambda snap: snap["bot"]["state"] == name
@@ -32,9 +34,10 @@ def _current(client: BotClient) -> dict[str, Any]:
     if snap is None:
         raise CheckFailed("get_snapshot reply has no snapshot")
     try:
-        return validate("state", client.check_live(snap))
+        validate("state", client.check_live(snap))
     except ContractError as exc:
         raise CheckFailed(f"get_snapshot snapshot breaks state.v1 or state.v2: {exc}") from exc
+    return client.check_time(snap, "get_snapshot")
 
 
 def _kept_state(client: BotClient, before: str, what: str) -> None:
@@ -102,13 +105,28 @@ def resume(client: BotClient) -> None:
 
 def dead_man(pc_silent_after_s: float) -> Callable[[BotClient], None]:
     def check(client: BotClient) -> None:
-        silent_from = time.monotonic()
-        client.wait_for(
-            lambda s: "pc_silent" in s["safety"]["tripped"] and s["bot"]["state"] == "paused",
-            "pc_silent and state=paused",
-            pc_silent_after_s + client.timeout_s,
+        sent_at = time.time()
+        _ok(client, "heartbeat")
+        armed = False
+
+        def fired(snap: dict[str, Any]) -> bool:
+            nonlocal armed
+            if snap["ts"] < sent_at:
+                return False
+            if "pc_silent" not in snap["safety"]["tripped"]:
+                armed = True
+                return False
+            return armed and snap["bot"]["state"] == "paused"
+
+        seen = client.wait_for(
+            fired, "pc_silent and state=paused", pc_silent_after_s + client.timeout_s
         )
-        waited = time.monotonic() - silent_from
+        if client.clock_ahead_s > MAX_CLOCK_AHEAD_S:
+            raise CheckFailed(
+                f"snapshot ts was {client.clock_ahead_s:.2f} s in the future, "
+                "silence not measurable"
+            )
+        waited = seen["ts"] - sent_at
         if waited < pc_silent_after_s * 0.5:
             raise CheckFailed(f"pc_silent after {waited:.2f} s, before {pc_silent_after_s:g} s")
         _ok(client, "heartbeat")
