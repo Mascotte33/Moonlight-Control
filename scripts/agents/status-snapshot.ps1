@@ -94,7 +94,7 @@ $machine = @($Issues | Where-Object { $_.labels.name -contains "machine" })
         (Add-Usage @{ role = "builder"; state = $(if ($running) { "working" } else { "idle" }); task = $builderTask; updated_at = $(if ($builderAt) { $builderAt } else { "" }) }),
         (Get-CiAgent "tester" "functional-test.yml"),
         (Get-CiAgent "reviewer" "review.yml"),
-        (Add-Usage @{ role = "operator"; state = $(if ($machine) { "needs" } else { "idle" }); task = $(if ($machine) { "$($machine.Count) machine issue(s) open" } else { "No machine issues open." }) }),
+        (Add-Usage @{ role = "operator"; state = "idle"; task = $(if ($machine) { "$($machine.Count) machine issue(s) open" } else { "No machine issues open." }) }),
         (Add-Usage @{ role = "auditor"; state = "off"; task = "Not scheduled yet" }),
         (Add-Usage @{ role = "retro"; state = "off"; task = "No retro run yet" })
     )

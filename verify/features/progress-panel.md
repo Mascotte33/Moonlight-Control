@@ -14,6 +14,8 @@ proof for each, and what each merged PR made work.
 - `phase-cards` the current phase and whole project cards sit above the tabs, so every tab shows them; all phases are on the first tab, "Phases and agents".
 - `phase-task-state` each open task under "Phases and tasks" reads in progress (label `in-progress` or an open builder PR),
   blocked (label `blocked`) or not started; closed tasks show a green check.
+- `panel-machine-needs` open `machine` issues are counted on the Machine operator card (shown as Ready) and do not
+  appear under "Needs you"; one with `needs-human` appears there once, with number, title and link.
 - `progress-empty` with no evidence and no PRs the tab still renders.
 - `panel-server` the every-minute panel task starts the local server when port 8765 is dead, so the page survives a restart.
 - `panel-refresh` "Refresh now" rebuilds the data in the background: the page stays usable meanwhile, and clicks during a rebuild share it.
@@ -36,6 +38,8 @@ Preconditions:
 - **With evidence.** Run `mlc-verify http /health health-ok`, then copy `.verify-evidence/<run_id>` into a cache dir as
   `<cache>/pr-<n>/<run_id>/` and add `<cache>/pr-<n>/artifact.json` with `{"id": 1, "pr": <n>, "created_at": "<iso>"}`.
   Run `mlc-verify panel <cache> progress-evidence`. Agent health shows `GET /health` and its response.
+- **Needs you.** Put the output of `scripts/agents/status-snapshot.ps1` in `<cache>/snapshot.json` and run
+  `mlc-verify panel <cache> panel-machine-needs`. The PNG shows the first tab.
 - **Data only.** Run `uv run python scripts/agents/progress-snapshot.py <cache>`; the JSON holds `features` and `timeline`.
 
 - **Server and handoff.** With nothing on port 8765, run `scripts/agents/write-panel.ps1` on the PC. `/panel.html` returns

@@ -26,6 +26,9 @@ def build_site(cache: Path, site: Path) -> None:
     stale = cache / "stale.json"
     if stale.exists():
         status["stale"] = json.loads(stale.read_text())
+    snapshot = cache / "snapshot.json"
+    if snapshot.exists():
+        status.update(json.loads(snapshot.read_text()))
     (site / "status.json").write_text(json.dumps(status))
     shutil.copy(PANEL, site / "panel.html")
     shutil.copytree(cache, site / "evidence", dirs_exist_ok=True)
@@ -49,6 +52,8 @@ def shoot(url: str, out: Path, tab: str) -> None:
         page.goto(url + "/panel.html#" + tab)
         if tab == "board":
             page.wait_for_selector("#bd-cols .bd-col, #bd-error:not(:empty)")
+        elif tab == "agents":
+            page.wait_for_selector("#team .agent")
         else:
             page.wait_for_selector("#pg-features table, #pg-features p")
         page.wait_for_timeout(300)
@@ -70,6 +75,8 @@ def main(argv: list[str]) -> None:
         server = serve(site)
         try:
             tab = "board" if (cache / "board.json").exists() else "progress"
+            if (cache / "snapshot.json").exists():
+                tab = "agents"
             shoot(f"http://127.0.0.1:{server.server_address[1]}", out, tab)
         finally:
             server.shutdown()
