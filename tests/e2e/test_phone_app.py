@@ -13,7 +13,7 @@ from e2e.test_dashboard_controls import wait_for
 from e2e.test_dashboard_estop import bot_state, released, wait_released
 from e2e.test_dashboard_panels import png
 from e2e.tls_proxy import https_front
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 
 WAIT_MS = 15_000
 STALE_MS = 25_000
@@ -83,8 +83,34 @@ def without_service_worker(page):
     page.add_init_script("delete Navigator.prototype.serviceWorker")
 
 
+def open_app(page, phone):
+    dropped = []
+
+    def note(request):
+        if request.failure == "net::ERR_NETWORK_CHANGED":
+            dropped.append(request.url)
+
+    page.on("requestfailed", note)
+    try:
+        for _ in range(5):
+            dropped.clear()
+            problems = list(page.problems)
+            try:
+                page.goto(f"{phone.url}/app/")
+            except Error as error:
+                if "net::ERR_NETWORK_CHANGED" not in error.message:
+                    raise
+                dropped.append(page.url)
+            if not dropped:
+                return
+            page.problems[:] = problems
+    finally:
+        page.remove_listener("requestfailed", note)
+    raise AssertionError(f"the machine's network kept changing: {dropped}")
+
+
 def connect(page, phone):
-    page.goto(f"{phone.url}/app/")
+    open_app(page, phone)
     page.fill("#token", phone.token)
     page.tap("#login button")
     expect(page.locator("#fleet .card")).to_have_count(2, timeout=WAIT_MS)

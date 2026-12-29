@@ -214,7 +214,10 @@ def test_an_early_tap_without_the_relay_script_is_never_confirmed(phone_hub, pho
 def test_a_tap_on_the_cached_page_while_the_hub_is_slow_still_releases(phone_hub, phone_page):  # noqa: F811
     open_worker(phone_page, phone_hub)
     phone_page.evaluate("navigator.serviceWorker.ready.then(() => null)")
-    phone_page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=WAIT_MS)
+    wait_for(
+        lambda: phone_page.evaluate("navigator.serviceWorker.controller !== null"),
+        "the service worker never took the page over",
+    )
     before = len(released(phone_hub.bots))
     phone_hub.hub.send_signal(signal.SIGSTOP)
     try:
