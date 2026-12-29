@@ -230,3 +230,101 @@ def test_a_late_failure_does_not_hide_a_newer_confirmation(firmware_stack, brows
     held[0].fulfill(status=502, json={"detail": "late"})
     page.wait_for_timeout(500)
     expect_confirmed(page)
+
+
+def reload_with_estop_script_held(page, stack):
+    held = []
+    page.route("**/dashboard/estop.js", lambda route: held.append(route))
+    page.goto(f"{stack.url}/dashboard/", wait_until="commit")
+    expect(page.locator("#estop")).to_be_visible(timeout=LIVE_S)
+    wait_held(page, held)
+    return held
+
+
+def test_an_early_tap_is_kept_and_sent_once(firmware_stack, browser_page):
+    page = browser_page
+    login(page, firmware_stack)
+    held = reload_with_estop_script_held(page, firmware_stack)
+    sent = estop_requests(page)
+    expect(page.locator("#estop-status")).to_have_text("Loading")
+    page.click("#estop", no_wait_after=True)
+    page.click("#estop", no_wait_after=True)
+    expect(page.locator("#estop-bar")).to_have_attribute("data-outcome", "sending")
+    expect(page.locator("#estop-status")).to_contain_text("not sent yet")
+    assert sent == []
+    assert released(firmware_stack) == []
+    held[0].continue_()
+    expect_confirmed(page)
+    wait_released(firmware_stack, 1)
+    page.wait_for_timeout(500)
+    assert [json.loads(r.post_data) for r in sent] == [{"cmd": "estop"}]
+    assert released(firmware_stack) == ["X -> OK"]
+    page.click("#estop")
+    wait_released(firmware_stack, 2)
+    page.wait_for_timeout(500)
+    assert len(sent) == 2
+
+
+def test_an_early_tap_without_a_token_fails_loudly(firmware_stack, browser_page):
+    page = browser_page
+    held = reload_with_estop_script_held(page, firmware_stack)
+    page.click("#estop", no_wait_after=True)
+    held[0].continue_()
+    expect_failed(page, "401")
+    assert released(firmware_stack) == []
+
+
+def test_an_early_tap_with_the_bot_down_fails_and_offers_retry(firmware_stack, browser_page):
+    page = browser_page
+    login(page, firmware_stack)
+    held = reload_with_estop_script_held(page, firmware_stack)
+    firmware_stack.bot.kill()
+    firmware_stack.bot.wait(5)
+    page.click("#estop", no_wait_after=True)
+    held[0].continue_()
+    expect_failed(page, "504")
+
+
+def test_the_bar_says_ready_only_once_the_estop_script_ran(firmware_stack, browser_page):
+    page = browser_page
+    held = reload_with_estop_script_held(page, firmware_stack)
+    page.wait_for_timeout(500)
+    expect(page.locator("#estop-status")).to_have_text("Loading")
+    sent = estop_requests(page)
+    held[0].continue_()
+    expect(page.locator("#estop-status")).to_have_text("Ready")
+    page.wait_for_timeout(500)
+    assert sent == []
+
+
+def test_the_bar_never_says_ready_without_the_early_script(firmware_stack, browser_page):
+    page = browser_page
+    login(page, firmware_stack)
+    page.route("**/dashboard/early_estop.js", lambda route: route.abort())
+    open_page(page, firmware_stack)
+    expect(page.locator("#estop-status")).to_have_text("Loading")
+    page.click("#estop")
+    expect_confirmed(page)
+    wait_released(firmware_stack, 1)
+
+
+@pytest.mark.parametrize("tap_first", [True, False])
+@pytest.mark.parametrize("fault", ["unreachable", "404"])
+def test_the_bar_says_failed_when_the_estop_script_cannot_load(
+    firmware_stack, browser_page, tap_first, fault
+):
+    page = browser_page
+    held = reload_with_estop_script_held(page, firmware_stack)
+    if tap_first:
+        page.click("#estop", no_wait_after=True)
+    if fault == "404":
+        held[0].fulfill(status=404, json={"detail": "Not Found"})
+    else:
+        held[0].abort()
+    bar = page.locator("#estop-bar")
+    expect(bar).to_have_attribute("data-outcome", "failed", timeout=LIVE_S)
+    expect(page.locator("#estop-status")).to_contain_text("E-STOP FAILED")
+    page.click("#estop")
+    expect(bar).to_have_attribute("data-outcome", "failed")
+    expect(page.locator("#estop-status")).to_contain_text("nothing was sent")
+    assert released(firmware_stack) == []
