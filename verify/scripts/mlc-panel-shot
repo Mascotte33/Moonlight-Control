@@ -19,7 +19,11 @@ def build_site(cache: Path, site: Path) -> None:
     progress = subprocess.run(  # noqa: S603
         [sys.executable, str(SNAPSHOT), str(cache)], check=True, capture_output=True, text=True
     ).stdout
-    status = {"updated_at": datetime.now(timezone.utc).isoformat(), "progress": json.loads(progress)}
+    status = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    snapshot = cache / "snapshot.json"
+    if snapshot.exists():
+        status.update(json.loads(snapshot.read_text()))
+    status["progress"] = json.loads(progress)
     board = cache / "board.json"
     if board.exists():
         status["board"] = json.loads(board.read_text())
@@ -49,6 +53,8 @@ def shoot(url: str, out: Path, tab: str) -> None:
         page.goto(url + "/panel.html#" + tab)
         if tab == "board":
             page.wait_for_selector("#bd-cols .bd-col, #bd-error:not(:empty)")
+        elif tab == "agents":
+            page.wait_for_selector("#team .agent")
         else:
             page.wait_for_selector("#pg-features table, #pg-features p")
         page.wait_for_timeout(300)
@@ -70,6 +76,8 @@ def main(argv: list[str]) -> None:
         server = serve(site)
         try:
             tab = "board" if (cache / "board.json").exists() else "progress"
+            if (cache / "snapshot.json").exists():
+                tab = "agents"
             shoot(f"http://127.0.0.1:{server.server_address[1]}", out, tab)
         finally:
             server.shutdown()
