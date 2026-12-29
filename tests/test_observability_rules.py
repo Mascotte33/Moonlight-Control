@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from mlc.agent.alerts import ALERT_BOT_STATES, ALERT_STATUSES
+from mlc.agent.metrics import BOT_STATES, STATUSES
 
 REPO = Path(__file__).resolve().parents[1]
 RULES = REPO / "infra" / "observability" / "rules"
@@ -25,7 +25,7 @@ def test_every_alert_status_has_a_rule_on_that_status():
         for rule in rules.values()
         for m in re.finditer(r'mlc_bot_status\{status="(\w+)"\}\s*==\s*1', rule["expr"])
     }
-    assert covered == set(ALERT_STATUSES)
+    assert covered == set(STATUSES) - {"ok"}
 
 
 def test_every_alert_bot_state_has_a_rule_on_that_state():
@@ -35,7 +35,7 @@ def test_every_alert_bot_state_has_a_rule_on_that_state():
         for rule in rules.values()
         for m in re.finditer(r'mlc_bot_state\{state="(\w+)"\}\s*==\s*1', rule["expr"])
     }
-    assert covered == set(ALERT_BOT_STATES)
+    assert covered == set(BOT_STATES) - {"starting", "running", "paused", "stopping"}
 
 
 def test_safety_agent_down_and_live_mode_rules_exist():

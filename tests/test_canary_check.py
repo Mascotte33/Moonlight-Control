@@ -11,7 +11,7 @@ from mlc.observability import canary_check
 from mlc.observability.canary_check import Machine, Report, check
 from mlc.observability.errors import FaultSimError
 from mlc.observability.listeners import listener_problems
-from mlc.observability.notifications import TelegramSends, telegram_sends
+from mlc.observability.notifications import PhoneSends, phone_sends
 
 CANARY = Host("canary", "100.64.0.10", 8787)
 WORKER = "worker-example"
@@ -89,7 +89,7 @@ def machine(c: Canary) -> Machine:
         run=c.run,
         http_ok=lambda url: True,
         prometheus=c,
-        sends=lambda: TelegramSends(c.sent, c.failed),
+        sends=lambda: PhoneSends(c.sent, c.failed),
         live_mode=lambda host, token: c.live,
         agent_failure=lambda host, token: None if c.running else "state: no_bot",
         wait=c.wait,
@@ -171,11 +171,11 @@ def test_alert_that_never_fires_fails_and_the_bot_is_started_again(canary, tmp_p
     assert canary.calls.count("start canary") == 1 and canary.running
 
 
-def test_failed_telegram_send_fails_and_the_bot_is_started_again(canary, tmp_path):
+def test_failed_phone_send_fails_and_the_bot_is_started_again(canary, tmp_path):
     canary.fail_sends = True
     code, report = go(canary, tmp_path)
     assert code == 1
-    assert "failed 1 telegram send" in " ".join(report.lines)
+    assert "failed 1 phone send" in " ".join(report.lines)
     assert canary.running
 
 
@@ -232,14 +232,14 @@ def test_listener_problems_accepts_loopback_and_tailscale_and_requires_every_por
     ]
 
 
-def test_telegram_sends_sums_only_the_telegram_integration():
+def test_phone_sends_sums_only_the_webhook_integration():
     text = """# HELP x
-alertmanager_notifications_total{integration="telegram"} 3
+alertmanager_notifications_total{integration="webhook"} 3
 alertmanager_notifications_total{integration="email"} 9
-alertmanager_notifications_failed_total{integration="telegram",reason="other"} 1
-alertmanager_notifications_failed_total{integration="telegram",reason="serverError"} 1
+alertmanager_notifications_failed_total{integration="webhook",reason="other"} 1
+alertmanager_notifications_failed_total{integration="webhook",reason="serverError"} 1
 """
-    assert telegram_sends(text) == TelegramSends(3.0, 2.0)
+    assert phone_sends(text) == PhoneSends(3.0, 2.0)
 
 
 def test_bot_stop_and_start_run_as_the_bot_user_through_systemd():

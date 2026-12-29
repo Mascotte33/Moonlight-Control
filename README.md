@@ -10,7 +10,7 @@ flowchart LR
     A -->|command socket| B["Moonlight bot"]
     B -->|state| A
     B -->|serial| F["Arduino firmware"]
-    A -->|alerts| T["Telegram"]
+    A -->|alerts| T["Phone push"]
 ```
 
 **Safety rules** (full list in [CLAUDE.md](CLAUDE.md)): the agent and dashboard never send game input; every stop,
@@ -23,7 +23,7 @@ Can AI agents build, test and ship this while a human only decides? **For code, 
 - Phases 3 and 4 met all four quality targets (see the table below). 145 PRs merged across phases 1 to 4.
 - The first phase was the worst: agents spent most effort fixing their own pipeline. Fix rounds fell from 2.8 to 0.2 per PR.
 - What worked: small concrete issues, fresh short sessions, a test or rule after every mistake, an independent review.
-- What is still open: the agent, dashboard and bot together on a real worker, a real Telegram alert, and cost per
+- What is still open: the agent, dashboard and bot together on a real worker, a real phone alert, and cost per
   merged PR, which went up in phase 4.
 
 ## Status
@@ -39,7 +39,7 @@ Can AI agents build, test and ship this while a human only decides? **For code, 
 | 4 | Dashboard MVP with E-STOP and staleness | Playwright suite green | Done. Not yet tried against a real worker |
 | 5 | Releases, rollback, firmware flash, remote power | One-command deploy and rollback | Done, except Wake-on-LAN (#300), moved to the end of the project |
 | 6 | Observability in Docker on the PC | Alerts fire on simulated faults | In progress. Left: the run on the PC and the canary (#319) |
-| 7 | Phone app: status, controls, E-STOP and push alerts (replaces Telegram) | Phone gets a push from the canary, phone E-STOP releases inputs | Next (#357 to #361) |
+| 7 | Phone app: status, controls, E-STOP and push alerts | Phone gets a push from the canary, phone E-STOP releases inputs | Next (#357 to #361) |
 | 8 | Config, profiles, sessions | Hot reload works | |
 | 9 | k3s | Stack runs on k3s via Helm | |
 | 10 | Extras: map, perception debug, Tauri | | |
@@ -50,7 +50,7 @@ Can AI agents build, test and ship this while a human only decides? **For code, 
   but the agent and dashboard have not run together with it there.
 - With a config that fails to load, the bot unit never becomes ready and times out
   ([Moonlight#229](https://github.com/Mascotte33/Moonlight/issues/229)).
-- No Telegram alert has reached a real chat (no bot token yet).
+- No alert has reached a real phone yet (#361).
 - A remote pause during a GUI resume can be overwritten ([Moonlight#224](https://github.com/Mascotte33/Moonlight/issues/224)).
 
 ## Quick start (no game, no hardware)
@@ -81,7 +81,6 @@ Scenarios: `hunt`, `low_hp`, `stuck`, `black_frame`, `arduino_lost`.
 | --- | --- | --- |
 | `MLC_TOKEN` | required | Bearer token |
 | `MLC_BIND`, `MLC_PORT` | `127.0.0.1`, `8787` | Loopback or Tailscale address only |
-| `MLC_TELEGRAM_TOKEN`, `MLC_TELEGRAM_CHAT_ID` | unset | Turn on Telegram alerts |
 | `MLC_STATE_FILE`, `MLC_COMMAND_ENDPOINT`, `MLC_LOG_FILE` | see `src/mlc/agent/` | Where the bot publishes and listens |
 
 ## Repository map
@@ -180,7 +179,7 @@ The phase 3 cost fixes did not show a lower cost per PR. Per CI run the reviewer
 and the tester dearer ($0.59 against $0.32).
 
 ### Phase 3: Agent MVP (7-8 Dec 2026)
-**Delivered.** Control endpoints, WebSocket state, screenshot, logs, token auth, safe bind and Telegram alerts
+**Delivered.** Control endpoints, WebSocket state, screenshot, logs, token auth, safe bind and alerts
 (#151-#157, 7 of 7 closed). The end-to-end test against the fake bot passes (#186).
 
 **Cost, about $81** (counted from the first phase 3 issue until 8 Dec, including follow-up work after the phase).

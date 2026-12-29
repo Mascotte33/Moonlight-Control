@@ -11,7 +11,7 @@ from mlc.hil.sigterm import TerminatedError, sigterm_raises
 from mlc.observability import canary_check
 from mlc.observability.errors import FaultSimError
 from mlc.observability.listeners import listener_problems
-from mlc.observability.notifications import telegram_sends
+from mlc.observability.notifications import phone_sends
 
 
 @pytest.fixture
@@ -117,7 +117,7 @@ def test_resolved_send_missing_fails(canary, tmp_path):
     canary.start_bot = start
     code, report = go(canary, tmp_path, skip_fault_sim=True)
     assert code == 1
-    assert any("telegram RESOLVED send" in line for line in report.lines)
+    assert any("phone RESOLVED send" in line for line in report.lines)
 
 
 @pytest.mark.parametrize(
@@ -258,20 +258,20 @@ def test_a_second_wildcard_listener_on_the_last_port_is_caught(extra):
     assert listener_problems(REAL_SS + extra + "\n")
 
 
-def test_telegram_sends_reads_a_real_alertmanager_metrics_page():
+def test_phone_sends_reads_a_real_alertmanager_metrics_page():
     page = """# HELP alertmanager_notifications_failed_total Failed notifications.
 # TYPE alertmanager_notifications_failed_total counter
 alertmanager_notifications_failed_total{integration="email",reason="other"} 4
-alertmanager_notifications_failed_total{integration="telegram",reason="clientError"} 0
-alertmanager_notifications_failed_total{integration="telegram",reason="other"} 0
-alertmanager_notifications_failed_total{integration="telegram",reason="serverError"} 1
+alertmanager_notifications_failed_total{integration="webhook",reason="clientError"} 0
+alertmanager_notifications_failed_total{integration="webhook",reason="other"} 0
+alertmanager_notifications_failed_total{integration="webhook",reason="serverError"} 1
 # HELP alertmanager_notifications_total Attempted notifications.
 # TYPE alertmanager_notifications_total counter
 alertmanager_notifications_total{integration="email"} 7
-alertmanager_notifications_total{integration="telegram"} 5
-alertmanager_notifications_total{integration="webhook"} 2
+alertmanager_notifications_total{integration="webhook"} 5
+alertmanager_notifications_total{integration="pushover"} 2
 """
-    sends = telegram_sends(page)
+    sends = phone_sends(page)
     assert (sends.total, sends.failed) == (5.0, 1.0)
 
 

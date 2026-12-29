@@ -11,13 +11,17 @@ under `/run/secrets/`.
 - `obs-loopback-ports`: Prometheus `127.0.0.1:9090`, Alertmanager `127.0.0.1:9093`, Grafana
   `127.0.0.1:3000`; no `network_mode: host`; Alertmanager clustering off (`--cluster.listen-address=`).
 - `obs-pinned-images`: `prom/prometheus:v3.5.0`, `prom/alertmanager:v0.28.1`, `grafana/grafana:12.1.1`,
-  each with its `@sha256:` digest.
+  `alpine/socat:1.8.0.3`, each with its `@sha256:` digest.
 - `obs-secrets-from-files`: `MLC_OBS_GRAFANA_PASSWORD_FILE`, `MLC_OBS_AGENT_TOKEN_FILE` and
-  `MLC_OBS_TELEGRAM_TOKEN_FILE` name the files; compose refuses to start without them. Grafana reads
-  `GF_SECURITY_ADMIN_PASSWORD__FILE`. Alertmanager gets the Telegram token as a secret at
-  `/etc/alertmanager/telegram_bot_token`, the `bot_token_file` path in `alertmanager.yml`.
+  `MLC_OBS_HUB_ALERT_SECRET_FILE` name the files; compose refuses to start without them. Grafana reads
+  `GF_SECURITY_ADMIN_PASSWORD__FILE`. Alertmanager gets the hub alert secret at
+  `/run/secrets/hub_alert_secret`, the `credentials_file` path in `alertmanager.yml`.
 - `obs-alertmanager-config`: `MLC_OBS_ALERTMANAGER_CONFIG` names the config rendered by
   `scripts/observability/render-alertmanager.py`; compose refuses to start without it.
+- `obs-hub-relay`: Alertmanager cannot reach the hub on the host's 127.0.0.1, so it posts to the `hub-relay`
+  container, which forwards to the unix socket in `MLC_OBS_HUB_SOCKET_DIR`; `mlc-hub-relay.socket` on the host
+  passes that on to `127.0.0.1:8788`. The relay sits alone with Alertmanager on an internal network, publishes
+  no port, and the hub still asks for the alert secret.
 - `obs-no-anonymous`: Grafana anonymous access and sign-up off; `/api/search` without credentials is 401.
 - `obs-no-admin-api`: Prometheus runs without `--web.enable-admin-api` and `--web.enable-lifecycle`;
   reload the config with `docker compose kill -s SIGHUP prometheus` (Alertmanager the same way).
@@ -29,12 +33,13 @@ under `/run/secrets/`.
 
 ## How to get to it (user POV)
 
-- In the Ubuntu-24.04 WSL distro: put the Grafana password, the agent token and the Telegram bot token in files
+- In the Ubuntu-24.04 WSL distro: put the Grafana password, the agent token and the hub alert secret in files
   outside the repo (Grafana runs as uid 472: `sudo chgrp 472` and `chmod 640` on its password file; Alertmanager
-  runs as uid 65534: `sudo chgrp 65534` and `chmod 640` on the Telegram token; `chmod 600` on the agent token).
+  runs as uid 65534: `sudo chgrp 65534` and `chmod 640` on the hub alert secret; `chmod 600` on the agent token).
   Render the Alertmanager config with `scripts/observability/render-alertmanager.py`. Copy
   `infra/observability/.env.example` to `.env` beside it and point `MLC_OBS_GRAFANA_PASSWORD_FILE`,
-  `MLC_OBS_AGENT_TOKEN_FILE`, `MLC_OBS_ALERTMANAGER_CONFIG` and `MLC_OBS_TELEGRAM_TOKEN_FILE` at them, then
+  `MLC_OBS_AGENT_TOKEN_FILE`, `MLC_OBS_ALERTMANAGER_CONFIG` and `MLC_OBS_HUB_ALERT_SECRET_FILE` at them, and
+  `MLC_OBS_HUB_SOCKET_DIR` at `/run/mlc-hub` (start `mlc-hub-relay.socket` first, see [Hub](./hub.md)), then
   `docker compose -f infra/observability/compose.yml up -d`.
 - Open `http://127.0.0.1:3000` on the PC and log in as `admin` with the password from the file.
 

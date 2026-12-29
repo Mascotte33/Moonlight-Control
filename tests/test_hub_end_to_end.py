@@ -54,7 +54,7 @@ def start_fleet(stack, root, agent_token):
         work.mkdir()
         port = free_port()
         stack.enter_context(process(bot_argv(work), os.environ.copy(), work / "bot.out"))
-        env = agent_env(work, port, agent_token, "http://127.0.0.1:9")
+        env = agent_env(work, port, agent_token)
         agents[name] = (
             port,
             stack.enter_context(process([script("mlc-agent")], env, work / "agent.out")),

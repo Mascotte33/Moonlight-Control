@@ -2,8 +2,6 @@
 
 Prometheus alerts reach the phone as Web Push notifications, also with the app closed: Alertmanager calls
 `mlc-hub` on the same PC, and the hub sends one encrypted message per alert to every subscribed phone.
-Production is not wired yet: the stack's Alertmanager still sends only to Telegram until #361 adds the hub. Today only
-the fault simulation connects Alertmanager to the hub.
 
 ## Sub-features
 

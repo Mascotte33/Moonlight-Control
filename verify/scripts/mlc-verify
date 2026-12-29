@@ -706,20 +706,20 @@ def firmware_flash(name: str) -> None:
     sys.exit(0 if all(checks.values()) else 1)
 
 
-def observability_telegram(evidence: str) -> None:
+def observability_hub_webhook(evidence: str) -> None:
     out = EVIDENCE / time.strftime("observability-%Y%m%d-%H%M%S") / evidence
     out.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as tmp:
         rendered = subprocess.run(  # noqa: S603 - fixed argv, no shell
             [sys.executable, str(REPO / "scripts" / "observability" / "render-alertmanager.py"), "--out",
              f"{tmp}/alertmanager.yml"],
-            cwd=REPO, env={**os.environ, "MLC_TELEGRAM_CHAT_ID": "-1001234567"}, capture_output=True, text=True,
+            cwd=REPO, env={**os.environ, "MLC_HUB_URL": "http://127.0.0.1:8090"}, capture_output=True, text=True,
             check=False,
         )
         if rendered.returncode == 0:
             shutil.copy(f"{tmp}/alertmanager.yml", out / "alertmanager.rendered.yml")
     result = subprocess.run(  # noqa: S603 - fixed argv, no shell
-        ["uv", "run", "--quiet", "pytest", "-q", "-p", "no:xdist", "tests/test_observability_telegram.py",  # noqa: S607 - uv on PATH
+        ["uv", "run", "--quiet", "pytest", "-q", "-p", "no:xdist", "tests/test_observability_hub_webhook.py",  # noqa: S607 - uv on PATH
          f"--junitxml={out / 'junit.xml'}"],
         cwd=REPO, capture_output=True, text=True, check=False,
     )
@@ -779,21 +779,22 @@ def observability(name: str) -> None:
     (secret_dir / "agent_token").write_text(secrets.token_urlsafe(24))
     (secret_dir / "grafana_admin_password").chmod(0o644)
     (secret_dir / "agent_token").chmod(0o600)
-    (secret_dir / "telegram_bot_token").write_text("0:verify")
-    render_env = {**os.environ, "MLC_TELEGRAM_CHAT_ID": "1", "MLC_TELEGRAM_BOT_TOKEN_FILE": str(secret_dir / "telegram_bot_token")}
+    (secret_dir / "hub_alert_secret").write_text(secrets.token_urlsafe(32))
+    render_env = {**os.environ, "MLC_HUB_URL": "http://hub-relay:8788"}
     rendered = subprocess.run(  # noqa: S603 - fixed argv
         [sys.executable, str(REPO / "scripts" / "observability" / "render-alertmanager.py"), "--out", str(secret_dir / "alertmanager.yml")],
         env=render_env, capture_output=True, text=True, check=False,
     )
     (out / "render.log").write_text(f"exit={rendered.returncode}\n{rendered.stdout}{rendered.stderr}")
     (secret_dir / "alertmanager.yml").chmod(0o644)
-    (secret_dir / "telegram_bot_token").chmod(0o644)
+    (secret_dir / "hub_alert_secret").chmod(0o644)
     env = {
         **os.environ,
         "MLC_OBS_ALERTMANAGER_CONFIG": str(secret_dir / "alertmanager.yml"),
         "MLC_OBS_GRAFANA_PASSWORD_FILE": str(secret_dir / "grafana_admin_password"),
         "MLC_OBS_AGENT_TOKEN_FILE": str(secret_dir / "agent_token"),
-        "MLC_OBS_TELEGRAM_TOKEN_FILE": str(secret_dir / "telegram_bot_token"),
+        "MLC_OBS_HUB_ALERT_SECRET_FILE": str(secret_dir / "hub_alert_secret"),
+        "MLC_OBS_HUB_SOCKET_DIR": str(secret_dir / "hub-socket"),
     }
     project = ["docker", "compose", "-p", f"mlc-obs-verify-{os.getpid()}", "-f", str(stack / "compose.yml")]
 
@@ -1109,6 +1110,87 @@ def phone_push(name: str) -> None:
     sys.exit(0 if all(checks.values()) else 1)
 
 
+def hub_relay(name: str) -> None:
+    import re
+
+    from mlc.observability.alert_stack import ALERT_SECRET
+    from mlc.observability.fake_push import FakePush
+    from mlc.observability.hub_process import HubProcess
+    from mlc.observability.waiting import wait_until
+
+    out = EVIDENCE / time.strftime("hub-relay-%Y%m%d-%H%M%S")
+    out.mkdir(parents=True)
+    checks = {}
+    push = FakePush()
+    push.start()
+    with tempfile.TemporaryDirectory(prefix="mlc-relay-") as tmp:
+        work = Path(tmp)
+        hub = HubProcess(work, free_port(), agent=(free_port(), secrets.token_urlsafe(32)), push_origin=push.origin)
+        relay = None
+        files = {"GRAFANA_PASSWORD_FILE": "unused", "AGENT_TOKEN_FILE": "unused", "ALERTMANAGER_CONFIG": "alertmanager.yml",
+                 "HUB_ALERT_SECRET_FILE": ALERT_SECRET, "HUB_SOCKET_DIR": "socket"}
+        env = os.environ | {f"MLC_OBS_{key}": str(work / file) for key, file in files.items()}
+        compose = ["docker", "compose", "-p", f"mlc-relay-verify-{os.getpid()}", "-f", str(REPO / "infra/observability/compose.yml")]
+
+        def docker(*args: str, ok: str = "") -> str:
+            done = subprocess.run([*compose, *args], env=env, capture_output=True, text=True, check=False)  # noqa: S603 - fixed argv
+            with (out / "compose.log").open("a") as log:
+                log.write(f"$ {' '.join(args)}\nexit={done.returncode}\n{done.stdout}{done.stderr}")
+            return done.stdout + ok if done.returncode == 0 else ""
+
+        def arrived(status: str, since: int) -> bool:
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                if push.told(status, "MlcNoBot", since):
+                    return True
+                time.sleep(0.5)
+            return False
+
+        try:
+            hub.start(push.subscription("phone"))
+            (work / "unused").touch()
+            (work / "socket").mkdir()
+            (work / "socket").chmod(0o755)
+            sock = work / "socket" / "hub.sock"
+            relay = subprocess.Popen(["systemd-socket-activate", "-l", str(sock), "/usr/lib/systemd/systemd-socket-proxyd", f"127.0.0.1:{hub.port}"])  # noqa: S603, S607 - fixed argv
+            wait_until("relay socket missing", sock.exists, 10)
+            sock.chmod(0o666)
+            subprocess.run([sys.executable, str(REPO / "scripts/observability/render-alertmanager.py"), "--out", str(work / "alertmanager.yml")],  # noqa: S603 - fixed argv
+                           env=os.environ | {"MLC_HUB_URL": "http://hub-relay:8788"}, check=True)
+            config = work / "alertmanager.yml"
+            config.write_text(re.sub(r"(group_wait|group_interval): \S+", r"\1: 1s", config.read_text()))
+            config.chmod(0o644)
+            started = docker("up", "-d", "--wait", "alertmanager", "hub-relay", ok="started")
+            rows = [json.loads(line) for line in docker("ps", "--format", "json").splitlines()]
+            published = {row["Service"]: [p["URL"] for p in row["Publishers"] or [] if p["PublishedPort"]] for row in rows}
+            checks["only Alertmanager is published, on 127.0.0.1"] = ours = bool(started) and published == {"alertmanager": ["127.0.0.1"], "hub-relay": []}
+            for status in ("firing", "resolved") if ours else ():
+                since = len(push.messages)
+                now = time.time()
+                stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))  # noqa: E731
+                row = {"labels": {"alertname": "MlcNoBot", "host": "worker-a", "severity": "critical"},
+                       "annotations": {"summary": "No bot is running"}, "startsAt": stamp(now - 60),
+                       "endsAt": stamp(now + 600 if status == "firing" else now - 1)}
+                request = urllib.request.Request("http://127.0.0.1:9093/api/v2/alerts", json.dumps([row]).encode(), {"Content-Type": "application/json"})
+                urllib.request.urlopen(request, timeout=10).close()  # noqa: S310 - fixed loopback URL
+                checks[f"{status}: Alertmanager container to hub on 127.0.0.1 to phone"] = arrived(status, since)
+            docker("logs", "--no-color")
+        finally:
+            docker("down", "-v")
+            if relay:
+                relay.terminate()
+                relay.wait(10)
+            hub.stop()
+            push.stop()
+            if (work / "hub.log").exists():
+                shutil.copy(work / "hub.log", out / "hub.log")
+    (out / f"{name}.json").write_text(json.dumps({"checks": checks, "messages": push.messages}, indent=2))
+    for check, ok in checks.items():
+        print(f"{'PASS' if ok else 'FAIL'}  {check}")
+    print(f"evidence: {out}")
+    sys.exit(0 if len(checks) == 3 and all(checks.values()) else 1)
+
+
 def cleanup() -> None:
     if not CURRENT.exists():
         print("nothing to clean")
@@ -1149,7 +1231,8 @@ mlc-verify deploy <name>          mlc-deploy with stubbed ansible-playbook again
 mlc-verify agent-service <name>   run agent_service.yml in a systemd container: refusals, install, rerun, upgrade, rollback, crash
 mlc-verify panel <cache> <name>    screenshot the panel Progress tab built from evidence cache dir <cache>
 mlc-verify firmware-flash <name>   run moonlight-firmware-flash against the fake Leonardo: ok, refusals, not verified
-mlc-verify observability-telegram <name> render the Alertmanager config with a fake chat id and run the Telegram route tests; save config, junit, summary
+mlc-verify observability-hub-webhook <name> render the Alertmanager config with a loopback hub URL and run the hub webhook tests; save config, junit, summary
+mlc-verify hub-relay <name> run the Alertmanager and hub-relay containers against a real mlc-hub on 127.0.0.1 and check an alert reaches a fake phone
 mlc-verify observability <name>    compose config, bring the stack up with temp secrets; loopback-only ports, auth and admin API probes, then down
 mlc-verify fault-sim <name> [fault]... run mlc-fault-sim: each fault fires and resolves its alert, with a push to a fake phone
 mlc-verify hub <name>             start mlc-hub over this run and a second fake worker, kill one agent; save evidence
@@ -1188,7 +1271,8 @@ def main(argv: list[str]) -> None:
         "agent-service": lambda: container_check("check_agent_service_in_container.py", rest[0]),
         "panel": lambda: panel(rest[0], rest[1]),
         "firmware-flash": lambda: firmware_flash(rest[0]),
-        "observability-telegram": lambda: observability_telegram(rest[0]),
+        "observability-hub-webhook": lambda: observability_hub_webhook(rest[0]),
+        "hub-relay": lambda: hub_relay(rest[0]),
         "observability": lambda: observability(rest[0]),
         "fault-sim": lambda: fault_sim(rest[0], rest[1:]),
         "hub": lambda: hub(rest[0]),

@@ -5,51 +5,28 @@ from datetime import UTC, datetime
 
 import pytest
 import yaml
-from test_observability_telegram import (  # noqa: F401 - reuse fixture
-    BOT_TOKEN,
-    CHAT_ID,
+from test_observability_hub_webhook import (  # noqa: F401 - reuse fixture
+    HUB_URL,
     RENDER,
+    SECRET,
     alert,
     alertmanager_bin,
     api,
-    assert_no_token,
-    fake_telegram,
+    fake_hub,
     render,
     running_alertmanager,
+    said,
     secrets_dir,
     wait_for,
 )
 
 
-def no_token_path_template(tmp_path):
-    template = tmp_path / "template.yml"
-    template.write_text(
-        "route:\n  receiver: telegram\n"
-        "receivers:\n  - name: telegram\n    telegram_configs:\n"
-        "      - chat_id: ${MLC_TELEGRAM_CHAT_ID}\n"
-    )
-    return template
-
-
-def test_render_without_any_token_path_fails_cleanly(tmp_path):
+def test_render_without_a_hub_url_fails_cleanly(tmp_path):
     out = tmp_path / "out" / "alertmanager.yml"
-    result = subprocess.run(  # noqa: S603 - fixed script path from the repo
-        [
-            sys.executable,
-            str(RENDER),
-            "--out",
-            str(out),
-            "--template",
-            str(no_token_path_template(tmp_path)),
-        ],
-        env={"PATH": "/usr/bin:/bin", "MLC_TELEGRAM_CHAT_ID": CHAT_ID},
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    result = render(out)
     assert result.returncode == 2, result.stderr
     assert "Traceback" not in result.stderr
-    assert "bot_token_file" in result.stderr
+    assert "MLC_HUB_URL" in result.stderr
     assert not out.exists()
 
 
@@ -63,13 +40,16 @@ def stable_count(messages, at_least, settle=3.0, timeout=40):
     return seen
 
 
-def fast_config(tmp_path, telegram_url):
-    token, out = secrets_dir(tmp_path)
+def lines(messages: list[dict]) -> list[list[tuple[str, str]]]:
+    return [[(status, name) for status, _, name, _ in said(m)] for m in messages]
+
+
+def fast_config(tmp_path, hub_url):
+    secret, out = secrets_dir(tmp_path)
     result = render(
         out,
-        MLC_TELEGRAM_CHAT_ID=CHAT_ID,
-        MLC_TELEGRAM_BOT_TOKEN_FILE=str(token),
-        MLC_TELEGRAM_API=telegram_url,
+        MLC_HUB_URL=hub_url,
+        MLC_ALERTMANAGER_HUB_SECRET_FILE=str(secret),
     )
     assert result.returncode == 0, result.stderr
     config = yaml.safe_load(out.read_text())
@@ -81,19 +61,19 @@ def fast_config(tmp_path, telegram_url):
 
 
 def test_reposted_firing_alert_sends_no_second_message(tmp_path, alertmanager_bin):  # noqa: F811 - pytest fixture
-    with fake_telegram() as (telegram_url, messages):
-        out, storage = fast_config(tmp_path, telegram_url)
+    with fake_hub() as (hub_url, messages):
+        out, storage = fast_config(tmp_path, hub_url)
         with running_alertmanager(alertmanager_bin, out, storage) as (port, log):
             for _ in range(5):
                 api(port, "/api/v2/alerts", [alert("BotDown", "worker-1", "critical")])
             assert stable_count(messages, 1) == 1, messages
-            assert messages[0]["text"] == "FIRING worker-1: BotDown (critical)"
-            assert_no_token(log.read_text())
+            assert said(messages[0]) == [("firing", "worker-1", "BotDown", "critical")]
+            assert SECRET not in log.read_text()
 
 
 def test_resolving_one_alert_of_a_host_never_reports_it_as_firing(tmp_path, alertmanager_bin):  # noqa: F811 - pytest fixture
-    with fake_telegram() as (telegram_url, messages):
-        out, storage = fast_config(tmp_path, telegram_url)
+    with fake_hub() as (hub_url, messages):
+        out, storage = fast_config(tmp_path, hub_url)
         with running_alertmanager(alertmanager_bin, out, storage) as (port, log):
             api(
                 port,
@@ -103,37 +83,36 @@ def test_resolving_one_alert_of_a_host_never_reports_it_as_firing(tmp_path, aler
                     alert("DiskFull", "worker-1", "warning"),
                 ],
             )
-            both = "FIRING worker-1: BotDown (critical), DiskFull (warning)"
-            wait_for("both alerts firing", lambda: any(m["text"] == both for m in messages))
+            both = [("firing", "BotDown"), ("firing", "DiskFull")]
+            wait_for("both alerts firing", lambda: both in lines(messages))
             before = stable_count(messages, 1)
-            assert messages[before - 1]["text"] == both, messages
+            assert lines(messages)[before - 1] == both, messages
             api(
                 port,
                 "/api/v2/alerts",
                 [alert("DiskFull", "worker-1", "warning", ends=datetime.now(UTC))],
             )
             count = stable_count(messages, before + 1)
-            later = [m["text"] for m in messages[before:count]]
+            later = lines(messages[before:count])
             assert later, messages
-            for text in later:
-                if text.startswith("FIRING"):
-                    assert "DiskFull" not in text, later
-            assert any("RESOLVED" in t and "DiskFull" in t for t in later), later
-            assert BOT_TOKEN not in log.read_text()
+            assert all(("firing", "DiskFull") not in m for m in later), later
+            assert any(("resolved", "DiskFull") in m for m in later), later
+            assert SECRET not in log.read_text()
 
 
-def template_with_token_path(tmp_path, value):
+def template_with_secret_path(tmp_path, value):
     template = tmp_path / "template.yml"
     template.write_text(
-        "route:\n  receiver: telegram\n"
-        "receivers:\n  - name: telegram\n    telegram_configs:\n"
-        f"      - chat_id: ${{MLC_TELEGRAM_CHAT_ID}}\n        bot_token_file: {value}\n"
+        "route:\n  receiver: phone\n"
+        "receivers:\n  - name: phone\n    webhook_configs:\n"
+        "      - url: ${MLC_HUB_URL}/api/alertmanager\n"
+        f"        http_config:\n          authorization:\n            credentials_file: {value}\n"
     )
     return template
 
 
-@pytest.mark.parametrize("value", ['""', "42", "[/etc/x]", "{a: b}", "null", "relative/token"])
-def test_render_refuses_a_non_absolute_token_path(tmp_path, value):
+@pytest.mark.parametrize("value", ['""', "42", "[/etc/x]", "{a: b}", "null", "relative/secret"])
+def test_render_refuses_a_non_absolute_secret_path(tmp_path, value):
     out = tmp_path / "out" / "alertmanager.yml"
     result = subprocess.run(  # noqa: S603 - fixed script path from the repo
         [
@@ -142,27 +121,27 @@ def test_render_refuses_a_non_absolute_token_path(tmp_path, value):
             "--out",
             str(out),
             "--template",
-            str(template_with_token_path(tmp_path, value)),
+            str(template_with_secret_path(tmp_path, value)),
         ],
-        env={"PATH": "/usr/bin:/bin", "MLC_TELEGRAM_CHAT_ID": CHAT_ID},
+        env={"PATH": "/usr/bin:/bin", "MLC_HUB_URL": HUB_URL},
         capture_output=True,
         text=True,
         timeout=30,
     )
     assert result.returncode == 2, result.stderr
     assert "Traceback" not in result.stderr
-    assert "bot_token_file must be an absolute path" in result.stderr
+    assert "credentials_file must be an absolute path" in result.stderr
     assert not out.exists()
 
 
 def test_resolving_last_two_of_three_splits_resolved_and_firing(tmp_path, alertmanager_bin):  # noqa: F811 - pytest fixture
-    with fake_telegram() as (telegram_url, messages):
-        out, storage = fast_config(tmp_path, telegram_url)
+    with fake_hub() as (hub_url, messages):
+        out, storage = fast_config(tmp_path, hub_url)
         with running_alertmanager(alertmanager_bin, out, storage) as (port, log):
             names = [("BotDown", "critical"), ("DiskFull", "warning"), ("NoState", "warning")]
             api(port, "/api/v2/alerts", [alert(n, "worker-2", s) for n, s in names])
-            fired = "FIRING worker-2: BotDown (critical), DiskFull (warning), NoState (warning)"
-            wait_for("three firing", lambda: any(m["text"] == fired for m in messages))
+            fired = [("firing", name) for name, _ in names]
+            wait_for("three firing", lambda: fired in lines(messages))
             before = stable_count(messages, 1)
             ended = datetime.now(UTC)
             api(
@@ -171,26 +150,27 @@ def test_resolving_last_two_of_three_splits_resolved_and_firing(tmp_path, alertm
                 [alert(n, "worker-2", s, ends=ended) for n, s in names[1:]],
             )
             count = stable_count(messages, before + 1)
-            later = [m["text"] for m in messages[before:count]]
-            assert later[-1] == (
-                "RESOLVED worker-2: DiskFull (warning), NoState (warning)\n"
-                "FIRING worker-2: BotDown (critical)"
-            ), later
-            assert_no_token(log.read_text())
+            later = lines(messages[before:count])
+            assert later[-1] == [
+                ("firing", "BotDown"),
+                ("resolved", "DiskFull"),
+                ("resolved", "NoState"),
+            ], later
+            assert SECRET not in log.read_text()
 
 
-def test_resolving_every_alert_of_a_host_sends_only_a_resolved_line(tmp_path, alertmanager_bin):  # noqa: F811 - pytest fixture
-    with fake_telegram() as (telegram_url, messages):
-        out, storage = fast_config(tmp_path, telegram_url)
+def test_resolving_every_alert_of_a_host_sends_only_resolved(tmp_path, alertmanager_bin):  # noqa: F811 - pytest fixture
+    with fake_hub() as (hub_url, messages):
+        out, storage = fast_config(tmp_path, hub_url)
         with running_alertmanager(alertmanager_bin, out, storage) as (port, log):
             names = [("BotDown", "critical"), ("DiskFull", "warning")]
             api(port, "/api/v2/alerts", [alert(n, "worker-3", s) for n, s in names])
-            fired = "FIRING worker-3: BotDown (critical), DiskFull (warning)"
-            wait_for("both firing", lambda: any(m["text"] == fired for m in messages))
+            fired = [("firing", name) for name, _ in names]
+            wait_for("both firing", lambda: fired in lines(messages))
             before = stable_count(messages, 1)
             ended = datetime.now(UTC)
             api(port, "/api/v2/alerts", [alert(n, "worker-3", s, ends=ended) for n, s in names])
             count = stable_count(messages, before + 1)
-            later = [m["text"] for m in messages[before:count]]
-            assert later == ["RESOLVED worker-3: BotDown (critical), DiskFull (warning)"], later
-            assert_no_token(log.read_text())
+            later = lines(messages[before:count])
+            assert later == [[("resolved", "BotDown"), ("resolved", "DiskFull")]], later
+            assert SECRET not in log.read_text()

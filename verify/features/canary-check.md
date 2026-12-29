@@ -2,7 +2,7 @@
 
 `mlc-canary-check` runs the real observability stack on the control PC and proves one real alert from the canary
 (#319). It brings the stack up, checks the listeners and the scrape, runs the fault simulation, stops
-`moonlight-bot` on the canary, waits for the bot-down alert and for Alertmanager to send it to Telegram, starts the
+`moonlight-bot` on the canary, waits for the bot-down alert and for Alertmanager to send it to the phone hub, starts the
 bot, and waits for the resolve and the RESOLVED send. `live_mode` stays false and no game input is sent.
 
 ## Sub-features
@@ -13,7 +13,7 @@ bot, and waits for the resolve and the RESOLVED send. `live_mode` stays false an
   the inventory, and the `.env` file must exist.
 - `canary-check-listeners`: `ss -ltn` must show 9090, 9093 and 3000, each on 127.0.0.1 or a Tailscale IP only.
 - `canary-check-alert`: `MlcNoBot` or `MlcBotStopped` fires for the canary's `worker` label within 180 s, and
-  Alertmanager's `alertmanager_notifications_total{integration="telegram"}` rises with no rise in
+  Alertmanager's `alertmanager_notifications_total{integration="webhook"}` rises with no rise in
   `alertmanager_notifications_failed_total`. The resolve and the RESOLVED send follow (the send can take up to the
   5 min group interval).
 - `canary-check-restart`: once it stopped the bot it always starts it again, also after a failure, Ctrl-C (exit
@@ -27,13 +27,15 @@ bot, and waits for the resolve and the RESOLVED send. `live_mode` stays false an
 
 On the control PC, in the Ubuntu-24.04 distro, with the canary online on Tailscale:
 
-1. Telegram: put the bot token in a file outside the repo (`chmod 600`), then render the config with the
-   default token path: `MLC_TELEGRAM_CHAT_ID=<chat id> scripts/observability/render-alertmanager.py --out ~/.config/mlc/alertmanager.yml`.
-2. Copy `infra/observability/.env.example` to `infra/observability/.env` and point the four paths at your files
-   (Grafana password, agent token, rendered Alertmanager config, Telegram token).
+1. With `mlc-hub` running and the phone subscribed ([Phone push](./phone-push.md)), start the relay socket
+   (`systemctl enable --now mlc-hub-relay.socket`, see [Hub](./hub.md)) and render the config:
+   `MLC_HUB_URL=http://hub-relay:8788 scripts/observability/render-alertmanager.py --out ~/.config/mlc/alertmanager.yml`.
+2. Copy `infra/observability/.env.example` to `infra/observability/.env` and point the paths at your files
+   (Grafana password, agent token, rendered Alertmanager config, hub alert secret). Keep
+   `MLC_OBS_HUB_SOCKET_DIR=/run/mlc-hub`; an older `.env` without it makes `docker compose up` fail.
 3. Put the canary's Tailscale `address:8787` and its worker name in `infra/observability/targets/agents.json`.
 4. `MLC_TOKEN=<agent token> uv run mlc-canary-check` (about 20 minutes; `--skip-fault-sim` saves 9).
-5. Check the Telegram chat for the FIRING and RESOLVED messages, then
+5. Check the phone for the firing and resolved notifications, then
    `gh issue comment 319 --body-file .verify-evidence/canary-check-<ts>/issue-comment.md`.
 
 Rollback: `docker compose -f infra/observability/compose.yml down`.
@@ -41,7 +43,7 @@ Rollback: `docker compose -f infra/observability/compose.yml down`.
 ## Driving it with mlc-verify
 
 - `uv run pytest -q tests/test_canary_check.py` drives every step with a fake canary: full pass, live-mode refusal
-  before any action, wildcard and LAN listeners, an alert that never fires, a failed Telegram send, Ctrl-C after the
+  before any action, wildcard and LAN listeners, an alert that never fires, a failed phone send, Ctrl-C after the
   stop, failed stop and restart.
 
 ## Gotchas

@@ -2,7 +2,6 @@ import json
 import os
 import signal
 import subprocess
-import urllib.request
 from pathlib import Path
 
 import pytest
@@ -16,8 +15,8 @@ import mlc.observability.fault_sim as fault_sim
 from mlc.hil.sigterm import TerminatedError
 from mlc.observability.alert_stack import AlertStack
 from mlc.observability.errors import FaultSimError, RefusedError
+from mlc.observability.fake_push import FakePush
 from mlc.observability.fake_stack import FakeStack
-from mlc.observability.fake_telegram import FakeTelegram
 from mlc.observability.faults import FAULTS
 from mlc.observability.live_mode_guard import refuse_live_bot, refuse_live_env
 from mlc.observability.ports import free_ports
@@ -309,24 +308,27 @@ def test_generated_files_listen_on_loopback_and_keep_the_real_config(tmp_path):
     targets = json.loads((tmp_path / "targets" / "agents.json").read_text())
     assert targets == [{"targets": ["127.0.0.1:4444"], "labels": {"worker": "fault-sim"}}]
     alertmanager = yaml.safe_load((tmp_path / "alertmanager.yml").read_text())
-    assert not [r for r in alertmanager["receivers"] if "telegram_configs" in r]
+    assert all(set(r) <= {"name", "webhook_configs"} for r in alertmanager["receivers"])
     hooks = [w for r in alertmanager["receivers"] for w in r.get("webhook_configs", [])]
     assert [w["url"] for w in hooks] == ["http://127.0.0.1:3333/api/alertmanager"]
     assert [w["send_resolved"] for w in hooks] == [True]
-    secret = hooks[0]["http_config"]["authorization"]["credentials_file"]
-    assert services["alertmanager"]["volumes"] == [f"{tmp_path / 'hub_alert_secret'}:{secret}:ro"]
+    mounted = hooks[0]["http_config"]["authorization"]["credentials_file"]
+    assert services["alertmanager"]["volumes"] == []
+    assert mounted == "/run/secrets/hub_alert_secret"
 
 
-def test_a_real_telegram_setting_in_the_shell_never_reaches_the_simulation(tmp_path, monkeypatch):
-    monkeypatch.setenv("MLC_TELEGRAM_API", "https://api.telegram.org")
-    monkeypatch.setenv("MLC_TELEGRAM_TOKEN", "real")
-    monkeypatch.setenv("MLC_TELEGRAM_CHAT_ID", "99")
+def test_a_real_hub_setting_in_the_shell_never_reaches_the_simulation(tmp_path, monkeypatch):
+    monkeypatch.setenv("MLC_HUB_URL", "https://real-hub.example")
+    monkeypatch.setenv("MLC_ALERTMANAGER_HUB_SECRET_FILE", "/real/secret")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
     stack_in(tmp_path).prepare()
-    assert "api.telegram.org" not in (tmp_path / "alertmanager.yml").read_text()
+    rendered = (tmp_path / "alertmanager.yml").read_text()
+    assert "real-hub.example" not in rendered
+    assert "/real/secret" not in rendered
     seen = {}
     monkeypatch.setattr(fake_stack.subprocess, "Popen", lambda _argv, **kw: seen.update(kw["env"]))
     FakeStack(tmp_path, 4444)._spawn("agent", "mlc.agent.app")
-    assert not [k for k in seen if "TELEGRAM" in k]
+    assert not [k for k in seen if k.startswith("MLC_") and "HUB" in k]
     assert seen["MLC_BIND"] == "127.0.0.1"
 
 
@@ -367,24 +369,19 @@ def test_compose_runs_from_the_pinned_image_when_the_plugin_is_missing(tmp_path,
     assert compose_cli.CLI_IMAGE in (REPO / ".github" / "workflows" / "ci.yml").read_text()
 
 
-def test_fake_telegram_records_messages_and_matches_whole_alert_names():
-    telegram = FakeTelegram(*free_ports(1))
-    telegram.start()
-    try:
-        text = "RESOLVED fault-sim: MlcBotError (critical)\nFIRING fault-sim: MlcBotStale (warning)"
-        request = urllib.request.Request(  # noqa: S310 - fixed loopback URL
-            f"http://127.0.0.1:{telegram.port}/bot0:x/sendMessage",
-            data=json.dumps({"chat_id": 1, "text": text}).encode(),
-        )
-        with urllib.request.urlopen(request, timeout=5) as reply:  # noqa: S310 - fixed loopback URL
-            assert json.loads(reply.read())["ok"] is True
-    finally:
-        telegram.stop()
-    assert telegram.lines("FIRING", "MlcBotStale")
-    assert telegram.lines("RESOLVED", "MlcBotError")
-    assert not telegram.lines("FIRING", "MlcBotError")
-    assert not telegram.lines("FIRING", "MlcBot")
-    assert not telegram.lines("FIRING", "MlcBotStale", since=1)
+def test_the_fake_phone_matches_whole_alert_names_and_status():
+    push = FakePush()
+    push.stop()
+    push.messages += [
+        {"status": "resolved", "alert": "MlcBotError"},
+        {"status": "firing", "alert": "MlcBotStale"},
+    ]
+    assert push.told("firing", "MlcBotStale") == [push.messages[1]]
+    assert push.told("resolved", "MlcBotError") == [push.messages[0]]
+    assert not push.told("firing", "MlcBotError")
+    assert not push.told("firing", "MlcBot")
+    assert push.told("firing", "MlcBotStale", since=1)
+    assert not push.told("firing", "MlcBotStale", since=2)
 
 
 def test_the_fake_stack_stops_with_a_release_even_with_a_frozen_bot(ipc_root):

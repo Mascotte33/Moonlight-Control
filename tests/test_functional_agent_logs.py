@@ -29,8 +29,6 @@ def run_main(monkeypatch, tmp_path, log_env):
     monkeypatch.setenv("MLC_TOKEN", TOKEN)
     monkeypatch.setenv("MLC_STATE_FILE", str(tmp_path / "state.json"))
     monkeypatch.delenv("MLC_BIND", raising=False)
-    for name in ("MLC_TELEGRAM_TOKEN", "MLC_TELEGRAM_CHAT_ID"):
-        monkeypatch.delenv(name, raising=False)
     if log_env is None:
         monkeypatch.delenv("MLC_LOG_FILE", raising=False)
     else:

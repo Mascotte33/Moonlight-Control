@@ -16,7 +16,6 @@ from mlc.sim.fake_bot import FakeBot, write_state_file
 
 TOKEN = "f" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
-ALERT_TOKEN = "123:FT-alert-token"  # noqa: S105 - fake token, never sent anywhere
 
 
 def wait_for(predicate, timeout=3.0):
@@ -90,25 +89,26 @@ def test_replaced_state_file_is_read_again_after_many_hung_reads(tmp_path):
         )
 
 
-def test_alert_watcher_keeps_watching_while_the_state_read_hangs(tmp_path):
+def test_estop_reaches_the_bot_while_the_state_read_hangs(tmp_path, ipc_root):
     path = tmp_path / "state.json"
     os.mkfifo(path)
-    sent = []
-    app = create_app(
-        path,
-        (sent.append, ALERT_TOKEN),
-        alert_interval_s=0.02,
-        token=TOKEN,
-        state_read_timeout_s=0.05,
-    )
-    with TestClient(app):
-        assert wait_for(lambda: sent, 5.0), "no alert while the state read hangs"
-        write_state_file(path, snapshot("error"))
-        assert wait_for(lambda: len(sent) == 2, 5.0), "watcher hung on the state read"
-    assert sent == [
-        "Moonlight needs attention: agent status unreadable",
-        "Moonlight needs attention: bot state error",
-    ]
+    endpoint = f"ipc://{ipc_root}/command"
+    app = create_app(path, token=TOKEN, command_endpoint=endpoint, state_read_timeout_s=0.05)
+    with (
+        CommandSocketServer(
+            endpoint, lambda r: json_reply({"schema_version": 1, "id": r["id"], "ok": True})
+        ) as bot,
+        TestClient(app) as client,
+    ):
+        assert client.get("/health").json()["bot"] == "unreadable"
+        started = time.monotonic()
+        response = client.post("/command", json={"cmd": "estop"}, headers=AUTH)
+        assert time.monotonic() - started < 2
+        metrics = client.get("/metrics", headers=AUTH).text
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert [r["cmd"] for r in bot.received] == ["estop"]
+    assert 'mlc_bot_status{status="unreadable"} 1\n' in metrics
 
 
 class FlakyBot:
