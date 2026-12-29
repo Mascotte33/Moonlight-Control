@@ -13,9 +13,7 @@ def _pyproject():
 def test_ci_python_job_runs_the_whole_suite_in_parallel():
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
     runs = [s.get("run", "") for s in ci["jobs"]["python"]["steps"]]
-    assert [r for r in runs if "pytest" in r] == [
-        "uv run pytest -q -n auto --dist worksteal"
-    ]
+    assert [r for r in runs if "pytest" in r] == ["uv run pytest -q -n auto --dist worksteal"]
 
 
 def test_xdist_is_a_dev_dependency():
