@@ -123,7 +123,7 @@ def doctor() -> None:
     checks = {
         "processes alive": alive(m),
         "agent answers on our port, bound to 127.0.0.1": health_ok(m),
-        "state file is schema v1 and fresh": state_fresh(m),
+        "state file is schema v1 or v2 and fresh": state_fresh(m),
         "dashboard served with its E-STOP button and assets": dashboard_served(m),
     }
     for name, ok in checks.items():
@@ -136,7 +136,7 @@ def state_fresh(m: dict) -> bool:
         snap = json.loads((Path(m["dir"]) / "state.json").read_text())
     except (OSError, ValueError):
         return False
-    return snap.get("schema_version") == 1 and time.time() - snap["ts"] < 5
+    return snap.get("schema_version") in (1, 2) and time.time() - snap["ts"] < 5
 
 
 def http(path: str, name: str) -> None:
@@ -1206,7 +1206,7 @@ def cleanup() -> None:
     print(f"cleaned run {m['run_id']}; evidence kept in {EVIDENCE / m['run_id']}")
 
 
-USAGE = """mlc-verify launch [scenario] [pc_silent_after]  start fake bot + agent (scenarios: hunt low_hp stuck black_frame arduino_lost)
+USAGE = """mlc-verify launch [scenario] [pc_silent_after]  start fake bot + agent (scenarios: hunt low_hp stuck black_frame arduino_lost skills_closed old_bot)
 mlc-verify doctor                  read-only health of the current run
 mlc-verify http <path> <name>      GET from the agent, save evidence <name>.json
 mlc-verify post <path> <json> <name> POST JSON to the agent, save status and body as evidence <name>.json

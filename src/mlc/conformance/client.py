@@ -63,7 +63,7 @@ class BotClient:
         try:
             return validate("state", snap)
         except ContractError as exc:
-            raise CheckFailed(f"{source} snapshot breaks state.v1: {exc}") from exc
+            raise CheckFailed(f"{source} snapshot breaks state.v1 or state.v2: {exc}") from exc
 
     def snapshot(self, timeout_s: float | None = None) -> dict[str, Any]:
         wait = self.timeout_s if timeout_s is None else timeout_s

@@ -21,12 +21,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from mlc.contract import SCHEMA_VERSION, ContractError, validate
+from mlc.contract import SCHEMA_VERSION, STATE_VERSIONS, ContractError, validate
 from mlc.hil.serial_line import SerialLine, SerialTimeoutError
+from mlc.sim.fake_character import FakeCharacter
 from mlc.sim.fault_file import ERROR, read_fault
 from mlc.sim.release_on_exit import release_on_exit
 
-SCENARIOS = ("hunt", "low_hp", "stuck", "black_frame", "arduino_lost")
+SKILLS_CLOSED = "skills_closed"
+OLD_BOT = "old_bot"
+SCENARIOS = (
+    "hunt",
+    "low_hp",
+    "stuck",
+    "black_frame",
+    "arduino_lost",
+    SKILLS_CLOSED,
+    OLD_BOT,
+)
 
 
 @dataclass
@@ -49,6 +60,7 @@ class FakeBot:
         self.rng = random.Random(self.seed)  # noqa: S311 - simulation only
         self.x, self.y, self.z = 32000, 32000, 7
         self.hp = 100.0
+        self.character = FakeCharacter()
 
     # ---- simulation -------------------------------------------------------
     def _tripped(self, now: float) -> list[str]:
@@ -80,19 +92,21 @@ class FakeBot:
                 self.y += self.rng.choice((-1, 0, 1))
             drop = 3.0 if self.scenario == "low_hp" else 1.0
             self.hp = max(0.0, min(100.0, self.hp - self.rng.uniform(0, drop) + 0.6))
+            self.character.hunt()
         if self.state != "error" and read_fault(self.fault_file) == ERROR:
             self.state = "error"
             self._release()
         tripped = self._tripped(now)
         if tripped and self.state == "running":
             self._pause()
+        uptime_s = round(max(0.0, now - self.started), 3)
         snap = {
-            "schema_version": SCHEMA_VERSION,
+            "schema_version": 1 if self.scenario == OLD_BOT else STATE_VERSIONS[-1],
             "seq": self.seq,
             "ts": now,
             "bot": {
                 "state": self.state,
-                "uptime_s": round(max(0.0, now - self.started), 3),
+                "uptime_s": uptime_s,
                 "live_mode": self.live_mode,
                 "version": "fake-0.1.0",
             },
@@ -110,7 +124,17 @@ class FakeBot:
                 "arduino_connected": self.scenario != "arduino_lost",
             },
         }
+        if self.scenario != OLD_BOT:
+            snap |= self._version_2_fields(uptime_s)
         return validate("state", snap)
+
+    def _version_2_fields(self, uptime_s: float) -> dict[str, Any]:
+        if self.scenario == SKILLS_CLOSED:
+            return {"character": self.character.unread(), "supplies_low": None}
+        return {
+            "character": self.character.read(uptime_s),
+            "supplies_low": self.scenario == "low_hp",
+        }
 
     # ---- commands ---------------------------------------------------------
     def _release(self) -> str | None:
