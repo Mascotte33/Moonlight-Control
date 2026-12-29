@@ -31,3 +31,4 @@ def test_tester_with_partial_evidence_never_passes_an_unchecked_criterion():
     with_evidence = prompt.split("|| 'It left no evidence")[0]
     assert "has no evidence and you cannot check it with a short command" in with_evidence
     assert "post `FUNCTIONAL-TEST: INFRA`, never PASS." in with_evidence
+    assert "If any check failed, post `FUNCTIONAL-TEST: FAIL` instead." in with_evidence
