@@ -188,3 +188,42 @@ def test_snapshot_written_before_this_change_still_renders():
     assert [t["title"] for t in seen] == ["#1 t (done)", "#2 t (not started)"]
     assert [t["word"] for t in seen] == ["", "not started"]
     assert [t["tick"] for t in seen] == ["✓", ""]
+
+
+def test_labels_of_a_task_missing_from_the_open_page_reach_the_page(env):  # noqa: F811
+    environ, stub, state = env
+    everything = [task(n) for n in (1, 2, 3)]
+    everything[0]["labels"] = [{"name": "blocked"}]
+    everything[1]["labels"] = [{"name": "in-progress"}]
+    everything[2]["labels"] = []
+    fixtures = {
+        "issues_open": [[]],
+        "issues_all": [everything],
+        "pulls_open": [[]],
+        "milestones": FIXTURES["milestones"],
+    }
+    for name, payload in fixtures.items():
+        (stub / f"{name}.json").write_text(json.dumps(payload))
+    run_writer(environ)
+
+    seen = {t["number"]: t["state"] for p in status(state)["phases"] for t in p["tasks"]}
+    assert seen == {1: "blocked", 2: "in progress", 3: "not started"}
+
+
+@pytest.mark.parametrize(
+    ("ref", "expected"),
+    [
+        ("claude/issue-6", "in progress"),
+        ("claude/issue-6-fix", "in progress"),
+        ("claude/issue-6_v2", "in progress"),
+        ("claude/issue-60", "not started"),
+        ("claude/issue-16", "not started"),
+        ("old/claude/issue-6", "not started"),
+    ],
+)
+def test_suffixed_branch_counts_without_matching_another_number(tmp_path, ref, expected):
+    snapshot = snapshot_of(
+        tmp_path, [], [{"number": 20, "headRefName": ref, "labels": []}], [row(6)]
+    )
+
+    assert states(snapshot) == {6: expected}
