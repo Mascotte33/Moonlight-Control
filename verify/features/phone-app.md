@@ -7,7 +7,9 @@ never sends game input and has no `live_mode` switch and no resume.
 ## Sub-features
 
 - `phone-install` has a manifest, icons and a service worker, so Android offers "Add to Home screen".
-  The service worker caches only the app files, never state, logs, screenshots or the token.
+  The service worker caches only the app files, never state, logs, screenshots or the token. Each page load
+  uses one version of all of them: the hub's when every file arrives within 3 s, else the last complete
+  cached one, and the new version comes with the next page load.
 - `phone-token` asks for the hub token once and keeps it on the phone; a wrong one shows an error and is not
   kept; "Forget token" removes it, also from other open tabs.
 - `phone-fleet` shows a card per worker; a stale or unreachable one is never shown as running.
@@ -21,9 +23,12 @@ never sends game input and has no `live_mode` switch and no resume.
 - `phone-estop` sends E-STOP with one tap, also while the card is stale; all inputs are released
   (firmware `X`). With the hub gone it says failed and offers a retry. A tap while the page still loads
   says "not sent yet" and is sent once, as soon as it can be. The bar says "Ready" only when both `estop.js`
-  and `relay.js` have loaded; if either fails it says the app or the page "did not load, nothing was sent". If
-  `early_estop.js` fails, the bar still becomes "Ready", and a tap before that shows "E-STOP FAILED: not
-  sent" just above the floating bar until `estop.js` runs and sends it once.
+  and `relay.js` have loaded; if either fails while `estop_guard.js` loads, with or without `early_estop.js`, it says the app or the page
+  "did not load, nothing was sent" without a tap. If only `early_estop.js` fails, the bar still becomes "Ready",
+  and a tap before that shows "E-STOP FAILED: not sent yet" just above the floating bar and asks to keep the
+  page open, because `estop.js` sends it once when it runs. It asks to reload at once when `estop.js` did not run, and if
+  the message stays for 10 seconds. When no script loads at all (the hub died after the page was sent, without
+  the service worker), the bar stays "Loading", nothing is sent, and that second advice is the way out.
 - `phone-stop-pause` stops or pauses the bot; both release all inputs.
 
 ## How to get to it (user POV)
@@ -46,6 +51,10 @@ Preconditions:
 - **Look A: every state in words, contrast, touch targets, dimmed picture, safe area, last log line.**
   `uv run pytest -q tests/e2e/test_phone_worker_look_a.py`.
 - **HTTPS, stop, pause, stale, hub gone, early E-STOP tap, each E-STOP script missing.** `uv run pytest -q tests/e2e/test_phone_app.py`.
+
+- **One app version per page load, with a slow or failing file and an update.**
+  `uv run pytest -q tests/e2e/test_phone_sw_snapshot.py`.
+- **The bar and the warning when `estop.js` never runs.** `uv run pytest -q tests/e2e/test_phone_estop_guard.py`.
 
 ## Gotchas
 
