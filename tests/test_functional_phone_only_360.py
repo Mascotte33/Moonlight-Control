@@ -151,16 +151,39 @@ def stack(tmp_path_factory):
         running.stop()
 
 
-def test_no_other_alert_channel_is_mentioned() -> None:
-    files = [REPO / "docs" / "plan.md"]
-    for folder in ("src", "infra", "scripts", "verify"):
-        files += [path for path in (REPO / folder).rglob("*") if path.is_file()]
-    found = [
-        str(path.relative_to(REPO))
-        for path in files
-        if "__pycache__" not in path.parts and OTHER_CHANNEL.search(path.read_text(errors="ignore"))
+def tracked_files(repo: Path) -> list[Path]:
+    folders = ("docs/plan.md", "src", "infra", "scripts", "verify")
+    out = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        ["git", "ls-files", "-z", *folders],  # noqa: S607 - git on PATH
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return [repo / name for name in out.split("\0") if (repo / name).is_file()]
+
+
+def other_channel_mentions(repo: Path) -> list[str]:
+    return [
+        path.relative_to(repo).as_posix()
+        for path in tracked_files(repo)
+        if OTHER_CHANNEL.search(path.read_text(errors="ignore"))
     ]
-    assert found == []
+
+
+def test_no_other_alert_channel_is_mentioned() -> None:
+    assert REPO / "docs" / "plan.md" in tracked_files(REPO)
+    assert other_channel_mentions(REPO) == []
+
+
+def test_ignored_files_are_not_scanned_for_other_alert_channels(tmp_path) -> None:
+    for name in ("infra/shipped.yml", "infra/.collections/vendored.yml"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("telegram")
+    (tmp_path / ".gitignore").write_text(".collections/\n")
+    for argv in (["git", "init", "-q"], ["git", "add", "."]):
+        subprocess.run(argv, cwd=tmp_path, check=True)  # noqa: S603 - fixed argv, no shell
+    assert other_channel_mentions(tmp_path) == ["infra/shipped.yml"]
 
 
 def test_the_shipped_relay_carries_an_alert_and_its_secret_to_the_hub_socket(stack) -> None:
