@@ -7,5 +7,5 @@ foreach ($workflow in "functional-test.yml", "review.yml") {
     }
     $mine = @($raw | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { "$($_.displayTitle)".EndsWith(" $Head") })
     $live = @($mine | Where-Object { $_.status -ne "completed" })
-    @($live + @($mine | Where-Object { $_.conclusion -ne "skipped" }))[0]
+    @($live) + @($mine | Where-Object { $_.conclusion -ne "skipped" }) | Select-Object -First 1
 }
