@@ -1,6 +1,7 @@
 "use strict";
 
 (() => {
+  const REFUSED = "the hub refused the token (401), go back to the fleet and enter it again";
   const node = (id) => document.getElementById(id);
   node("worker-name").textContent = workerName || "No worker chosen";
   document.title = workerName || "Moonlight Control";
@@ -23,7 +24,12 @@
 
   fleetFeed({
     render,
-    refused: () => problem("the hub refused the token (401), go back to the fleet and enter it again"),
+    async refused() {
+      phoneToken.forget();
+      problem(REFUSED);
+      const alerts = await pushLeave.forget();
+      if (alerts !== "none") problem(`${REFUSED}. ${pushLeave.OUTCOME[alerts]}`);
+    },
   }).start();
   node("screenshot-refresh").click();
   node("logs-refresh").click();

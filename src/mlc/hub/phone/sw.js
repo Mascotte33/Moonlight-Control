@@ -14,6 +14,7 @@ const SHELL = [
   "/app/bar_space.js",
   "/app/fleet_feed.js",
   "/app/worker_card.js",
+  "/app/push_leave.js",
   "/app/push.js",
   "/app/card_picture.js",
   "/app/stop_all.js",

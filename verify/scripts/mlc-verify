@@ -1107,6 +1107,12 @@ def phone_push(name: str) -> None:
                 page.tap("#alerts")
                 expect(status).to_have_text("Alerts are on for this phone.", timeout=15_000)
                 page.screenshot(path=out / f"{name}.png")
+                page.evaluate("localStorage.setItem('mlc.token', 'x'.repeat(43))")
+                page.goto(f"{base}/app/worker.html?worker=worker-1")
+                expect(page.locator("#card")).to_contain_text("Alerts are now off for this phone.", timeout=15_000)
+                checks["worker page: refused token forgotten, alerts off"] = page.evaluate(
+                    "[localStorage.length, sessionStorage.length]") == [0, 0]
+                page.screenshot(path=out / f"{name}-worker-refused.png")
                 browser.close()
             checks["app: alerts turned on, phone stored"] = browser_phone["endpoint"] in stored.read_text()
             checks["hub token refused on the alert path"] = tell("firing", "MlcNoBot", hub.token) == 401
