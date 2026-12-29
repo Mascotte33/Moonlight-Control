@@ -14,6 +14,7 @@ proof for each, and what each merged PR made work.
 - `phase-cards` the current phase and whole project cards sit above the tabs, so every tab shows them; all phases are on the first tab, "Phases and agents".
 - `progress-empty` with no evidence and no PRs the tab still renders.
 - `panel-server` the every-minute panel task starts the local server when port 8765 is dead, so the page survives a restart.
+- `panel-refresh` "Refresh now" rebuilds the data in the background: the page stays usable meanwhile, and clicks during a rebuild share it.
 - `handoff-file` the same task writes `HANDOFF.md` (gitignored, repo root): phase, work in progress, PRs, queue and the
   last session's notes from `%LOCALAPPDATA%\moonlight-control\handoff-notes.md`, for any AI that takes over.
 
@@ -36,6 +37,7 @@ Preconditions:
 
 - **Server and handoff.** With nothing on port 8765, run `scripts/agents/write-panel.ps1` on the PC. `/panel.html` returns
   200 and `HANDOFF.md` carries the current time.
+- **Refresh.** Click "Refresh now" and reload the page while it reads "Refreshing...": the page loads at once.
 
 ## Gotchas
 

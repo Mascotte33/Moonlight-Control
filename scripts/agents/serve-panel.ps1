@@ -15,13 +15,28 @@ function Send-Reply($context, [int]$status, [byte[]]$body, $type) {
     $context.Response.Close()
 }
 
+$shell = (Get-Process -Id $PID).Path
+$refresh = $null
+$waiting = @()
+$next = $listener.GetContextAsync()
 while ($listener.IsListening) {
-    $context = $listener.GetContext()
+    if ($refresh -and $refresh.HasExited) {
+        foreach ($caller in $waiting) {
+            try { Send-Reply $caller 200 ([Text.Encoding]::UTF8.GetBytes("ok")) "text/plain" } catch { $caller.Response.Abort() }
+        }
+        $refresh = $null
+        $waiting = @()
+    }
+    if (-not $next.Wait(250)) { continue }
+    $context = $next.Result
+    $next = $listener.GetContextAsync()
     $path = $context.Request.Url.AbsolutePath
     try {
         if ($path -eq "/refresh" -and $context.Request.HttpMethod -eq "POST") {
-            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $writer | Out-Null
-            Send-Reply $context 200 ([Text.Encoding]::UTF8.GetBytes("ok")) "text/plain"
+            if (-not $refresh) {
+                $refresh = Start-Process $shell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$writer`"" -NoNewWindow -PassThru -ErrorAction Stop
+            }
+            $waiting += $context
             continue
         }
         if ($path -match '^/evidence/pr-\d+/[\w.-]+/[\w.-]+\.png$' -and $path -notmatch '\.\.') {
