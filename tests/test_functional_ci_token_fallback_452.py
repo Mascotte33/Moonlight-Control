@@ -1,0 +1,106 @@
+import re
+
+import pytest
+from workflow_steps import ROOT, steps
+
+EXPRESSION = re.compile(r"\$\{\{ (.+?) \}\}")
+EVIDENCE = "hashFiles('.verify-evidence/**')"
+MAIN = "secrets.CLAUDE_CODE_OAUTH_TOKEN"
+FALLBACK = "secrets.CLAUDE_CODE_OAUTH_TOKEN_FALLBACK"
+RISK = "steps.gate.outputs.risk"
+
+
+def operand(text, values):
+    if compared := re.fullmatch(r"(.+) (==|!=) '(\w*)'", text):
+        name, sign, wanted = compared.groups()
+        return (values[name] == wanted) == (sign == "==")
+    if quoted := re.fullmatch(r"'([^']*)'", text):
+        return quoted[1]
+    return int(text) if text.isdigit() else values[text]
+
+
+def evaluate(expression, values):
+    result = ""
+    for alternative in expression.split(" || "):
+        for part in alternative.split(" && "):
+            result = operand(part, values)
+            if not result:
+                break
+        if result:
+            break
+    return result
+
+
+def render(text, values):
+    def one(match):
+        known = any(name in match[1] for name in values)
+        return str(evaluate(match[1], values)) if known else match[0]
+
+    return EXPRESSION.sub(one, text)
+
+
+def attempts(name):
+    first, retry = (s for s in steps(name) if "claude-code-action" in s.get("uses", ""))
+    return first["with"], retry["with"]
+
+
+def flag(args, name):
+    return re.search(rf"{name} (\"[^\"]*\"|\S+)", args)[1]
+
+
+@pytest.mark.parametrize("name", ["review", "functional-test"])
+@pytest.mark.parametrize(("fallback", "second"), [("other", "other"), ("", "main")])
+def test_token_each_attempt_signs_in_with(name, fallback, second):
+    values = {FALLBACK: fallback, MAIN: "main"}
+    used = [render(a["claude_code_oauth_token"], values) for a in attempts(name)]
+    assert used == ["main", second]
+
+
+@pytest.mark.parametrize("name", ["review", "functional-test"])
+def test_tokens_reach_only_the_sign_in_input(name):
+    for step in steps(name):
+        inputs = {**step, "with": dict(step.get("with", {}))}
+        inputs["with"].pop("claude_code_oauth_token", None)
+        assert "CLAUDE_CODE_OAUTH_TOKEN" not in str(inputs)
+
+
+@pytest.mark.parametrize(
+    ("evidence", "turns", "told", "not_told"),
+    [
+        ("", "80", "test the whole PR yourself", "Use the evidence already"),
+        ("99c9eabd", "30", "Use the evidence already", "test the whole PR yourself"),
+    ],
+)
+def test_second_tester_attempt_depends_on_the_evidence_left(evidence, turns, told, not_told):
+    first, retry = attempts("functional-test")
+    values = {EVIDENCE: evidence}
+    assert flag(render(retry["claude_args"], values), "--max-turns") == turns
+    prompt = render(retry["prompt"], values)
+    assert told in prompt
+    assert not_told not in prompt
+    assert ".claude/skills/functional-test/SKILL.md" in prompt
+    shared = first["prompt"][first["prompt"].index("Do not re-run the full test suite") :]
+    assert prompt.endswith(shared)
+
+
+def test_full_second_run_matches_the_first_attempt():
+    values = {EVIDENCE: "", RISK: "high"}
+    first, retry = (render(a["claude_args"], values) for a in attempts("functional-test"))
+    assert retry == first
+
+
+@pytest.mark.parametrize("name", ["review", "functional-test"])
+@pytest.mark.parametrize("risk", ["high", "low"])
+def test_fallback_account_keeps_the_model_for_the_risk(name, risk):
+    values = {EVIDENCE: "", RISK: risk}
+    first, retry = (flag(render(a["claude_args"], values), "--model") for a in attempts(name))
+    assert first == retry
+    assert first.startswith("claude-")
+
+
+def test_condition_reads_the_folder_the_verify_script_writes():
+    script = (ROOT / "verify" / "scripts" / "mlc-verify").read_text()
+    folder = re.search(r'^EVIDENCE = REPO / "([^"]+)"$', script, re.M)[1]
+    assert f"hashFiles('{folder}/**')" == EVIDENCE
+    upload = next(s for s in steps("functional-test") if "upload-artifact" in s.get("uses", ""))
+    assert upload["with"]["path"] == f"{folder}/"
