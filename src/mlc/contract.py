@@ -46,7 +46,7 @@ def validate(kind: str, message: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"unknown message kind: {kind}")
     version = message.get("schema_version") if isinstance(message, dict) else None
     accepted = STATE_VERSIONS if kind == "state" else (SCHEMA_VERSION,)
-    if isinstance(version, bool) or version not in accepted:
+    if version not in accepted:
         expected = " or ".join(map(str, accepted))
         raise ContractError(f"incompatible schema_version {version!r}, expected {expected}")
     errors = sorted(_validator(kind, int(version)).iter_errors(message), key=lambda e: list(e.path))
