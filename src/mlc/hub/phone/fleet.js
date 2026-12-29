@@ -2,7 +2,6 @@
 
 (() => {
   const REFUSED = "The hub refused this token (401). Check it and enter it again.";
-  const STILL_ON = "Alerts may still arrive on this phone. Block notifications for this app in the phone settings.";
   const node = (id) => document.getElementById(id);
 
   function cardFor(row) {
@@ -62,7 +61,7 @@
       showLogin(refusal);
       const alerts = await phonePush.forget({ tell: false });
       if (alerts === "none" || node("login").hidden) return;
-      showLogin(`${refusal} ${alerts === "off" ? "Alerts are now off for this phone." : STILL_ON}`);
+      showLogin(`${refusal} ${pushLeave.OUTCOME[alerts]}`);
     },
   });
 
@@ -86,7 +85,7 @@
     const alerts = await phonePush.forget();
     node("forget").disabled = false;
     phoneToken.forget();
-    showLogin(withStopAll(alerts === "unknown" ? STILL_ON : ""));
+    showLogin(withStopAll(alerts === "unknown" ? pushLeave.OUTCOME.unknown : ""));
   });
 
   if (phoneToken.present()) showBoard();

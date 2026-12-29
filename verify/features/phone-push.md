@@ -9,7 +9,11 @@ Prometheus alerts reach the phone as Web Push notifications, also with the app c
   "Forget token" unsubscribe it. At most 20 phones. The list survives a hub restart.
 - `push-off-failed`: if the browser cannot unsubscribe, the app says alerts may still be on, and after "Forget token"
   the login screen says how to block them.
-- `push-token-refused`: when the hub refuses the token (401) the open app also turns alerts off on that phone.
+- `push-browser-hang`: if the browser hangs while alerts are turned off, the next login says within seconds "Alerts may
+  not arrive: the browser is still turning alerts off, try again or reload the app." and the alerts button works again.
+  Alerts cannot be turned on until that call ends or the app is reloaded, so it can never remove a new subscription.
+- `push-token-refused`: when the hub refuses the token (401) the open app, on the fleet page or a worker page, forgets
+  the token, turns alerts off on that phone and says so. The worker page stays open, so an E-STOP result stays visible.
 - `push-alert`: each firing and each resolved alert shows the worker and the alert name, for example
   `Firing: MlcNoBot`. A repeat of the same alert within an hour is not sent again.
 - `push-source`: `POST /api/alertmanager` answers only 127.0.0.1 with the alert secret; the hub token does not work
@@ -29,9 +33,10 @@ Prometheus alerts reach the phone as Web Push notifications, also with the app c
 ## Driving it with mlc-verify
 
 - **Subscribe, fire, resolve, retry, gone.** Run `mlc-verify phone-push phone-push`; no launch is needed. It starts
-  `mlc-hub` and a fake push service, turns alerts on in the app at 375x812 and posts alerts as Alertmanager does. It
-  saves JSON and a PNG and stops everything it started.
+  `mlc-hub` and a fake push service, turns alerts on in the app at 375x812, opens a worker page with a refused token
+  and posts alerts as Alertmanager does. It saves JSON and two PNGs and stops everything it started.
 - **Notification text, denied permission, reload, forget token.** `uv run pytest -q tests/e2e/test_phone_alerts.py`.
+- **Hung browser, refused token on both pages.** `uv run pytest -q tests/e2e/test_phone_push_leave.py`.
 - **From a real fault to the push.** [Fault simulation](./observability-fault-sim.md).
 
 ## Gotchas
