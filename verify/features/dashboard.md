@@ -139,3 +139,6 @@ Preconditions:
 - The e2e stack sets `MLC_LOG_FILE` to `<run>/bot.log`, which nothing writes; tests write the lines
   they expect.
 - CI installs Playwright chromium before the suite in every job that runs `tests/`.
+- Browser tests run Chromium without netlink (`tests/e2e/no_netlink.py`, wraps the Playwright driver), so an
+  interface added or removed on the host cannot abort a page load with `net::ERR_NETWORK_CHANGED`.
+  `mlc-verify` browsers run unfiltered; rerun a drive that reports that error.

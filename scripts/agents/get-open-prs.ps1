@@ -21,7 +21,7 @@ $out = foreach ($p in @(Invoke-Api "repos/{owner}/{repo}/pulls?state=open&per_pa
         isDraft = [bool]$p.draft
         labels = @($p.labels | ForEach-Object { [pscustomobject]@{ name = $_.name } })
         mergeable = if ($one.mergeable -eq $true) { "MERGEABLE" } elseif ($one.mergeable -eq $false) { "CONFLICTING" } else { "UNKNOWN" }
-        statusCheckRollup = @($runs.check_runs | ForEach-Object { [pscustomobject]@{ name = $_.name; workflowName = "$($workflows["$($_.check_suite.id)"])"; conclusion = "$($_.conclusion)".ToUpper() } })
+        statusCheckRollup = @($runs.check_runs | ForEach-Object { [pscustomobject]@{ name = $_.name; workflowName = "$($workflows["$($_.check_suite.id)"])"; status = "$($_.status)".ToUpper(); conclusion = "$($_.conclusion)".ToUpper(); startedAt = $_.started_at } })
         comments = @($comments | ForEach-Object { [pscustomobject]@{ body = $_.body; createdAt = $_.created_at } })
         commits = @($commits | ForEach-Object { [pscustomobject]@{ oid = $_.sha; committedDate = $_.commit.committer.date; authors = @([pscustomobject]@{ login = "$($_.author.login)" }) } })
         url = $p.html_url

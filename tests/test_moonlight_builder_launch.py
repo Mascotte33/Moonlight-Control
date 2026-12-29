@@ -237,7 +237,7 @@ def test_moonlight_fix_rounds_name_only_evidence_that_repo_has(tmp_path, round_)
         (
             3,
             "run uv run ruff check . && uv run ruff format --check . "
-            "&& uv run pytest -q -n auto, force-push with lease",
+            "&& uv run pytest -q -n auto --dist worksteal, force-push with lease",
         ),
     ],
 )
