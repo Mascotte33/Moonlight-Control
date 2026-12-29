@@ -54,9 +54,9 @@ function Get-CiAgent($role, $workflow) {
 
 function Get-TaskState($issue) {
     if ($issue.state -eq "CLOSED") { return "done" }
-    $labels = @(($Issues | Where-Object { $_.number -eq $issue.number }).labels.name)
+    $labels = @($issue.labels.name) + @(($Issues | Where-Object { $_.number -eq $issue.number }).labels.name)
     if ($labels -contains "blocked") { return "blocked" }
-    if ($labels -contains "in-progress" -or @($Prs.headRefName) -contains "claude/issue-$($issue.number)") { return "in progress" }
+    if ($labels -contains "in-progress" -or @($Prs | Where-Object { $_.headRefName -match "^claude/issue-$($issue.number)(\D|$)" }).Count -gt 0) { return "in progress" }
     "not started"
 }
 

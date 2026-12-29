@@ -17,24 +17,22 @@ function gh { "[]" }
 function Get-ScheduledTaskInfo {
     [pscustomobject]@{ LastRunTime = (Get-Date).AddHours(-1); LastTaskResult = 0 }
 }
-function Issue($n, $labels) {
-    $named = @($labels | ForEach-Object { [pscustomobject]@{ name = $_ } })
-    [pscustomobject]@{ number = $n; title = "t$n"; url = "https://x/$n"; labels = $named }
-}
-$open = @((Issue 2 @("in-progress")), (Issue 3 @("blocked")), (Issue 4 @("agent-ready")),
-    (Issue 5 @()), (Issue 6 @()))
-$all = @(1..6 | ForEach-Object {
+$labels = @{ 2 = @("in-progress"); 3 = @("blocked"); 4 = @("agent-ready")
+    7 = @("in-progress", "blocked") }
+$all = @(@(1..7) + 60 | ForEach-Object {
     [pscustomobject]@{ number = $_; title = "t$_"; url = "https://x/$_"
+        labels = @($labels[$_] | Where-Object { $_ } |
+            ForEach-Object { [pscustomobject]@{ name = $_ } })
         state = $(if ($_ -eq 1) { "CLOSED" } else { "OPEN" })
         milestone = [pscustomobject]@{ title = "Phase 1" } }
 })
 $pr = [pscustomobject]@{
-    number = 9; title = "p"; url = "https://x/9"; headRefName = "claude/issue-6"
+    number = 9; title = "p"; url = "https://x/9"; headRefName = "claude/issue-6-fix"
     mergeable = "MERGEABLE"; tester = "pending"; reviewer = "pending"
     labels = @(); statusCheckRollup = @()
 }
 $data = [pscustomobject]@{ lead = [pscustomobject]@{ runs = @() }; builders = @() }
-& $Snapshot -Data $data -Issues $open -Prs @($pr) -Milestones @() -Usage ([pscustomobject]@{}) `
+& $Snapshot -Data $data -Issues @() -Prs @($pr) -Milestones @() -Usage ([pscustomobject]@{}) `
     -AllIssues $all -PlanPath $Plan | ConvertTo-Json -Depth 6
 """
 
@@ -62,6 +60,8 @@ def test_snapshot_gives_every_task_a_state(tmp_path):
         4: "not started",
         5: "not started",
         6: "in progress",
+        7: "blocked",
+        60: "not started",
     }
 
 
