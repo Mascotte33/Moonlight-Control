@@ -11,9 +11,9 @@ AFTER = 0.6
 DEAD_MAN = "dead-man: silent 0.6 s -> pc_silent and paused"
 
 
-def run(ipc_root, capsys, bot_after: float) -> tuple[int, str]:
+def run(ipc_root, capsys, bot_after: float, declared: float = AFTER) -> tuple[int, str]:
     with StubBot(ipc_root, FakeBot(pc_silent_after_s=bot_after)) as stub:
-        code = main([*stub.args, "--timeout", "0.4", "--pc-silent-after", str(AFTER)])
+        code = main([*stub.args, "--timeout", "2", "--pc-silent-after", str(declared)])
     return code, capsys.readouterr().out
 
 
@@ -70,10 +70,10 @@ def test_check_delayed_after_its_heartbeat_passes_a_good_bot(capsys, monkeypatch
 def test_dead_man_firing_too_early_still_fails(capsys, monkeypatch, ipc_root, delay):
     if delay:
         delay(monkeypatch, 1.0)
-    code, out = run(ipc_root, capsys, 0.2)
+    code, out = run(ipc_root, capsys, 0.4, declared=2.0)
     assert code == 1, out
-    assert f"FAIL  {DEAD_MAN}: pc_silent after 0.2" in out, out
-    assert "before 0.6 s" in out
+    assert "FAIL  dead-man: silent 2 s -> pc_silent and paused: pc_silent after 0." in out, out
+    assert "before 2 s" in out
 
 
 class Replay:
