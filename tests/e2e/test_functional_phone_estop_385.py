@@ -6,8 +6,9 @@ from e2e.test_dashboard_controls import wait_for
 from e2e.test_dashboard_estop import bot_state, released, wait_released
 from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
     WAIT_MS,
+    WITHOUT_SW,
     connect,
-    connect_without_service_worker,
+    connect_without_sw,
     count_posts,
     forget_relay_errors,
     open_with_estop_script_held,
@@ -33,13 +34,14 @@ BAD_REPLIES = {
 }
 
 
+@WITHOUT_SW
 @pytest.mark.parametrize("reply", BAD_REPLIES)
 def test_a_relay_that_answers_badly_is_never_ready_and_sends_nothing(
     phone_hub,  # noqa: F811
     phone_page,  # noqa: F811
     reply,
 ):
-    connect_without_service_worker(phone_page, phone_hub)
+    connect_without_sw(phone_page, phone_hub)
     phone_page.route("**/app/relay.js", lambda route: route.fulfill(**BAD_REPLIES[reply]))
     sent = count_posts(phone_page)
     before = len(released(phone_hub.bots))
@@ -56,13 +58,14 @@ def test_a_relay_that_answers_badly_is_never_ready_and_sends_nothing(
     forget_relay_errors(phone_page)
 
 
+@WITHOUT_SW
 @pytest.mark.parametrize("early", ["loaded", "missing"])
 def test_a_tap_while_the_relay_is_slow_goes_through_the_relay_once(
     phone_hub,  # noqa: F811
     phone_page,  # noqa: F811
     early,
 ):
-    connect_without_service_worker(phone_page, phone_hub)
+    connect_without_sw(phone_page, phone_hub)
     held = []
     phone_page.route("**/app/relay.js", lambda route: held.append(route))
     if early == "missing":
@@ -97,6 +100,7 @@ def test_a_tap_while_the_relay_is_slow_goes_through_the_relay_once(
     wait_for(lambda: bot_state(phone_hub.bots) == "stopped", "the bot never stopped")
 
 
+@WITHOUT_SW
 def test_a_tap_after_ready_is_sent_once_when_the_early_script_is_missing(
     phone_hub,  # noqa: F811
     phone_page,  # noqa: F811
@@ -113,6 +117,7 @@ def test_a_tap_after_ready_is_sent_once_when_the_early_script_is_missing(
     assert "/api/worker/command?worker=" in sent[0]
 
 
+@WITHOUT_SW
 def test_a_sent_early_tap_that_the_hub_cannot_take_says_failed_with_a_retry(
     phone_hub,  # noqa: F811
     phone_page,  # noqa: F811
@@ -154,6 +159,7 @@ def test_the_installed_app_serves_every_estop_script_from_its_cache(
     wait_released(phone_hub.bots, before + 1)
 
 
+@WITHOUT_SW
 @pytest.mark.parametrize("missing", [[], ["shared/early_estop.js"]])
 def test_the_bar_turns_ready_only_once_estop_js_ran_in_the_whole_load(
     phone_hub,  # noqa: F811
@@ -170,6 +176,7 @@ def test_the_bar_turns_ready_only_once_estop_js_ran_in_the_whole_load(
     assert phone_page.evaluate("window.__bar") == ["Loading", "Ready"]
 
 
+@WITHOUT_SW
 def test_a_missing_relay_is_reported_before_estop_js_runs_and_stays_failed(
     phone_hub,  # noqa: F811
     phone_page,  # noqa: F811
@@ -192,6 +199,7 @@ def test_a_missing_relay_is_reported_before_estop_js_runs_and_stays_failed(
     forget_relay_errors(phone_page)
 
 
+@WITHOUT_SW
 @pytest.mark.parametrize("missing", [[], ["shared/early_estop.js"]])
 @pytest.mark.parametrize("key", ["Enter", "Space"])
 def test_an_early_key_press_on_the_phone_page_is_sent_once(
