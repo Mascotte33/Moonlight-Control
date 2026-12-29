@@ -31,9 +31,9 @@ def alert(*args, **changes) -> Alert:
 
 
 def make_sender(push, folder, *phones, **options) -> PushSender:
-    store = Subscriptions(folder / "subscriptions.json", push.origin)
+    key = VapidKey(ec.generate_private_key(ec.SECP256R1()), "mailto:admin@example.com")
+    store = Subscriptions(folder / "subscriptions.json", key.public, push.origin)
     for name in phones:
         store.add(Subscription.model_validate(push.subscription(name)))
-    key = VapidKey(ec.generate_private_key(ec.SECP256R1()), "mailto:admin@example.com")
     options.setdefault("retry_delays_s", (0.01, 0.02, 0.04))
     return PushSender(key, store, **options)

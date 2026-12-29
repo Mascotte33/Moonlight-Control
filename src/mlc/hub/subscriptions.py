@@ -21,8 +21,9 @@ class TooManySubscriptions(Exception):
 
 
 class Subscriptions:
-    def __init__(self, path: Path, test_origin: str | None = None) -> None:
+    def __init__(self, path: Path, vapid_public: str, test_origin: str | None = None) -> None:
         self.path = path
+        self.vapid_public = vapid_public
         self.test_origin = test_origin
         self._rows = self._load()
 
@@ -43,10 +44,11 @@ class Subscriptions:
             self._save({k: v for k, v in self._rows.items() if k != endpoint})
 
     def _save(self, rows: dict[str, Subscription]) -> None:
+        stored = [row.model_dump() | {"vapid": self.vapid_public} for row in rows.values()]
         handle, name = tempfile.mkstemp(dir=self.path.parent, prefix=self.path.name + ".")
         try:
             with os.fdopen(handle, "w") as file:
-                json.dump([row.model_dump() for row in rows.values()], file)
+                json.dump(stored, file)
                 file.flush()
                 os.fsync(file.fileno())
             os.replace(name, self.path)
@@ -78,6 +80,9 @@ class Subscriptions:
                 continue
             if not self.allowed(row.endpoint):
                 log.warning("skipped push subscription %d on an unknown push service", index)
+                continue
+            if item.get("vapid") != self.vapid_public:
+                log.warning("skipped push subscription %d made for another VAPID key", index)
                 continue
             rows[row.endpoint] = row
         return rows
