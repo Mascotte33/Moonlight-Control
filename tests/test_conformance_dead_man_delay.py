@@ -79,8 +79,9 @@ def test_dead_man_firing_too_early_still_fails(capsys, monkeypatch, ipc_root, de
 class Replay:
     timeout_s = 0.4
 
-    def __init__(self, frames):
+    def __init__(self, frames, ahead=0):
         self.frames = frames
+        self.ahead = ahead
 
     def command(self, cmd):
         self.sent_at = time.time()
@@ -88,6 +89,7 @@ class Replay:
 
     def wait_for(self, want, what, timeout_s):
         for offset, tripped in self.frames:
+            time.sleep(max(0, self.sent_at + offset - self.ahead - time.time()))
             snap = {
                 "ts": self.sent_at + offset,
                 "bot": {"state": "paused"},
@@ -105,4 +107,10 @@ def test_trip_left_over_from_before_the_heartbeat_is_not_counted():
 def test_untripped_snapshot_older_than_the_heartbeat_does_not_arm_the_check():
     client = Replay([(-0.1, False), (0.001, True)])
     with pytest.raises(checks.CheckFailed, match="no snapshot showed"):
+        checks.dead_man(AFTER)(client)
+
+
+def test_early_trip_hidden_by_a_bot_clock_that_runs_ahead_fails():
+    client = Replay([(0.5, False), (0.7, True)], ahead=0.5)
+    with pytest.raises(checks.CheckFailed, match="in the future"):
         checks.dead_man(AFTER)(client)
