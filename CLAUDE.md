@@ -39,7 +39,6 @@ Lead (Sonnet) orchestrates from Windows Task Scheduler; builders run in WSL work
 `safety-critical`, Sonnet otherwise). Tester and reviewer run in Actions after green CI. Machine operator
 works `machine` issues; auditor runs weekly (cloud, Sun 08:00 Warsaw); retro-writer on findings.
 Effort is medium at most (retro low). Session titles start with `[mlc:<role>]`.
-Status panel: https://claude.ai/artifact/1VSJVeSicfCfse3Qt1RRpy
 
 ## Cost
 - Automate first: a script or timer beats an agent; a task repeated at 3 (`repeats.json`, branch `agent-data`) becomes an
