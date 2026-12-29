@@ -57,6 +57,7 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Canary-first deploy](./deploy.md): `mlc-deploy` rolls a bot or agent release canary first, checks `/health` and `/state`, rolls back a failed host.
 - [Fleet hub](./hub.md): `mlc-hub` on the control PC, `GET /api/fleet` with every worker's health, bot state, `live_mode` and staleness; 127.0.0.1 and hub token only.
 - [Phone app](./phone-app.md): installable app from `mlc-hub` at `/app/`: fleet, worker, logs, screenshot, E-STOP, stop and pause; no live mode.
+- [Phone alerts](./phone-push.md): alerts from Alertmanager through `mlc-hub` as encrypted Web Push to every subscribed phone, firing and resolved.
 - [Agent service role](./infra-agent-service.md): mlc-agent at a pinned sha, Tailscale-only bind, one-run rollback.
 - [Panel Progress tab](./progress-panel.md): feature map, latest evidence and merged-PR timeline in the local panel.
 - [Panel Board tab](./panel-board.md): GitHub project board columns and cards in the local panel.
@@ -70,5 +71,5 @@ Each file: H1 title, one paragraph, then exactly `Sub-features`, `How to get to 
 - [Prometheus agent scrape](./observability-scrape.md): one `mlc-agent` job on `/metrics` every 15 s, targets from `agents.json` (loopback or Tailscale only), token from a mounted file.
 - [Prometheus alert rules](./observability-rules.md): one rule per agent alert condition plus agent down and live mode, promtool-tested, severity and host on each.
 - [Alertmanager Telegram route](./observability-telegram.md): critical and warning alerts to Telegram, grouped by host, token only from a file outside the repo.
-- [Fault simulation](./observability-fault-sim.md): `mlc-fault-sim` puts five faults on the fake stack; each alert fires, reaches a fake Telegram and resolves.
+- [Fault simulation](./observability-fault-sim.md): `mlc-fault-sim` puts five faults on the fake stack; each alert fires, reaches a fake phone through the hub and resolves.
 - [Canary alert check](./canary-check.md): `mlc-canary-check` runs the real stack, stops the bot on the canary, and proves the alert reaches Telegram and resolves (#319).

@@ -17,6 +17,8 @@ HOST_LABEL = "fault-sim"
 SERVICES = ("prometheus", "alertmanager")
 GROUP_S = "1s"
 DOWN_ATTEMPTS = 3
+ALERT_SECRET = "hub_alert_secret"  # noqa: S105 - name of a file, not a secret
+SECRET_MOUNT = f"/run/secrets/{ALERT_SECRET}"
 
 
 class AlertStack:
@@ -27,12 +29,12 @@ class AlertStack:
         agent: tuple[int, str],
         prometheus_port: int,
         alertmanager_port: int,
-        telegram_port: int,
+        hub_port: int,
     ) -> None:
         self.work = work
         self.agent_port, self.agent_token = agent
         self.ports = {"prometheus": prometheus_port, "alertmanager": alertmanager_port}
-        self.telegram_port = telegram_port
+        self.hub_port = hub_port
         self.project = f"mlc-fault-sim-{secrets.token_hex(4)}"
         self.env = {
             "MLC_OBS_GRAFANA_PASSWORD_FILE": str(work / "grafana_admin_password"),
@@ -50,10 +52,7 @@ class AlertStack:
 
     def _render_alertmanager(self) -> None:
         env = {k: v for k, v in os.environ.items() if not k.startswith("MLC_")}
-        env |= {
-            "MLC_TELEGRAM_CHAT_ID": "1",
-            "MLC_TELEGRAM_API": f"http://127.0.0.1:{self.telegram_port}",
-        }
+        env["MLC_TELEGRAM_CHAT_ID"] = "1"
         out = self.work / "alertmanager.yml"
         done = subprocess.run(  # noqa: S603 - fixed argv, no shell
             [sys.executable, str(RENDER), "--out", str(out)],
@@ -66,7 +65,18 @@ class AlertStack:
             raise FaultSimError(f"alertmanager config not rendered: {done.stderr.strip()}")
         config = yaml.safe_load(out.read_text())
         config["route"] |= {"group_wait": GROUP_S, "group_interval": GROUP_S}
+        config["receivers"] = [
+            {"name": r["name"], "webhook_configs": [self._hub_webhook()]} if len(r) > 1 else r
+            for r in config["receivers"]
+        ]
         self._write("alertmanager.yml", yaml.safe_dump(config, sort_keys=False, width=1000))
+
+    def _hub_webhook(self) -> dict:
+        return {
+            "url": f"http://127.0.0.1:{self.hub_port}/api/alertmanager",
+            "send_resolved": True,
+            "http_config": {"authorization": {"credentials_file": SECRET_MOUNT}},
+        }
 
     def _prometheus_config(self) -> str:
         config = yaml.safe_load((STACK / "prometheus.yml").read_text())
@@ -81,7 +91,7 @@ class AlertStack:
                 f"{self.work}/prometheus.yml:/etc/prometheus/prometheus.yml:ro",
                 f"{self.work}/targets:/etc/prometheus/targets:ro",
             ],
-            "alertmanager": [],
+            "alertmanager": [f"{self.work}/{ALERT_SECRET}:{SECRET_MOUNT}:ro"],
         }
         services = {
             name: {

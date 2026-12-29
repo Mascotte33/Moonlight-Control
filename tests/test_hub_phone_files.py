@@ -88,7 +88,7 @@ def test_no_page_offers_live_mode_or_resume():
         html = (PHONE_DIR / page).read_text()
         assert set(re.findall(r'<button id="([^"]+)"', html)) <= {
             "forget", "estop", "estop-retry", "pause", "stop", "control-retry",
-            "screenshot-refresh", "logs-refresh",
+            "screenshot-refresh", "logs-refresh", "alerts",
         }  # fmt: skip
     sources = "".join(f.read_text() for f in PHONE_DIR.glob("*.js"))
     assert not re.search(r"set_live|innerHTML|resume", sources)

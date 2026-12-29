@@ -77,12 +77,12 @@ class Fleet:
     def alerts(self, state=None):
         return set(self.active)
 
-    def lines(self, status, alert, since=0):
+    def told(self, status, alert, since=0):
         return [m for m in self.messages[since:] if m == f"{status} {alert}"]
 
 
 def test_a_bot_that_turns_live_before_the_last_fault_gets_no_fault(monkeypatch):
-    for name in ("MARGIN_S", "TELEGRAM_S", "RELEASE_S"):
+    for name in ("MARGIN_S", "PUSH_S", "RELEASE_S"):
         monkeypatch.setattr(fault_cycle, name, 0)
     fleet = Fleet(FAULTS[-1].name)
 
@@ -91,14 +91,14 @@ def test_a_bot_that_turns_live_before_the_last_fault_gets_no_fault(monkeypatch):
             fleet.injected.append(name)
             fleet.x += 1
             fleet.active.add(alert)
-            fleet.messages.append(f"FIRING {alert}")
+            fleet.messages.append(f"firing {alert}")
 
         return step
 
     def clear(alert):
         def step(_stack):
             fleet.active.discard(alert)
-            fleet.messages.append(f"RESOLVED {alert}")
+            fleet.messages.append(f"resolved {alert}")
 
         return step
 

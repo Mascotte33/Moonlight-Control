@@ -11,10 +11,11 @@ from pathlib import Path
 from mlc.hil.sigterm import TerminatedError, sigterm_raises
 from mlc.observability.alert_stack import AlertStack
 from mlc.observability.errors import FaultSimError, RefusedError
+from mlc.observability.fake_push import FakePush
 from mlc.observability.fake_stack import FakeStack
-from mlc.observability.fake_telegram import FakeTelegram
 from mlc.observability.fault_cycle import run_fault
 from mlc.observability.faults import FAULTS, Fault
+from mlc.observability.hub_process import HubProcess
 from mlc.observability.live_mode_guard import refuse_live_bot, refuse_live_env
 from mlc.observability.ports import free_ports
 from mlc.observability.prometheus_api import PrometheusApi
@@ -22,7 +23,7 @@ from mlc.observability.repo_files import STACK, require_checkout
 from mlc.observability.rule_windows import rule_windows
 from mlc.observability.teardown import run_all, signals_ignored
 
-LOGS = ("arduino.log", "bot.log", "agent.log", "firmware.log")
+LOGS = ("arduino.log", "bot.log", "agent.log", "firmware.log", "hub.log")
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -48,25 +49,27 @@ def save_logs(out: Path | None, work: Path, alerts: AlertStack) -> None:
 def simulate(faults: list[Fault], out: Path | None, results: list[dict]) -> None:
     windows = rule_windows(STACK / "rules" / "mlc.yml")
     work = Path(tempfile.mkdtemp(prefix="mlc-fs-", dir="/tmp"))  # noqa: S108 - AF_UNIX socket paths are limited to 107 bytes
-    agent, prometheus_port, alertmanager_port, telegram_port = free_ports(4)
-    telegram = FakeTelegram(telegram_port)
+    agent, prometheus_port, alertmanager_port, hub_port = free_ports(4)
+    push = FakePush()
     stack = FakeStack(work, agent)
+    hub = HubProcess(work, hub_port, agent=(agent, stack.token), push_origin=push.origin)
     alerts = AlertStack(
         work,
         agent=(agent, stack.token),
         prometheus_port=prometheus_port,
         alertmanager_port=alertmanager_port,
-        telegram_port=telegram_port,
+        hub_port=hub_port,
     )
     problems: list[str] = []
     try:
-        telegram.start()
+        push.start()
         stack.start()
         refuse_live_bot(stack.state())
+        hub.start(push.subscription())
         alerts.start()
         for fault in faults:
             result = run_fault(
-                fault, windows[fault.alert], stack, PrometheusApi(prometheus_port), telegram
+                fault, windows[fault.alert], stack, PrometheusApi(prometheus_port), push
             )
             results.append(result)
             print(
@@ -81,7 +84,8 @@ def simulate(faults: list[Fault], out: Path | None, results: list[dict]) -> None
                     stack.stop,
                     lambda: save_logs(out, work, alerts),
                     alerts.stop,
-                    telegram.stop,
+                    hub.stop,
+                    push.stop,
                     lambda: shutil.rmtree(work),
                 ]
             )
