@@ -94,6 +94,18 @@ def test_a_branch_that_moved_on_is_not_overwritten(tmp_path):
     assert git(bare, "rev-parse", "refs/heads/feature") == newer
 
 
+def test_a_failed_push_can_be_run_again(tmp_path):
+    repo, bare, head = repo_at_tested_head(tmp_path)
+    add_test(repo, "test_first.py")
+    git(repo, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+    assert push(repo, head).returncode != 0
+    git(repo, "remote", "set-url", "origin", str(bare))
+    done = push(repo, head)
+    assert done.returncode == 0, done.stderr
+    assert git(bare, "log", "-1", "--format=%s", "refs/heads/feature") == SUBJECT
+    assert git(bare, "rev-parse", "refs/heads/feature^") == head
+
+
 def agent_steps():
     return [s for s in steps("functional-test") if "claude-code-action" in s.get("uses", "")]
 
@@ -111,23 +123,14 @@ def test_both_tester_agents_can_only_push_through_the_script():
         assert "Never run `git commit` or `git push`" in prompt
 
 
-@pytest.mark.parametrize(
-    "info,issue",
-    [
-        ('{"head": {"ref": "claude/issue-383"}, "body": ""}', "383"),
-        ('{"head": {"ref": "fix"}, "body": "Closes #384"}', "384"),
-        ('{"head": {"ref": "fix"}, "body": null}', "97"),
-    ],
-    ids=["branch", "body", "pr-number"],
-)
-def test_setup_step_hands_the_script_its_settings(tmp_path, info, issue):
+def run_setup(tmp_path, gh):
     setup = next(s for s in steps("functional-test") if 'tester-push.sh"' in s.get("run", ""))
     assert steps("functional-test").index(setup) < steps("functional-test").index(agent_steps()[0])
     ci = SCRIPT.parent
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "git").write_text(f'#!/bin/sh\ncat "{ci}/${{2##*/}}"\n')
-    (bin_dir / "gh").write_text(f"#!/bin/sh\ncat <<'EOF'\n{info}\nEOF\n")
+    (bin_dir / "gh").write_text(f"#!/bin/sh\n{gh}\n")
     for stub in bin_dir.iterdir():
         stub.chmod(0o755)
     env_file = tmp_path / "github_env"
@@ -142,14 +145,36 @@ def test_setup_step_hands_the_script_its_settings(tmp_path, info, issue):
         "HEAD_BRANCH": "feature",
     }
     run = setup["run"].replace("${{ github.event.repository.default_branch }}", "main")
-    subprocess.run(  # noqa: S603 - the workflow's own step with stubbed git and gh
-        ["bash", "-eo", "pipefail", "-c", run],  # noqa: S607 - bash from PATH
+    done = subprocess.run(  # noqa: S603 - the workflow's own step with stubbed git and gh
+        ["bash", "-e", "-c", run],  # noqa: S607 - bash from PATH
         env=env,
-        check=True,
+        capture_output=True,
+        text=True,
     )
+    return done, env_file
+
+
+@pytest.mark.parametrize(
+    "info,issue",
+    [
+        ('{"head": {"ref": "claude/issue-383"}, "body": ""}', "383"),
+        ('{"head": {"ref": "fix"}, "body": "Closes #384"}', "384"),
+        ('{"head": {"ref": "fix"}, "body": null}', "97"),
+    ],
+    ids=["branch", "body", "pr-number"],
+)
+def test_setup_step_hands_the_script_its_settings(tmp_path, info, issue):
+    done, env_file = run_setup(tmp_path, f"cat <<'EOF'\n{info}\nEOF")
+    assert done.returncode == 0, done.stderr
     assert env_file.read_text().splitlines() == [
         "TESTER_HEAD=abc",
         "TESTER_BRANCH=feature",
         f"TESTER_ISSUE={issue}",
     ]
     assert (tmp_path / "tester-push.sh").read_text() == SCRIPT.read_text()
+
+
+def test_setup_step_fails_when_the_pr_cannot_be_read(tmp_path):
+    done, env_file = run_setup(tmp_path, "exit 1")
+    assert done.returncode != 0
+    assert not env_file.exists()
