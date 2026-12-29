@@ -5,7 +5,7 @@ Prometheus alerts reach the phone as Web Push notifications, also with the app c
 
 ## Sub-features
 
-- `push-subscribe`: "Turn alerts on" in the app asks for permission and subscribes this phone; "Turn alerts off" and
+- `push-subscribe`: "Turn alerts on" in the menu at the bottom of the Workers screen asks for permission and subscribes this phone; "Turn alerts off" and
   "Forget token" unsubscribe it. At most 20 phones. The list survives a hub restart.
 - `push-off-failed`: if the browser cannot unsubscribe, the app says alerts may still be on, and after "Forget token"
   the login screen says how to block them.

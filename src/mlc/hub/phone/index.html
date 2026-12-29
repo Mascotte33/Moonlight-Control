@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#1b1b1b">
+<meta name="theme-color" content="#0c0c0e">
 <title>Moonlight Control</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -17,26 +17,33 @@
 <script src="fleet_feed.js" defer></script>
 <script src="worker_card.js" defer></script>
 <script src="push.js" defer></script>
+<script src="card_picture.js" defer></script>
 <script src="fleet.js" defer></script>
 <script src="register.js" defer></script>
 </head>
 <body class="fleet">
-<header><h1>Moonlight Control</h1></header>
 <main>
 <form id="login" autocomplete="off" hidden>
+<h1>Moonlight Control</h1>
 <label for="token">Hub token</label>
 <input id="token" type="password" autocomplete="off" spellcheck="false" required>
 <button type="submit">Connect</button>
 <p id="error" role="alert" hidden></p>
 </form>
 <section id="board" hidden>
+<h1>Workers</h1>
 <p id="hub-status" role="status">Loading the fleet</p>
 <div id="fleet"></div>
-<p id="alerts-status" role="status"></p>
-<button id="alerts" type="button" disabled>Turn alerts on</button>
 <button id="forget" type="button">Forget token</button>
+<nav id="menu" aria-label="Menu">
+<p id="alerts-status" role="status"></p>
+<div class="pill">
+<a href="./" aria-current="page"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/></svg>Workers</a>
+<div class="item"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></svg><button id="alerts" type="button" disabled>Turn alerts on</button></div>
+</div>
+</nav>
 </section>
-<template id="card"><a class="card"><span data-field="name"></span><span data-field="state"></span><span data-field="reason"></span><span data-field="live"></span></a></template>
+<template id="card"><a class="card"><span class="shot" data-old="false"><img data-field="picture" alt="" hidden><span data-field="no-picture">No picture</span><span data-field="state"></span></span><span data-field="name"></span><span data-field="reason"></span><span data-field="live"></span></a></template>
 </main>
 </body>
 </html>

@@ -43,4 +43,5 @@ function fillCard(card, row, view, nowMs) {
   text("state", shown.label);
   text("reason", shown.reason);
   text("live", shown.live === true ? "LIVE MODE ON" : shown.live === false ? "live_mode off" : "live_mode unknown");
+  return shown;
 }

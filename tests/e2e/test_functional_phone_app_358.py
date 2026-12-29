@@ -60,7 +60,10 @@ def test_estop_on_a_frozen_bot_is_failed_then_the_retry_releases(phone_hub, phon
 def test_estop_passes_while_screenshot_logs_and_fleet_hang(phone_hub, phone_page):  # noqa: F811
     held = []
     for path in ("screenshot", "logs"):
-        phone_page.route(f"**/api/worker/{path}?*", lambda route: held.append(route))
+        phone_page.route(
+            f"**/api/worker/{path}?*",
+            lambda route: "worker.html" in route.request.frame.url and held.append(route),
+        )
     open_worker(phone_page, phone_hub)
     assert len(held) == 2
     with phone_page.expect_request("**/api/fleet", timeout=WAIT_MS):
