@@ -42,7 +42,8 @@ jobs:
       - run: |
           uv sync
           uv run playwright install chromium
-          if sudo -n true 2>/dev/null; then uv run playwright install-deps chromium; fi
+      - run: bash scripts/ci/chromium-deps.sh
+        timeout-minutes: 7
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q -n auto --dist worksteal
@@ -81,7 +82,10 @@ jobs:
         run: |
           uv sync
           uv run playwright install chromium
-          if sudo -n true 2>/dev/null; then uv run playwright install-deps chromium; fi
+      - if: steps.infra.outputs.changed == 'true'
+        working-directory: .
+        run: bash scripts/ci/chromium-deps.sh
+        timeout-minutes: 7
       - if: steps.infra.outputs.changed == 'true'
         run: uv run ansible-galaxy collection install -r requirements.yml
       - if: steps.infra.outputs.changed == 'true'
