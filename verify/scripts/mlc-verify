@@ -1023,6 +1023,26 @@ def phone(name: str) -> None:
             time.sleep(0.5)
             checks["E-STOP confirmed and firmware got X"] = release_lines() > before
             page.screenshot(path=folder / f"{name}-worker.png")
+            page.goto(f"{base}/app/")
+            expect(cards).to_have_count(2, timeout=10_000)
+            before = release_lines()
+            posts.clear()
+            page.tap("#stop-all")
+            lines = page.locator("#stop-results li")
+            expect(page.locator("#stop-results [data-state=sending]")).to_have_count(0, timeout=15_000)
+            expect(lines).to_have_count(2)
+            time.sleep(0.5)
+            checks["Stop all: one request per worker, worker-a stopped and firmware got X"] = (
+                sorted(posts) == [f"/api/worker/command?worker=worker-{w}" for w in "ab"]
+                and page.locator("#stop-results [data-state=stopped]").inner_text() == "worker-a: stopped"
+                and release_lines() > before)
+            checks["Stop all: dead worker-b failed by name with a retry, never 'All stopped'"] = (
+                "worker-b: FAILED" in page.locator("#stop-results [data-state=failed]").inner_text()
+                and page.locator("#stop-retry").is_visible()
+                and "All stopped" not in page.locator("#stop-status").inner_text())
+            checks["workers list: no sideways scroll at 375x812"] = page.evaluate(
+                "document.documentElement.scrollWidth") <= 375
+            page.screenshot(path=folder / f"{name}-stop-all.png")
             browser.close()
     finally:
         try:
@@ -1035,7 +1055,7 @@ def phone(name: str) -> None:
     for check, ok in checks.items():
         print(f"{'PASS' if ok else 'FAIL'}  {check}")
     print(f"evidence: {out} {folder / name}-fleet.png {folder / name}-worker-running.png "
-          f"{folder / name}-worker.png")
+          f"{folder / name}-worker.png {folder / name}-stop-all.png")
     sys.exit(0 if all(checks.values()) else 1)
 
 
@@ -1242,7 +1262,7 @@ mlc-verify hub-relay <name> run the Alertmanager and hub-relay containers agains
 mlc-verify observability <name>    compose config, bring the stack up with temp secrets; loopback-only ports, auth and admin API probes, then down
 mlc-verify fault-sim <name> [fault]... run mlc-fault-sim: each fault fires and resolves its alert, with a push to a fake phone
 mlc-verify hub <name>             start mlc-hub over this run and a second fake worker, kill one agent; save evidence
-mlc-verify phone <name>           start mlc-hub, open the phone app at 375x812, tap E-STOP; save evidence + PNGs
+mlc-verify phone <name>           start mlc-hub, open the phone app at 375x812, tap E-STOP and Stop all; save evidence + PNGs
 mlc-verify phone-push <name>      start mlc-hub and a fake push service, turn alerts on, fire, resolve, retry, gone; save evidence + PNG
 mlc-verify cleanup                 stop what launch started; keeps evidence"""
 

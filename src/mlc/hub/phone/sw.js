@@ -16,6 +16,7 @@ const SHELL = [
   "/app/worker_card.js",
   "/app/push.js",
   "/app/card_picture.js",
+  "/app/stop_all.js",
   "/app/fleet.js",
   "/app/worker.js",
   "/app/register.js",

@@ -18,6 +18,7 @@
 <script src="worker_card.js" defer></script>
 <script src="push.js" defer></script>
 <script src="card_picture.js" defer></script>
+<script src="stop_all.js" defer></script>
 <script src="fleet.js" defer></script>
 <script src="register.js" defer></script>
 </head>
@@ -35,6 +36,12 @@
 <p id="hub-status" role="status">Loading the fleet</p>
 <div id="fleet"></div>
 <button id="forget" type="button">Forget token</button>
+<div id="dock">
+<div id="stop-note" data-outcome="failed">
+<p id="stop-status" role="status" aria-live="assertive">STOP ALL FAILED: the app did not load, nothing can be sent. Reload the page</p>
+<button id="stop-retry" type="button" hidden>Retry failed</button>
+<ul id="stop-results"></ul>
+</div>
 <nav id="menu" aria-label="Menu">
 <p id="alerts-status" role="status"></p>
 <div class="pill">
@@ -42,6 +49,8 @@
 <div class="item"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></svg><button id="alerts" type="button" disabled>Turn alerts on</button></div>
 </div>
 </nav>
+<button id="stop-all" type="button" disabled><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z" fill="currentColor"/></svg>Stop all</button>
+</div>
 </section>
 <template id="card"><a class="card"><span class="shot" data-old="false"><img data-field="picture" alt="" hidden><span data-field="no-picture">No picture</span><span data-field="state"></span></span><span data-field="name"></span><span data-field="reason"></span><span data-field="live"></span></a></template>
 </main>
