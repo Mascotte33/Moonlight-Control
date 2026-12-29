@@ -194,7 +194,7 @@ try {
             [pscustomobject]@{ number = $_.number; title = $_.title; mergedAt = $_.merged_at; url = $_.html_url }
         })
     $allIssues = @(Get-RestPages "repos/{owner}/{repo}/issues?state=all&per_page=100" 3 | Where-Object { -not $_.pull_request } | Select-Object -First 300 | ForEach-Object {
-            [pscustomobject]@{ number = $_.number; title = $_.title; state = ([string]$_.state).ToUpper(); milestone = $_.milestone; url = $_.html_url }
+            [pscustomobject]@{ number = $_.number; title = $_.title; state = ([string]$_.state).ToUpper(); labels = @($_.labels); milestone = $_.milestone; url = $_.html_url }
         })
     $milestones = @(Get-Rest "repos/{owner}/{repo}/milestones?state=all&per_page=100")
 }

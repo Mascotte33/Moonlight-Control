@@ -52,9 +52,17 @@ function Get-CiAgent($role, $workflow) {
     Add-Usage @{ role = $role; state = $state; task = $task; url = $(if ($last) { $last.url } else { "" }); updated_at = $(if ($last) { $last.updatedAt } else { "" }) }
 }
 
+function Get-TaskState($issue) {
+    if ($issue.state -eq "CLOSED") { return "done" }
+    $labels = @($issue.labels.name) + @(($Issues | Where-Object { $_.number -eq $issue.number }).labels.name)
+    if ($labels -contains "blocked") { return "blocked" }
+    if ($labels -contains "in-progress" -or @($Prs | Where-Object { $_.headRefName -match "^claude/issue-$($issue.number)(\D|$)" }).Count -gt 0) { return "in progress" }
+    "not started"
+}
+
 $phases = @(Get-Content $PlanPath | Where-Object { $_ -match '^\|\s*(\d+)\s*\|\s*([^|(:]+)' } | ForEach-Object {
     $n = [int]$Matches[1]; $name = $Matches[2].Trim()
-    $tasks = @($AllIssues | Where-Object { $_.milestone -and $_.milestone.title -match "^Phase $($n)(\D|$)" } | Sort-Object number | ForEach-Object { [pscustomobject]@{ number = $_.number; title = $_.title; done = ($_.state -eq "CLOSED"); url = $_.url } })
+    $tasks = @($AllIssues | Where-Object { $_.milestone -and $_.milestone.title -match "^Phase $($n)(\D|$)" } | Sort-Object number | ForEach-Object { [pscustomobject]@{ number = $_.number; title = $_.title; done = ($_.state -eq "CLOSED"); state = (Get-TaskState $_); url = $_.url } })
     $status = if ($tasks -and -not ($tasks | Where-Object { -not $_.done })) { "done" } else { "later" }
     $tokens = ($tasks | ForEach-Object { $Usage.builder_by_issue."$($_.number)" } | Measure-Object -Sum).Sum
     [pscustomobject]@{ number = $n; name = $name; status = $status; tasks = $tasks; tokens = [long]$tokens }
