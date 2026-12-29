@@ -26,6 +26,7 @@
     if (!isScript(event.target, "estop.js")) return;
     document.removeEventListener("click", early, true);
     if (tapped) document.getElementById("estop").click();
+    else if (!document.getElementById("estop-bar").dataset.needs) report("idle", "Ready");
   }
 
   function failed(event) {

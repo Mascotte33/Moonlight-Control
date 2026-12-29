@@ -86,5 +86,5 @@
   node("estop-retry").addEventListener("click", send);
   if (takeUnsentTap()) send();
   else if (missing()) reportMissing();
-  else report("idle", "Ready");
+  else if (node("estop-bar").dataset.needs) report("idle", "Ready");
 })();

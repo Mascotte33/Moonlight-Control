@@ -59,7 +59,7 @@ def test_a_tap_while_the_relay_is_slow_goes_through_the_relay_once(
     held = []
     phone_page.route("**/app/relay.js", lambda route: held.append(route))
     if early == "missing":
-        phone_page.route("**/app/early_estop.js", lambda route: route.abort())
+        phone_page.route("**/app/shared/early_estop.js", lambda route: route.abort())
     sent = count_posts(phone_page)
     before = len(released(phone_hub.bots))
     phone_page.goto(f"{phone_hub.url}/{WORKER}", wait_until="commit")
@@ -94,7 +94,7 @@ def test_a_tap_after_ready_is_sent_once_when_the_early_script_is_missing(
     phone_hub,  # noqa: F811
     phone_page,  # noqa: F811
 ):
-    held = open_with_estop_script_held(phone_page, phone_hub, ["early_estop.js"])
+    held = open_with_estop_script_held(phone_page, phone_hub, ["shared/early_estop.js"])
     held[0].continue_()
     expect(phone_page.locator("#estop-status")).to_have_text("Ready", timeout=WAIT_MS)
     sent = count_posts(phone_page)
@@ -110,7 +110,7 @@ def test_a_sent_early_tap_that_the_hub_cannot_take_says_failed_with_a_retry(
     phone_hub,  # noqa: F811
     phone_page,  # noqa: F811
 ):
-    held = open_with_estop_script_held(phone_page, phone_hub, ["early_estop.js"])
+    held = open_with_estop_script_held(phone_page, phone_hub, ["shared/early_estop.js"])
     phone_page.route("**/api/worker/command?*", lambda route: route.abort())
     phone_page.tap("#estop", no_wait_after=True)
     held[0].continue_()
@@ -132,7 +132,7 @@ def test_the_installed_app_serves_every_estop_script_from_its_cache(
     phone_page.evaluate("navigator.serviceWorker.ready.then(() => true)")
     phone_page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=WAIT_MS)
     blocked = []
-    for name in ("early_estop.js", "relay.js", "shared/estop.js"):
+    for name in ("shared/early_estop.js", "relay.js", "shared/estop.js"):
         phone_page.context.route(
             f"**/app/{name}", lambda route: (blocked.append(route.request.url), route.abort())
         )
