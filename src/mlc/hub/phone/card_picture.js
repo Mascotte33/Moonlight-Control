@@ -41,7 +41,7 @@ const cardPictures = (() => {
     if (reply.status === 200 && reply.body) {
       picture.url = URL.createObjectURL(reply.body);
       picture.takenAt = takenAt;
-      picture.old = false;
+      picture.old = !picture.running;
     }
     paint(picture);
   }
@@ -87,6 +87,7 @@ const cardPictures = (() => {
       watcher.observe(card);
     }
     picture.reachable = reachable;
+    picture.running = running;
     picture.old = !running || Boolean(picture.old);
     paint(picture);
   }

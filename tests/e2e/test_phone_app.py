@@ -723,3 +723,25 @@ def test_the_picture_of_a_worker_that_leaves_the_list_is_released(phone_hub, pho
     expect(phone_page.locator("#fleet .card")).to_have_count(1)
     expect(picture_of(phone_page)).to_be_visible()
     assert phone_page.evaluate("alive.size") == 1
+
+
+@WITHOUT_SW
+@pytest.mark.parametrize(
+    "change",
+    [{"bot_state": "paused"}, {"status": "unreachable", "error": "agent unreachable"}],
+    ids=["paused", "unreachable"],
+)
+def test_a_picture_landing_after_the_worker_stops_running_is_dimmed_at_once(
+    phone_hub, phone_page, change
+):
+    held = []
+    rows = [worker_row("a")]
+    open_list(phone_page, phone_hub, rows, picture=lambda route: held.append(route))
+    tick(phone_page, 2)
+    rows[0].update(change)
+    tick(phone_page, 3)
+    expect(card(phone_page)).not_to_have_attribute("data-kind", "running")
+    assert len(held) == 1
+    a_picture(held[0])
+    expect(picture_of(phone_page)).to_be_visible()
+    assert dimmed(phone_page)
