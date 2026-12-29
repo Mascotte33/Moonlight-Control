@@ -102,13 +102,23 @@ def resume(client: BotClient) -> None:
 
 def dead_man(pc_silent_after_s: float) -> Callable[[BotClient], None]:
     def check(client: BotClient) -> None:
-        silent_from = time.monotonic()
-        client.wait_for(
-            lambda s: "pc_silent" in s["safety"]["tripped"] and s["bot"]["state"] == "paused",
-            "pc_silent and state=paused",
-            pc_silent_after_s + client.timeout_s,
+        sent_at = time.time()
+        _ok(client, "heartbeat")
+        armed = False
+
+        def fired(snap: dict[str, Any]) -> bool:
+            nonlocal armed
+            if snap["ts"] < sent_at:
+                return False
+            if "pc_silent" not in snap["safety"]["tripped"]:
+                armed = True
+                return False
+            return armed and snap["bot"]["state"] == "paused"
+
+        seen = client.wait_for(
+            fired, "pc_silent and state=paused", pc_silent_after_s + client.timeout_s
         )
-        waited = time.monotonic() - silent_from
+        waited = seen["ts"] - sent_at
         if waited < pc_silent_after_s * 0.5:
             raise CheckFailed(f"pc_silent after {waited:.2f} s, before {pc_silent_after_s:g} s")
         _ok(client, "heartbeat")
