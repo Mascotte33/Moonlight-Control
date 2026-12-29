@@ -223,3 +223,43 @@ def test_an_early_key_press_on_the_phone_page_is_sent_once(
     )
     wait_released(phone_hub.bots, before + 1)
     assert len(sent) == 1
+
+
+@pytest.mark.parametrize("missing", ["relay.js", "shared/early_estop.js"])
+def test_a_script_the_service_worker_cannot_get_leaves_a_truthful_bar(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+    missing,
+):
+    connect(phone_page, phone_hub)
+    phone_page.evaluate("navigator.serviceWorker.ready.then(() => true)")
+    phone_page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=WAIT_MS)
+    aborted = []
+    phone_page.context.route(
+        f"**/app/{missing}", lambda route: (aborted.append(route.request.url), route.abort())
+    )
+    assert phone_page.evaluate(
+        "(path) => caches.open('mlc-phone-shell').then((cache) => cache.delete(path))",
+        f"/app/{missing}",
+    )
+    sent = count_posts(phone_page)
+    before = len(released(phone_hub.bots))
+    phone_page.goto(f"{phone_hub.url}/{WORKER}")
+    assert phone_page.evaluate("navigator.serviceWorker.controller !== null")
+    assert aborted
+    status = phone_page.locator("#estop-status")
+    bar = phone_page.locator("#estop-bar")
+    if missing == "relay.js":
+        expect(status).to_contain_text(NOT_LOADED, timeout=WAIT_MS)
+        phone_page.tap("#estop")
+        expect(status).to_contain_text(NOT_LOADED)
+        expect(bar).to_have_attribute("data-outcome", "failed")
+        assert sent == []
+        assert len(released(phone_hub.bots)) == before
+        forget_relay_errors(phone_page)
+    else:
+        expect(status).to_have_text("Ready", timeout=WAIT_MS)
+        phone_page.tap("#estop")
+        expect(bar).to_have_attribute("data-outcome", "confirmed", timeout=WAIT_MS)
+        wait_released(phone_hub.bots, before + 1)
+        assert len(sent) == 1
