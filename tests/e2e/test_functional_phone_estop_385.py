@@ -17,6 +17,13 @@ from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
 from playwright.sync_api import expect
 
 WORKER = "app/worker.html?worker=bot%2Fa%20%26%20b"
+RECORD_STATUS = """
+window.__bar = [];
+new MutationObserver(() => {
+  const status = document.getElementById("estop-status");
+  if (status && __bar.at(-1) !== status.textContent) __bar.push(status.textContent);
+}).observe(document, { childList: true, subtree: true, characterData: true });
+"""
 NOT_LOADED = "the app did not load, nothing was sent"
 BAD_REPLIES = {
     "404": {"status": 404, "body": "missing"},
@@ -145,3 +152,66 @@ def test_the_installed_app_serves_every_estop_script_from_its_cache(
         "data-outcome", "confirmed", timeout=WAIT_MS
     )
     wait_released(phone_hub.bots, before + 1)
+
+
+@pytest.mark.parametrize("missing", [[], ["shared/early_estop.js"]])
+def test_the_bar_turns_ready_only_once_estop_js_ran_in_the_whole_load(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+    missing,
+):
+    phone_page.add_init_script(RECORD_STATUS)
+    held = open_with_estop_script_held(phone_page, phone_hub, missing)
+    expect(phone_page.locator("#estop-status")).to_have_text("Loading")
+    assert phone_page.evaluate("window.__bar") == ["Loading"]
+    held[0].continue_()
+    phone_page.wait_for_load_state("load")
+    expect(phone_page.locator("#estop-status")).to_have_text("Ready", timeout=WAIT_MS)
+    assert phone_page.evaluate("window.__bar") == ["Loading", "Ready"]
+
+
+def test_a_missing_relay_is_reported_before_estop_js_runs_and_stays_failed(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+):
+    held = open_with_estop_script_held(phone_page, phone_hub, ["relay.js"])
+    sent = count_posts(phone_page)
+    before = len(released(phone_hub.bots))
+    status = phone_page.locator("#estop-status")
+    expect(status).to_contain_text("did not load, nothing was sent", timeout=WAIT_MS)
+    phone_page.tap("#estop", no_wait_after=True)
+    expect(status).to_contain_text("did not load, nothing was sent")
+    expect(phone_page.locator("#estop-unsent")).to_be_hidden()
+    held[0].continue_()
+    phone_page.wait_for_load_state("load")
+    expect(phone_page.locator("#estop-unsent")).to_have_count(0)
+    expect(status).to_contain_text(NOT_LOADED)
+    expect(phone_page.locator("#estop-bar")).to_have_attribute("data-outcome", "failed")
+    assert sent == []
+    assert len(released(phone_hub.bots)) == before
+    forget_relay_errors(phone_page)
+
+
+@pytest.mark.parametrize("missing", [[], ["shared/early_estop.js"]])
+@pytest.mark.parametrize("key", ["Enter", "Space"])
+def test_an_early_key_press_on_the_phone_page_is_sent_once(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+    missing,
+    key,
+):
+    held = open_with_estop_script_held(phone_page, phone_hub, missing)
+    sent = count_posts(phone_page)
+    before = len(released(phone_hub.bots))
+    phone_page.locator("#estop").press(key, no_wait_after=True)
+    if missing:
+        expect(phone_page.locator("#estop-unsent")).to_be_visible()
+    else:
+        expect(phone_page.locator("#estop-status")).to_contain_text("not sent yet")
+    assert sent == []
+    held[0].continue_()
+    expect(phone_page.locator("#estop-bar")).to_have_attribute(
+        "data-outcome", "confirmed", timeout=WAIT_MS
+    )
+    wait_released(phone_hub.bots, before + 1)
+    assert len(sent) == 1
