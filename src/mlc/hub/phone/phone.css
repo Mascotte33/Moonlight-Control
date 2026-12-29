@@ -28,9 +28,9 @@ body.fleet { padding: calc(0.75rem + env(safe-area-inset-top)) var(--right) 0 va
 .shot img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .shot[data-old="true"] img { filter: grayscale(1) brightness(0.4); }
 .shot [data-field="no-picture"] { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.9375rem; }
-.shot [data-field="state"] { --dot: var(--dim); position: absolute; z-index: 1; left: 12px; bottom: 12px; display: block; padding: 5px 12px; border-radius: 15px; background: #0c0c0ed9; color: var(--ink); font-size: 0.875rem; font-weight: 600; text-transform: lowercase; }
+.shot [data-field="state"] { --dot: var(--dim); position: absolute; z-index: 1; left: 12px; bottom: 12px; display: block; padding: 5px 12px 5px 27px; border-radius: 15px; background: #0c0c0ed9; color: var(--ink); font-size: 0.875rem; font-weight: 600; text-transform: lowercase; }
 .shot [data-field="state"]::first-letter { text-transform: uppercase; }
-.shot [data-field="state"]::before { content: ""; display: inline-block; margin-right: 7px; width: 8px; height: 8px; border-radius: 4px; background: var(--dot); }
+.shot [data-field="state"]::before { content: ""; position: absolute; left: 12px; top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 4px; background: var(--dot); }
 .card[data-kind="running"] [data-field="state"] { --dot: var(--green); }
 .card[data-kind="busy"] [data-field="state"] { --dot: #6fb1ff; }
 .card:is([data-kind="paused"], [data-kind="stale"]) [data-field="state"] { --dot: var(--amber); }
