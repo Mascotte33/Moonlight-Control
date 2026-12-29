@@ -116,7 +116,11 @@ function Get-OpenPrs {
     foreach ($p in @(Get-Rest "repos/{owner}/{repo}/pulls?state=open&per_page=100" | Select-Object -First 50)) {
         $detail = Get-Rest "repos/{owner}/{repo}/pulls/$($p.number)"
         $runs = @(Get-Rest "repos/{owner}/{repo}/commits/$($p.head.sha)/check-runs?per_page=100" | ForEach-Object { $_.check_runs } | ForEach-Object { $_ })
-        $rollup = @($runs | ForEach-Object { [pscustomobject]@{ status = ([string]$_.status).ToUpper(); conclusion = ([string]$_.conclusion).ToUpper() } })
+        $workflows = @{}
+        if (@($runs | Where-Object { $_.conclusion -eq "cancelled" }).Count) {
+            foreach ($w in @(Get-Rest "repos/{owner}/{repo}/actions/runs?head_sha=$($p.head.sha)&per_page=100" | ForEach-Object { $_.workflow_runs })) { $workflows["$($w.check_suite_id)"] = $w.name }
+        }
+        $rollup = @($runs | ForEach-Object { [pscustomobject]@{ name = $_.name; workflowName = "$($workflows["$($_.check_suite.id)"])"; status = ([string]$_.status).ToUpper(); conclusion = ([string]$_.conclusion).ToUpper(); startedAt = $_.started_at } })
         [pscustomobject]@{
             number            = $p.number
             title             = $p.title

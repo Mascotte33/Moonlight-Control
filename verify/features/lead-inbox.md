@@ -51,7 +51,10 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   a split, rung 4 for `blocked`), a conflict alone gets rebase round 3 without climbing, a lead branch gets
   `FAILED ... fix it yourself`. Per builder exit: 0 is finished, the first crash restarts the same round, the second
   climbs. `ci-colour.ps1` is the one CI colour rule (none, running, red, green; any completed non-success
-  conclusion such as CANCELLED is red) used by the postman and the panel PR cards.
+  conclusion such as CANCELLED is red) used by the postman, the merge gate and the panel PR cards. It ignores the
+  `functional-test` and `review` commit statuses (the verdicts are judged from the comments, so INFRA reruns instead
+  of starting a fix round), and drops a CANCELLED run that a later or still unfinished run of the same workflow and
+  job replaced. A cancelled run with no such run, and any other failed check, stays red.
 - `postman-deadline` a postman pass always ends. The decision loop of one PR runs at most 8 rounds, then sends
   `postman | PR #n | STALLED | decision loop hit 8 rounds, ...` once per head and moves on. `deadline.ps1` ends the
   pass and its children, except the `wsl.exe` builders and auditor it started, 480 s after the start (under the
@@ -151,7 +154,8 @@ Preconditions:
   missing verdict and the passing case.
 - **By hand.** `powershell -File scripts/ci/merge-pr.ps1 -Pr <n>` from the repo checkout (Lead or owner only).
 - **Escalation policy.** `uv run pytest -q tests/test_escalation_policy.py` drives `escalation.ps1` and
-  `ci-colour.ps1` with plain data and an empty `PATH`.
+  `ci-colour.ps1` with plain data and an empty `PATH`, including the PR #388 rollup (INFRA status, replaced cancelled
+  run).
 - **Lead rotation.** `uv run pytest -q tests/test_functional_postman_lead_rotate.py`: 7.9M sends nothing, 8.1M sends
   one `ROTATE`, the next run none. On the PC, `wsl -d Ubuntu-24.04 python3 scripts/agents/lead-session-tokens.py`
   prints the current Lead chat's total.

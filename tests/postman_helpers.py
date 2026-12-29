@@ -74,7 +74,8 @@ COMMITS_JQ = (
 
 RUNS_JQ = (
     "first(.[] | select(.headRefOid == $h)) | {check_runs: [.statusCheckRollup[] | "
-    '{name, check_suite: {id: (.workflowName // "none")}, '
+    "select(.context | not) | {name, started_at: .startedAt, "
+    'check_suite: {id: (.workflowName // "none")}, '
     'conclusion: (if (.conclusion // "") == "" then null '
     "else (.conclusion | ascii_downcase) end)}]}"
 )
