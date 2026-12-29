@@ -79,7 +79,7 @@ def test_the_manifest_makes_the_app_installable(client):
 def test_the_early_estop_listener_blocks_the_page_and_comes_before_every_other_script():
     head, _ = (PHONE_DIR / "worker.html").read_text().split('<button id="estop"')
     scripts = re.findall(r"<script [^>]*>", head)
-    assert scripts[0] == '<script src="early_estop.js">'
+    assert scripts[0] == '<script src="shared/early_estop.js">'
     assert all(" defer>" in script for script in scripts[1:])
 
 
