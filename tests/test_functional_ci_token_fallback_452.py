@@ -129,3 +129,22 @@ def test_verdict_for_missing_evidence_ends_as_infra_with_a_rerun(tmp_path):
     assert body.startswith("FUNCTIONAL-TEST: INFRA (")
     assert "postman reruns it once" in body
     assert f"<!-- tester-fallback-sha: {HEAD} -->" in body
+
+
+FAILED = re.compile(r"If any check failed, post `(FUNCTIONAL-TEST: \w+)` instead\.")
+
+
+def test_failed_check_overrides_the_missing_evidence_rule_only_in_the_short_attempt():
+    first, retry = attempts("functional-test")
+    short = render(retry["prompt"], {EVIDENCE: "99c9eabd"})
+    assert FAILED.search(short).start() > RULE.search(short).end()
+    assert not FAILED.search(render(retry["prompt"], {EVIDENCE: ""}))
+    assert not FAILED.search(first["prompt"])
+
+
+def test_verdict_for_a_failed_check_is_final_and_not_replaced_by_infra(tmp_path):
+    _, retry = attempts("functional-test")
+    line = FAILED.search(render(retry["prompt"], {EVIDENCE: "99c9eabd"}))[1]
+    assert line == "FUNCTIONAL-TEST: FAIL"
+    posted = f"| a | FAIL |\n| b | not proven |\n\n{line}\n<!-- tested-sha: {HEAD} -->"
+    assert require_verdict(tmp_path, [posted], "success") is None
