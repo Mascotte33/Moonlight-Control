@@ -25,8 +25,15 @@ $checks = @((run "SUCCESS" $env:MLC_SUCCESS_AT), (run "CANCELLED" $env:MLC_CANCE
     [
         ("2026-10-25T00:59:00Z", "2026-10-25T01:05:00Z", "red"),
         ("2026-10-25T01:05:00Z", "2026-10-25T00:59:00Z", "green"),
+        ("2026-10-25T02:59:00+02:00", "2026-10-25T02:05:00+01:00", "red"),
+        ("2026-10-25T02:05:00+01:00", "2026-10-25T02:59:00+02:00", "green"),
     ],
-    ids=["cancelled-is-newer", "success-is-newer"],
+    ids=[
+        "cancelled-is-newer",
+        "success-is-newer",
+        "offset-cancelled-newer",
+        "offset-success-newer",
+    ],
 )
 def test_string_start_times_are_compared_as_instants(zone, success_at, cancelled_at, expected):
     env = os.environ | {
