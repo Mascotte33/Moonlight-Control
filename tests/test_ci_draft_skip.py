@@ -4,7 +4,7 @@ import pytest
 import yaml
 
 CI = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml"
-PR_JOBS = ("python", "ansible", "ansible-converge", "ansible-role")
+PR_JOBS = ("python-tests", "ansible", "ansible-converge", "ansible-role")
 
 
 def _ci():
@@ -13,6 +13,7 @@ def _ci():
 
 READY_PR_IF = "github.event_name == 'pull_request' && !github.event.pull_request.draft"
 PUSH_IF = "github.event_name == 'push'"
+GATE_IF = f"always() && {READY_PR_IF}"
 
 
 def test_ci_listens_for_ready_for_review_and_pushes_to_a_pr():
@@ -30,7 +31,8 @@ def test_pr_jobs_run_only_for_a_ready_pull_request(job):
 def test_main_gets_only_a_smoke_job():
     jobs = _ci()["jobs"]
     assert [name for name, job in jobs.items() if job["if"] == PUSH_IF] == ["smoke"]
-    assert {job["if"] for job in jobs.values()} == {READY_PR_IF, PUSH_IF}
+    assert {job["if"] for job in jobs.values()} == {READY_PR_IF, PUSH_IF, GATE_IF}
+    assert [name for name, job in jobs.items() if job["if"] == GATE_IF] == ["python"]
     runs = [s.get("run") for s in jobs["smoke"]["steps"]]
     assert "uv sync --locked" in runs
     assert any(r and r.startswith("uv run python -c") and "mlc.agent.app" in r for r in runs)

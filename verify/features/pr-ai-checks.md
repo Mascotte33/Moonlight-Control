@@ -150,10 +150,12 @@ Preconditions:
 - **Tester test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k tester_prompts` pins both prompts;
   `uv run pytest -q tests/test_require_test_verdict.py -k timeout_infra` shows a tester-posted INFRA is retried.
 - **Reviewer test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k reviewer_prompts` pins both prompts.
-- **Parallel suite.** CI's `python` job runs `uv run pytest -q -n auto --dist worksteal` (pytest-xdist); plain `uv run pytest -q` stays serial.
-  Both print the same passed and skipped counts; `uv run pytest -q tests/test_ci_parallel_pytest.py` pins the wiring.
+- **Parallel suite.** CI's two `python-tests` jobs each run `uv run pytest -q -n auto --dist worksteal` (pytest-xdist) on their half of
+  the tests, picked by `MLC_TEST_SHARD` (`1/2`, `2/2`) in `tests/conftest.py`; the required `python` check passes only when both
+  halves succeed. Plain `uv run pytest -q` stays serial and runs everything. The passed and skipped counts of the halves add up to
+  it; `uv run pytest -q tests/test_ci_parallel_pytest.py tests/test_ci_test_shards.py` pins the wiring.
 - **Builder suite.** The builder stop hook (`scripts/hooks/stop-check.sh`) and the rebase-round prompt of
-  `start-builder.ps1` run the `uv run` commands of CI's `python` job; the hook only adds `-k "not udevadm_verify"`
+  `start-builder.ps1` run the `uv run` commands of CI's `python-tests` jobs; the hook only adds `-k "not udevadm_verify"`
   where `udevadm verify` is missing. `uv run pytest -q tests/test_functional_builder_hooks.py -k ci_suite` fails if
   they differ. Builders get `PYTEST_XDIST_AUTO_NUM_WORKERS=5`, so `-n auto` starts 5 workers there and one per core in CI;
   `uv run pytest -q tests/test_moonlight_builder_launch.py -k caps_its_test_workers` pins it. By hand: `echo '{}' | bash scripts/hooks/stop-check.sh; echo $?` prints `0` on a green tree.

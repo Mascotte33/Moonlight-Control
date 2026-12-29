@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _ci_pytest_args():
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
-    (run,) = [s["run"] for s in ci["jobs"]["python"]["steps"] if "pytest" in s.get("run", "")]
+    (run,) = [s["run"] for s in ci["jobs"]["python-tests"]["steps"] if "pytest" in s.get("run", "")]
     words = shlex.split(run)
     return words[words.index("pytest") + 1 :]
 

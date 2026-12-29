@@ -327,5 +327,5 @@ def test_ci_runs_compose_config_with_example_env_and_this_check() -> None:
         and re.search(r"docker:[\w.-]+@sha256:[0-9a-f]{64}", run)
         for run in steps
     )
-    suite = [str(step.get("run", "")) for step in workflow["jobs"]["python"]["steps"]]
+    suite = [str(step.get("run", "")) for step in workflow["jobs"]["python-tests"]["steps"]]
     assert "uv run pytest -q -n auto --dist worksteal" in suite
