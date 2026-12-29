@@ -107,7 +107,9 @@ Scenarios: `hunt`, `low_hp`, `stuck`, `black_frame`, `arduino_lost`, `skills_clo
 | `HANDOFF.md` (local, rewritten every minute) | Point a new AI session here to continue the work |
 
 The tester and reviewer workflows need the repository secret `CLAUDE_CODE_OAUTH_TOKEN`
-(from `claude setup-token`, uses a Claude subscription, no API key).
+(from `claude setup-token`, uses a Claude subscription, no API key). When that account ends without a verdict,
+for example at its usage limit, the second attempt uses `CLAUDE_CODE_OAUTH_TOKEN_FALLBACK`, a token of another
+account; without that secret it uses the first one again.
 
 ## Phase reports
 
