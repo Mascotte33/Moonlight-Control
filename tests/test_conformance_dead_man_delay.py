@@ -78,6 +78,7 @@ def test_dead_man_firing_too_early_still_fails(capsys, monkeypatch, ipc_root, de
 
 class Replay:
     timeout_s = 0.4
+    clock_ahead_s = 0.0
 
     def __init__(self, frames, ahead=0):
         self.frames = frames
@@ -95,6 +96,7 @@ class Replay:
                 "bot": {"state": "paused"},
                 "safety": {"tripped": ["pc_silent"] if tripped else []},
             }
+            self.clock_ahead_s = max(self.clock_ahead_s, snap["ts"] - time.time())
             if want(snap):
                 return snap
         raise checks.CheckFailed(f"no snapshot showed {what}")

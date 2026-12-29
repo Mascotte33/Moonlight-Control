@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import math
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -28,6 +29,7 @@ class BotClient:
         self.state_file = state_file
         self.timeout_s = timeout_s
         self.live_seen = False
+        self.clock_ahead_s = 0.0
         self.sent: list[dict[str, Any]] = []
         self._ids = itertools.count(1)
         self.ctx = zmq.Context()
@@ -61,9 +63,13 @@ class BotClient:
             raise CheckFailed(f"{source} sent non-JSON: {exc}") from exc
         self.check_live(snap)
         try:
-            return validate("state", snap)
+            validate("state", snap)
         except ContractError as exc:
             raise CheckFailed(f"{source} snapshot breaks state.v1 or state.v2: {exc}") from exc
+        if not math.isfinite(snap["ts"]):
+            raise CheckFailed(f"{source} snapshot ts is {snap['ts']}, not a time")
+        self.clock_ahead_s = max(self.clock_ahead_s, snap["ts"] - time.time())
+        return snap
 
     def snapshot(self, timeout_s: float | None = None) -> dict[str, Any]:
         wait = self.timeout_s if timeout_s is None else timeout_s

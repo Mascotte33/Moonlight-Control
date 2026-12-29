@@ -120,9 +120,11 @@ def dead_man(pc_silent_after_s: float) -> Callable[[BotClient], None]:
         seen = client.wait_for(
             fired, "pc_silent and state=paused", pc_silent_after_s + client.timeout_s
         )
-        ahead = seen["ts"] - time.time()
-        if ahead > MAX_CLOCK_AHEAD_S:
-            raise CheckFailed(f"snapshot ts is {ahead:.2f} s in the future, silence not measurable")
+        if client.clock_ahead_s > MAX_CLOCK_AHEAD_S:
+            raise CheckFailed(
+                f"snapshot ts was {client.clock_ahead_s:.2f} s in the future, "
+                "silence not measurable"
+            )
         waited = seen["ts"] - sent_at
         if waited < pc_silent_after_s * 0.5:
             raise CheckFailed(f"pc_silent after {waited:.2f} s, before {pc_silent_after_s:g} s")
