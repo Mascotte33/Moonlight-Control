@@ -37,6 +37,9 @@ read-only and is never changeable here.
   answer), 502 (bad reply), 401 (no token), other statuses, agent unreachable, or no answer within
   5 s, and red "E-STOP REFUSED" for 200 with `ok: false`. Every red state shows "Retry E-STOP", which
   stays offered until an E-STOP is confirmed. Only the newest click's answer is shown.
+  The bar says "Loading" until `estop.js` has run, then "Ready". A tap while it loads says "not sent yet"
+  and is sent once when `estop.js` runs (`dashboard/early_estop.js`, also used by the phone app). If
+  `estop.js` cannot load the bar says "E-STOP FAILED: the page did not load, nothing was sent".
   Test: `tests/e2e/test_dashboard_estop.py::test_a_late_failure_does_not_hide_a_newer_confirmation`.
 - `dashboard-controls`: Pause, Resume and Stop buttons on the board send `POST /command` with
   `{"cmd":"pause"|"resume"|"stop"}` and the token, through the same code as E-STOP
@@ -96,6 +99,10 @@ Preconditions:
 - **E-STOP.** `mlc-verify estop dashboard-estop`: logs in, clicks E-STOP once. The JSON must show
   `outcome: confirmed`, `retry_offered: false`, one POST to `/command` with body `{"cmd":"estop"}`,
   no `dialogs`, and `firmware_lines_after_click: ["X -> OK"]`.
+- **E-STOP tapped while the page loads.** On a fresh launch, `mlc-verify estop-early dashboard-estop-early`:
+  holds `estop.js` back, clicks E-STOP, then lets it load. `status_before` is `Loading`, then
+  `E-STOP tapped, not sent yet...`; `posts_while_loading: 0`, then `outcome: confirmed`, one POST and
+  `firmware_lines_after_click: ["X -> OK"]`. `<name>-loading.png` shows the amber bar.
 - **E-STOP with the bot down.** Kill the bot pid from `run.json`, then
   `mlc-verify estop dashboard-estop-bot-down`: `outcome: failed`, status text starts
   `E-STOP FAILED (504 timeout)`, `retry_offered: true`, no firmware lines. The PNG shows the red bar.
