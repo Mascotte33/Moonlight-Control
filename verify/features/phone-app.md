@@ -31,7 +31,7 @@ never sends game input and has no `live_mode` switch and no resume.
 - `phone-estop` sends E-STOP with one tap, also while the card is stale; all inputs are released
   (firmware `X`). With the hub gone it says failed and offers a retry. A tap while the page still loads
   says "not sent yet" and is sent once, as soon as it can be. The bar says "Ready" only when both `estop.js`
-  and `relay.js` have loaded; if either fails while `estop_guard.js` loads, with or without `early_estop.js`, it says the app or the page
+  and `relay.js` have loaded and run; if either fails while `estop_guard.js` loads, with or without `early_estop.js`, it says the app or the page
   "did not load, nothing was sent" without a tap. If only `early_estop.js` fails, the bar still becomes "Ready",
   and a tap before that shows "E-STOP FAILED: not sent yet" just above the floating bar and asks to keep the
   page open, because `estop.js` sends it once when it runs. It asks to reload at once when `estop.js` did not run, and if
