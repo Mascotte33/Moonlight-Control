@@ -34,7 +34,7 @@ def _current(client: BotClient) -> dict[str, Any]:
     try:
         return validate("state", client.check_live(snap))
     except ContractError as exc:
-        raise CheckFailed(f"get_snapshot snapshot breaks state.v1: {exc}") from exc
+        raise CheckFailed(f"get_snapshot snapshot breaks state.v1 or state.v2: {exc}") from exc
 
 
 def _kept_state(client: BotClient, before: str, what: str) -> None:
@@ -128,10 +128,13 @@ def estop(client: BotClient) -> None:
 
 
 def suite(pc_silent_after_s: float | None) -> Iterator[tuple[str, Callable[[BotClient], None]]]:
-    yield "published snapshot validates against state.v1, live_mode off", published_snapshot
-    yield "state file validates against state.v1", state_file
+    yield (
+        "published snapshot validates against state.v1 or state.v2, live_mode off",
+        published_snapshot,
+    )
+    yield "state file validates against state.v1 or state.v2", state_file
     yield "heartbeat replies ok (command.v1)", heartbeat
-    yield "get_snapshot returns a state.v1 snapshot", get_snapshot
+    yield "get_snapshot returns a state.v1 or state.v2 snapshot", get_snapshot
     yield "invalid command gets ok:false, bot keeps running", invalid_command
     yield "wrong schema_version gets ok:false, bot keeps running", wrong_schema_version
     yield "pause -> paused", pause

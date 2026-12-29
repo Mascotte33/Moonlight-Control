@@ -10,6 +10,7 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 SCHEMA_VERSION = 1
+STATE_VERSIONS = (1, 2)
 
 
 class ContractError(ValueError):
@@ -30,9 +31,9 @@ def _load(name: str) -> dict[str, Any]:
 
 
 @cache
-def _validator(kind: str) -> Draft202012Validator:
+def _validator(kind: str, version: int) -> Draft202012Validator:
     if kind == "state":
-        schema = _load("state.v1.schema.json")
+        schema = _load(f"state.v{version}.schema.json")
     else:
         root = _load("command.v1.schema.json")
         schema = {"$schema": root["$schema"], "$defs": root["$defs"], "$ref": f"#/$defs/{kind}"}
@@ -44,9 +45,11 @@ def validate(kind: str, message: dict[str, Any]) -> dict[str, Any]:
     if kind not in ("state", "command", "reply"):
         raise ValueError(f"unknown message kind: {kind}")
     version = message.get("schema_version") if isinstance(message, dict) else None
-    if version != SCHEMA_VERSION:
-        raise ContractError(f"incompatible schema_version {version!r}, expected {SCHEMA_VERSION}")
-    errors = sorted(_validator(kind).iter_errors(message), key=lambda e: list(e.path))
+    accepted = STATE_VERSIONS if kind == "state" else (SCHEMA_VERSION,)
+    if isinstance(version, bool) or version not in accepted:
+        expected = " or ".join(map(str, accepted))
+        raise ContractError(f"incompatible schema_version {version!r}, expected {expected}")
+    errors = sorted(_validator(kind, int(version)).iter_errors(message), key=lambda e: list(e.path))
     if errors:
         first = errors[0]
         where = "/".join(str(p) for p in first.path) or "<root>"

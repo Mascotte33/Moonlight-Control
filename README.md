@@ -67,7 +67,7 @@ curl -s localhost:8787/health
 curl -s -H "Authorization: Bearer $MLC_TOKEN" localhost:8787/state
 ```
 
-Scenarios: `hunt`, `low_hp`, `stuck`, `black_frame`, `arduino_lost`.
+Scenarios: `hunt`, `low_hp`, `stuck`, `black_frame`, `arduino_lost`, `skills_closed`, `old_bot`.
 
 | Agent route | What |
 | --- | --- |

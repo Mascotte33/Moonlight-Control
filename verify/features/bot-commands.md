@@ -10,8 +10,8 @@ A user controls the bot only through commands on its socket; every stop path rel
 - `cmd-invalid` an unknown command gets `ok: false` with an error, never a crash.
 - `cmd-stop` `stop` replies ok and the bot reports `stopped`.
 - `cmd-heartbeat` `heartbeat` replies ok and keeps the dead-man switch from tripping.
-- `cmd-get-snapshot` `get_snapshot` replies ok with a state.v1 snapshot.
-- `cmd-wrong-version` a command with another `schema_version` gets `ok: false`; the bot keeps its state.
+- `cmd-get-snapshot` `get_snapshot` replies ok with a state.v1 or state.v2 snapshot.
+- `cmd-wrong-version` a command with another `schema_version` (2 included: only the state has a version 2) gets `ok: false`; the bot keeps its state.
 - `contract-check` `mlc-contract-check` runs every command and state check against a running bot,
   prints one `PASS`/`FAIL` line per check, exits 0 only if all pass and leaves the bot paused on every
   exit path (Ctrl-C included). It sends no command once any snapshot shows `live_mode: true`.
@@ -78,7 +78,7 @@ Preconditions:
 - The helper accepts only commands in the contract; to prove `cmd-invalid`, use the unit test
   `tests/test_fake_bot.py::test_invalid_command_gets_error_reply` or `mlc-verify contract`, which sends
   an unknown command and a wrong-version command. The agent rejects unknown commands itself (422).
-- `released_all` lives inside the bot, not in state.v1; `tests/test_agent_command.py` proves it rises for
+- `released_all` lives inside the bot, not in the state contract; `tests/test_agent_command.py` proves it rises for
   `pause`, `stop` and `estop` sent through the agent.
 - `/health` stays `bot: ok` for up to 5 s after the bot dies; a 504 from `/command` is the faster signal.
 - Broken bots (silent, dead, garbage, live mode on) are proven in `tests/test_conformance_broken_bot.py`;

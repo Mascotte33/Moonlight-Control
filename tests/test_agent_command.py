@@ -58,7 +58,7 @@ def test_refused_command_returns_bot_reply(ipc_root):
 def test_get_snapshot_returns_state(ipc_root):
     with fake_bot_server(ipc_root, FakeBot()):
         reply = agent(ipc_root).post("/command", json={"cmd": "get_snapshot"}, headers=AUTH).json()
-    assert reply["ok"] is True and reply["snapshot"]["schema_version"] == 1
+    assert reply["ok"] is True and reply["snapshot"]["schema_version"] == 2
 
 
 @pytest.mark.parametrize(

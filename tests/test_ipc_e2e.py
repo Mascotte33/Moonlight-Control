@@ -34,7 +34,7 @@ def test_fake_bot_process_over_zmq(ipc_root):
         sub.setsockopt(zmq.RCVTIMEO, 5000)
         sub.connect(state_ep)
         snap = json.loads(sub.recv())
-        assert snap["schema_version"] == 1
+        assert snap["schema_version"] == 2
 
         req = ctx.socket(zmq.REQ)
         req.setsockopt(zmq.RCVTIMEO, 5000)
@@ -48,7 +48,7 @@ def test_fake_bot_process_over_zmq(ipc_root):
                 break
         else:
             raise AssertionError("bot never reported stopped")
-        assert json.loads(state_file.read_text())["schema_version"] == 1
+        assert json.loads(state_file.read_text())["schema_version"] == 2
     finally:
         proc.terminate()
         proc.wait(5)

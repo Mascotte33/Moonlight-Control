@@ -196,3 +196,18 @@ def test_metrics_never_sends_a_command(tmp_path, monkeypatch):
     source = (REPO / "src/mlc/agent/metrics.py").read_text()
     for forbidden in ("BotSocket", "command", "serial", "firmware", "zmq"):
         assert forbidden not in source
+
+
+@pytest.mark.parametrize(("age", "status"), [(0, "ok"), (60, "stale")])
+def test_metrics_are_the_same_for_both_state_versions(tmp_path, age, status):
+    path = tmp_path / "state.json"
+    seen = []
+    for scenario, version in (("old_bot", 1), ("hunt", 2), ("skills_closed", 2)):
+        snap = FakeBot(scenario=scenario).step(now=time.time() - age)
+        assert snap["schema_version"] == version
+        write_state_file(path, snap)
+        metrics = scrape(app_for(path))
+        assert age <= metrics.pop("mlc_state_age_seconds")[()] < age + 5
+        seen.append(metrics)
+    one_hot(seen[0]["mlc_bot_status"], "status", status, STATUSES)
+    assert seen[0] == seen[1] == seen[2]

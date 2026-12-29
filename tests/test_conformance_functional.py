@@ -14,7 +14,15 @@ from mlc.conformance.cli import main
 
 BIN = Path(sys.executable).parent
 SRC = Path(__file__).resolve().parents[1] / "src" / "mlc" / "conformance"
-SCENARIOS = ["hunt", "low_hp", "stuck", "black_frame", "arduino_lost"]
+SCENARIOS = [
+    "hunt",
+    "low_hp",
+    "stuck",
+    "black_frame",
+    "arduino_lost",
+    "skills_closed",
+    "old_bot",
+]
 
 
 def endpoints(ipc_root: Path) -> list[str]:
