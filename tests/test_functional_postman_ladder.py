@@ -207,3 +207,14 @@ def test_failed_followup_is_reported_and_merge_still_runs(stack):
         "postman | PR #15 | FAILED | follow-up issue not created | https://example.test/pull/15"
         in inbox()
     )
+
+
+def test_failed_followup_keeps_the_error_line_of_gh(stack):
+    run, _, _, data, scripts, *_ = stack
+    (scripts / "followup-issue.py").write_text(
+        'import sys\nprint("gh: API rate limit exceeded (HTTP 403)", file=sys.stderr)\n'
+        "raise SystemExit(1)\n"
+    )
+    run([pr(branch="claude/issue-13", review="APPROVE", test="PASS")])
+    [log] = data.parent.rglob("followup.log")
+    assert "PR #15 gh: API rate limit exceeded (HTTP 403)" in log.read_text(encoding="utf-8-sig")

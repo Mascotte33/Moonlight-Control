@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from followup_rest import body_of, created, kind
 
 ROOT = Path(__file__).parents[1]
 SPEC = importlib.util.spec_from_file_location(
@@ -49,24 +50,24 @@ def run(monkeypatch, rows, head, fail=None):
 
     def fake_gh(*argv):
         calls.append(argv)
-        if fail and argv[: len(fail)] == fail:
+        if fail == kind(argv):
             raise subprocess.CalledProcessError(1, argv)
-        if argv[0] == "api":
+        if kind(argv) == "comments":
             return json.dumps(rows)
-        return "{}" if argv[:2] == ("pr", "view") else "[]"
+        return "[]"
 
     monkeypatch.setattr(followup, "gh", fake_gh)
     followup.main("7", head)
-    return [c for c in calls if c[:2] == ("issue", "create")]
+    return [body_of(c) for c in created(calls)]
 
 
 @pytest.mark.parametrize("why", gate_reasons())
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
 def test_the_workflow_carry_comment_is_followed(monkeypatch, why, newline):
     carried = written_by_workflow(A, B, why).replace("\n", newline)
-    [created] = run(monkeypatch, [row(review(A), 1), row(carried, 2)], B)
-    assert "x.py:3 rename" in created[-1]
-    assert f"followup-of: PR #7 head {B}" in created[-1]
+    [body] = run(monkeypatch, [row(review(A), 1), row(carried, 2)], B)
+    assert "x.py:3 rename" in body
+    assert f"followup-of: PR #7 head {B}" in body
 
 
 def test_every_gate_carry_reason_was_read():
@@ -83,9 +84,9 @@ def test_mixed_batch_picks_the_origin_of_the_chain(monkeypatch):
         row(written_by_workflow(A, B, "merge"), 2),
         row(review(A), 1),
     ]
-    [created] = run(monkeypatch, rows, C)
-    assert "x.py:3 rename" in created[-1]
-    assert "other.py" not in created[-1]
+    [body] = run(monkeypatch, rows, C)
+    assert "x.py:3 rename" in body
+    assert "other.py" not in body
 
 
 @pytest.mark.parametrize("login", ["mallory", "claude", "github-actions"])
@@ -95,9 +96,9 @@ def test_an_untrusted_carry_comment_cannot_redirect(monkeypatch, login):
         row(review(B, "new.py:2 current"), 2),
         row(written_by_workflow(A, B, "rebase"), 3, login),
     ]
-    [created] = run(monkeypatch, rows, B)
-    assert "new.py:2" in created[-1]
-    assert "old.py" not in created[-1]
+    [body] = run(monkeypatch, rows, B)
+    assert "new.py:2" in body
+    assert "old.py" not in body
 
 
 def test_untrusted_original_at_the_end_of_a_chain_opens_nothing(monkeypatch):
@@ -117,7 +118,7 @@ def test_a_comment_carried_from_itself_terminates(monkeypatch):
     assert run(monkeypatch, [row(written_by_workflow(A, A, "rebase"), 1)], A) == []
 
 
-@pytest.mark.parametrize("call", [("api",), ("issue", "list"), ("pr", "view"), ("issue", "create")])
+@pytest.mark.parametrize("call", ["comments", "list", "labels", "create"])
 def test_a_failing_gh_call_is_not_swallowed(monkeypatch, call):
     rows = [row(review(A), 1), row(written_by_workflow(A, B, "rebase"), 2)]
     with pytest.raises(subprocess.CalledProcessError):

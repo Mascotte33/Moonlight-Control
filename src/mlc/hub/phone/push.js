@@ -7,6 +7,7 @@ const phonePush = (() => {
   const SUPPORTED = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const node = (id) => document.getElementById(id);
   let on = false;
+  let leaving = Promise.resolve();
 
   function show(text, { active = on, usable = true } = {}) {
     on = active;
@@ -63,6 +64,7 @@ const phonePush = (() => {
       return;
     }
     show("Checking alerts.", { active: false, usable: false });
+    await leaving;
     try {
       const push = await manager();
       const existing = await push.getSubscription();
@@ -82,19 +84,42 @@ const phonePush = (() => {
     await subscribe(push, await push.getSubscription());
   }
 
-  async function turnOff() {
-    const subscription = await (await manager()).getSubscription();
-    if (subscription) {
-      await subscription.unsubscribe();
-      show("Alerts are off for this phone.", { active: false });
-      await hub("/api/push/unsubscribe", { endpoint: subscription.endpoint });
+  async function leave() {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const push = registration && registration.pushManager;
+    const subscription = push ? await push.getSubscription() : null;
+    if (!subscription) return null;
+    if (!(await subscription.unsubscribe()) && (await push.getSubscription())) {
+      throw new Error("the browser kept the subscription");
     }
-    show("Alerts are off for this phone.", { active: false });
+    return subscription;
   }
 
-  async function forget() {
+  const tellHub = (subscription) => hub("/api/push/unsubscribe", { endpoint: subscription.endpoint });
+
+  async function turnOff() {
+    const left = await leave();
+    show("Alerts are off for this phone.", { active: false });
+    if (!left) return;
+    try {
+      await tellHub(left);
+    } catch (error) {
+      show(`This phone is off, but ${error.message}.`, { active: false });
+    }
+  }
+
+  async function forget({ tell = true } = {}) {
+    if (!SUPPORTED) return "none";
+    let outcome = "unknown";
+    const left = leave().then((subscription) => {
+      outcome = subscription ? "off" : "none";
+      return subscription;
+    });
+    leaving = left.catch(() => {});
+    const told = left.then((subscription) => (subscription && tell ? tellHub(subscription) : null));
     const late = new Promise((resolve) => { setTimeout(resolve, FORGET_MS); });
-    if (SUPPORTED) await Promise.race([turnOff().catch(() => {}), late]);
+    await Promise.race([told.catch(() => {}), late]);
+    return outcome;
   }
 
   node("alerts").addEventListener("click", async () => {
@@ -103,7 +128,7 @@ const phonePush = (() => {
     try {
       await (wanted ? turnOn() : turnOff());
     } catch (error) {
-      show(wanted ? `Alerts are not on: ${error.message}.` : `This phone is off, but ${error.message}.`, { active: false });
+      show(wanted ? `Alerts are not on: ${error.message}.` : `Alerts may still be on: ${error.message}.`, { active: !wanted });
     }
   });
 

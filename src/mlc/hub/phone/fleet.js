@@ -1,6 +1,8 @@
 "use strict";
 
 (() => {
+  const REFUSED = "The hub refused this token (401). Check it and enter it again.";
+  const STILL_ON = "Alerts may still arrive on this phone. Block notifications for this app in the phone settings.";
   const node = (id) => document.getElementById(id);
 
   function cardFor(row) {
@@ -41,9 +43,12 @@
 
   const feed = fleetFeed({
     render,
-    refused() {
+    async refused() {
       phoneToken.forget();
-      showLogin("The hub refused this token (401). Check it and enter it again.");
+      showLogin(REFUSED);
+      const alerts = await phonePush.forget({ tell: false });
+      if (alerts === "none" || node("login").hidden) return;
+      showLogin(`${REFUSED} ${alerts === "off" ? "Alerts are now off for this phone." : STILL_ON}`);
     },
   });
 
@@ -63,10 +68,10 @@
     feed.stop();
     node("forget").disabled = true;
     localStorage.removeItem(phoneToken.KEY);
-    await phonePush.forget();
+    const alerts = await phonePush.forget();
     node("forget").disabled = false;
     phoneToken.forget();
-    showLogin("");
+    showLogin(alerts === "unknown" ? STILL_ON : "");
   });
 
   if (phoneToken.present()) showBoard();

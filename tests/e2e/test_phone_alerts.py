@@ -89,7 +89,19 @@ def turn_on(page, alerts):
     assert alerts.subscribed()
 
 
+# Chromium drops a notification from its list when getNotifications runs while it is being shown.
+COUNT_SHOWN = """() => {
+    const real = self.registration.showNotification;
+    self.shownCount = 0;
+    self.registration.showNotification = async function (...args) {
+        await real.apply(this, args);
+        self.shownCount += 1;
+    };
+}"""
+
+
 def deliver(page, alerts, payload):
+    page.context.service_workers[0].evaluate(COUNT_SHOWN)
     session = page.context.new_cdp_session(page)
     found = []
     session.on(
@@ -108,8 +120,9 @@ def deliver(page, alerts, payload):
 def shown(page, count):
     script = """async () => (await (await navigator.serviceWorker.ready).getNotifications())
         .map((n) => [n.title, n.body])"""
+    worker = page.context.service_workers[0]
     for _ in range(100):
-        titles = page.evaluate(script)
+        titles = page.evaluate(script) if worker.evaluate("self.shownCount") >= count else []
         if len(titles) >= count:
             return titles
         page.wait_for_timeout(50)
@@ -186,3 +199,61 @@ def test_a_hanging_hub_cannot_keep_the_token_on_the_phone(alerts, phone):
     phone.tap("#forget")
     expect(phone.locator("#login")).to_be_visible(timeout=5000)
     assert alerts.hub.token not in phone.evaluate("JSON.stringify(localStorage)")
+
+
+STUCK = {
+    "fails": "PushManager.prototype.getSubscription = async () => { throw new Error('broken'); }",
+    "hangs": "PushManager.prototype.getSubscription = () => new Promise(() => {})",
+    "kept": """{
+        const real = PushManager.prototype.getSubscription;
+        PushManager.prototype.getSubscription = async function () {
+            const found = await real.call(this);
+            return found && Object.assign(found, { unsubscribe: async () => false });
+        };
+    }""",
+}
+
+
+@pytest.mark.parametrize("how", STUCK)
+def test_forgetting_warns_when_alerts_could_not_be_turned_off(alerts, phone, how):
+    login(phone, alerts)
+    turn_on(phone, alerts)
+    phone.evaluate(f"() => {{ {STUCK[how]} }}")
+    phone.tap("#forget")
+    expect(phone.locator("#login")).to_be_visible(timeout=5000)
+    expect(phone.locator("#error")).to_contain_text("Alerts may still arrive on this phone.")
+    assert alerts.hub.token not in phone.evaluate("JSON.stringify(localStorage)")
+
+
+@pytest.mark.parametrize("how", ["fails", "kept"])
+def test_a_failed_turn_off_is_not_reported_as_off(alerts, phone, how):
+    login(phone, alerts)
+    turn_on(phone, alerts)
+    phone.evaluate(f"() => {{ {STUCK[how]} }}")
+    phone.tap("#alerts")
+    expect(status(phone)).to_contain_text("Alerts may still be on:")
+    expect(phone.locator("#alerts")).to_have_text("Turn alerts off")
+    assert alerts.subscribed()
+
+
+def test_a_dead_hub_still_lets_the_phone_turn_alerts_off(alerts, phone):
+    login(phone, alerts)
+    turn_on(phone, alerts)
+    alerts.hub.stop()
+    phone.tap("#alerts")
+    expect(status(phone)).to_contain_text("This phone is off, but", timeout=WAIT_MS)
+    assert phone.evaluate("localStorage.getItem('fake-push')") is None
+
+
+def test_a_refused_token_turns_alerts_off_on_the_phone(alerts, phone):
+    login(phone, alerts)
+    turn_on(phone, alerts)
+    phone.route("**/api/fleet", lambda route: route.fulfill(status=401, json={}))
+    error = phone.locator("#error")
+    expect(error).to_contain_text("Alerts are now off for this phone.", timeout=WAIT_MS)
+    assert "refused this token (401)" in error.text_content()
+    assert phone.evaluate("localStorage.getItem('fake-push')") is None
+    phone.unroute("**/api/fleet")
+    phone.fill("#token", alerts.hub.token)
+    phone.tap("#login button")
+    expect(status(phone)).to_have_text("Alerts are off for this phone.", timeout=WAIT_MS)
