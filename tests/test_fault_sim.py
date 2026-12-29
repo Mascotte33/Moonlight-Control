@@ -320,6 +320,7 @@ def test_generated_files_listen_on_loopback_and_keep_the_real_config(tmp_path):
 def test_a_real_hub_setting_in_the_shell_never_reaches_the_simulation(tmp_path, monkeypatch):
     monkeypatch.setenv("MLC_HUB_URL", "https://real-hub.example")
     monkeypatch.setenv("MLC_ALERTMANAGER_HUB_SECRET_FILE", "/real/secret")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
     stack_in(tmp_path).prepare()
     rendered = (tmp_path / "alertmanager.yml").read_text()
     assert "real-hub.example" not in rendered
@@ -327,7 +328,7 @@ def test_a_real_hub_setting_in_the_shell_never_reaches_the_simulation(tmp_path, 
     seen = {}
     monkeypatch.setattr(fake_stack.subprocess, "Popen", lambda _argv, **kw: seen.update(kw["env"]))
     FakeStack(tmp_path, 4444)._spawn("agent", "mlc.agent.app")
-    assert not [k for k in seen if "HUB" in k]
+    assert not [k for k in seen if k.startswith("MLC_") and "HUB" in k]
     assert seen["MLC_BIND"] == "127.0.0.1"
 
 
