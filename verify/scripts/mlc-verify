@@ -272,7 +272,7 @@ def dashboard_freshness(name: str) -> None:
     print(f"evidence: {out}")
 
 
-def estop(name: str) -> dict:
+def estop(name: str, early: bool = False) -> dict:
     from playwright.sync_api import expect, sync_playwright
 
     m = meta()
@@ -290,7 +290,26 @@ def estop(name: str) -> dict:
         page.fill("#token", token(m))
         page.click("button[type=submit]")
         expect(page.locator("#updated")).not_to_have_text("never", timeout=10_000)
-        page.click("#estop")
+        steps = [page.text_content("#estop-status")]
+        if early:
+            held = []
+            page.route("**/dashboard/estop.js", lambda route: held.append(route))
+            page.goto(f"{base}/dashboard/", wait_until="commit")
+            expect(page.locator("#estop")).to_be_visible(timeout=10_000)
+            deadline = time.monotonic() + 10
+            while not held:
+                if time.monotonic() > deadline:
+                    raise SystemExit("estop.js was never requested")
+                page.wait_for_timeout(50)
+            steps = [page.text_content("#estop-status")]
+            page.click("#estop", no_wait_after=True)
+            steps.append(page.text_content("#estop-status"))
+            posts_while_loading = len(posts)
+            page.screenshot(path=folder / f"{name}-loading.png")
+            held[0].continue_()
+        else:
+            posts_while_loading = 0
+            page.click("#estop")
         expect(page.locator("#estop-bar")).not_to_have_attribute("data-outcome", "sending", timeout=15_000)
         outcome = page.get_attribute("#estop-bar", "data-outcome")
         status = page.text_content("#estop-status")
@@ -300,6 +319,7 @@ def estop(name: str) -> dict:
     time.sleep(0.5)
     after = firmware.read_text().splitlines() if firmware.exists() else []
     record = {"request": f"BROWSER click #estop on {base}/dashboard/", "at": time.time(), "outcome": outcome,
+              "status_before": steps, "posts_while_loading": posts_while_loading,
               "status_text": status, "retry_offered": retry, "posts": posts, "dialogs": dialogs,
               "firmware_lines_after_click": after[len(before):]}
     (folder / f"{name}.json").write_text(json.dumps(record, indent=2))
@@ -1194,6 +1214,7 @@ mlc-verify ws <path> <name> [count] read [count] WebSocket messages with the tok
 mlc-verify dashboard <name>        log in to /dashboard in headless chromium (wrong token, then the run token); save JSON + PNGs
 mlc-verify dashboard-freshness <name> walk LIVE, STALE (bot SIGSTOP), LIVE, DISCONNECTED (agent stopped), LIVE (agent respawned)
 mlc-verify estop <name>            log in to /dashboard, click E-STOP; save outcome, POSTs and firmware lines + PNG
+mlc-verify estop-early <name>      reload with estop.js held, click E-STOP, release it; save outcome, POSTs and firmware lines + PNGs
 mlc-verify controls <name>         log in to /dashboard, click Pause, Resume, Stop; save outcomes, POSTs, firmware lines + PNGs
 mlc-verify panels <name>           log in to /dashboard, refresh the screenshot and log panels; save outcomes + PNG
 mlc-verify dashboard-all <name>    login, controls, E-STOP, panels, freshness walk; exit 1 on a wrong outcome
@@ -1233,6 +1254,7 @@ def main(argv: list[str]) -> None:
         "dashboard": lambda: dashboard(rest[0]),
         "dashboard-freshness": lambda: dashboard_freshness(rest[0]),
         "estop": lambda: estop(rest[0]),
+        "estop-early": lambda: estop(rest[0], early=True),
         "controls": lambda: controls(rest[0]),
         "panels": lambda: panels(rest[0]),
         "dashboard-all": lambda: dashboard_all(rest[0]),

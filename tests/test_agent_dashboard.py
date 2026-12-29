@@ -89,6 +89,15 @@ def test_token_input_cannot_be_submitted_into_the_url():
     assert "form-action 'none'" in page
 
 
+def test_the_early_estop_script_blocks_and_comes_before_every_other_script():
+    html = (Path(__file__).parents[1] / "src/mlc/agent/dashboard/index.html").read_text()
+    head, _ = html.split('<button id="estop"')
+    scripts = re.findall(r"<script [^>]*>", head)
+    assert scripts[0] == '<script src="early_estop.js">'
+    assert '<script src="estop.js" defer>' in scripts[1:]
+    assert all(" defer>" in script for script in scripts[1:])
+
+
 def test_dashboard_script_keeps_the_token_in_session_storage_only():
     script = (STATIC / "app.js").read_text()
     assert "sessionStorage" in script
