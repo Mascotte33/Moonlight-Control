@@ -321,7 +321,7 @@ def test_estop_says_failed_when_its_script_cannot_load(phone_hub, phone_page, ta
     expect(phone_page.locator("#estop-status")).to_contain_text("nothing was sent")
 
 
-@pytest.mark.parametrize("script", ["early_estop.js", "shared/estop.js"])
+@pytest.mark.parametrize("script", ["shared/early_estop.js", "shared/estop.js"])
 def test_estop_never_says_ready_before_its_script_runs(phone_hub, phone_page, script):
     phone_page.route("**/sw.js", lambda route: route.abort())
     connect(phone_page, phone_hub)

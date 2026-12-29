@@ -1,7 +1,7 @@
 "use strict";
 
 (() => {
-  const isEstop = (script) => script.tagName === "SCRIPT" && script.src.endsWith("/shared/estop.js");
+  const isEstop = (script) => script.tagName === "SCRIPT" && script.src.endsWith("/estop.js");
   let tapped = false;
   let broken = false;
 
@@ -11,7 +11,7 @@
   }
 
   function showBroken() {
-    report("failed", "E-STOP FAILED: the app did not load, nothing was sent. Reload the page and tap again");
+    report("failed", "E-STOP FAILED: the page did not load, nothing was sent. Reload the page and tap again");
   }
 
   function early(event) {
