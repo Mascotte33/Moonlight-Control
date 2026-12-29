@@ -1,6 +1,8 @@
 import re
 
 import pytest
+from test_require_test_verdict import HEAD
+from test_require_test_verdict import run as require_verdict
 from workflow_steps import ROOT, steps
 
 EXPRESSION = re.compile(r"\$\{\{ (.+?) \}\}")
@@ -104,3 +106,26 @@ def test_condition_reads_the_folder_the_verify_script_writes():
     assert f"hashFiles('{folder}/**')" == EVIDENCE
     upload = next(s for s in steps("functional-test") if "upload-artifact" in s.get("uses", ""))
     assert upload["with"]["path"] == f"{folder}/"
+
+
+RULE = re.compile(
+    r"If a criterion or risk has no evidence and you cannot check it with a short command, "
+    r"post `(FUNCTIONAL-TEST: \w+)`, never PASS\."
+)
+
+
+def test_only_the_short_attempt_is_told_how_to_treat_missing_evidence():
+    first, retry = attempts("functional-test")
+    assert RULE.search(render(retry["prompt"], {EVIDENCE: "99c9eabd"}))
+    assert not RULE.search(render(retry["prompt"], {EVIDENCE: ""}))
+    assert not RULE.search(first["prompt"])
+
+
+def test_verdict_for_missing_evidence_ends_as_infra_with_a_rerun(tmp_path):
+    _, retry = attempts("functional-test")
+    line = RULE.search(render(retry["prompt"], {EVIDENCE: "99c9eabd"}))[1]
+    posted = f"| criterion | not proven |\n\n{line}\n<!-- tested-sha: {HEAD} -->"
+    body = require_verdict(tmp_path, [posted], "success")
+    assert body.startswith("FUNCTIONAL-TEST: INFRA (")
+    assert "postman reruns it once" in body
+    assert f"<!-- tester-fallback-sha: {HEAD} -->" in body
