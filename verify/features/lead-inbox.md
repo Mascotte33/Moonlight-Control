@@ -53,8 +53,11 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   climbs. `ci-colour.ps1` is the one CI colour rule (none, running, red, green; any completed non-success
   conclusion such as CANCELLED is red) used by the postman, the merge gate and the panel PR cards. It ignores the
   `functional-test` and `review` commit statuses (the verdicts are judged from the comments, so INFRA reruns instead
-  of starting a fix round), and drops a CANCELLED run that a later or still unfinished run of the same workflow and
-  job replaced. A cancelled run with no such run, and any other failed check, stays red.
+  of starting a fix round), and drops a CANCELLED or FAILURE run that a later or still unfinished run of the same
+  workflow and job on the same commit replaced (the `python` gate runs with `always()`, so a cancelled CI run ends it as
+  FAILURE). A FAILURE in the newest run, a cancelled or failed run with no such run, and any other conclusion that is
+  not a success stays red. Limit: GitHub creates the `python` check only after `python-tests` end, so until then the
+  replaced FAILURE is still red.
 - `postman-deadline` a postman pass always ends. The decision loop of one PR runs at most 8 rounds, then sends
   `postman | PR #n | STALLED | decision loop hit 8 rounds, ...` once per head and moves on. `deadline.ps1` ends the
   pass and its children, except the `wsl.exe` builders and auditor it started, 480 s after the start (under the
