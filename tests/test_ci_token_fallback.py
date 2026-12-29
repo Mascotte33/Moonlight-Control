@@ -24,3 +24,10 @@ def test_tester_without_evidence_gets_a_full_second_attempt():
     assert f"--max-turns ${{{{ {HAS_EVIDENCE} && 30 || 80 }}}}" in retry["claude_args"]
     assert HAS_EVIDENCE in retry["prompt"]
     assert "|| 'It left no evidence, so test the whole PR yourself" in retry["prompt"]
+
+
+def test_tester_with_partial_evidence_never_passes_an_unchecked_criterion():
+    prompt = agents("functional-test")[1]["with"]["prompt"]
+    with_evidence = prompt.split("|| 'It left no evidence")[0]
+    assert "has no evidence and you cannot check it with a short command" in with_evidence
+    assert "post `FUNCTIONAL-TEST: INFRA`, never PASS." in with_evidence

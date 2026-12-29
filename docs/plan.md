@@ -51,6 +51,7 @@ What changed in the agent process, newest first. Add a row when a PR changes how
 
 | Date | Phase | Change | Why | Metric |
 | --- | --- | --- | --- | --- |
+| 2026-12-29 | 5 | #453 the second reviewer or tester attempt uses the token of another account; a tester that left no evidence gets a full second run (#452) | One account at its usage limit left PRs without a verdict | infra failures |
 | 2026-12-29 | 5 | #451 the CI suite runs in two parallel jobs with work stealing behind the `python` gate; the builder stop hook and rebase prompt use the same test command (#444) | One job hit its 15 minute limit and cancelled green PRs | issue to merge time |
 | 2026-12-29 | 5 | #422 an INFRA verdict status and a replaced cancelled run are not red CI, for fix rounds and the merge gate (#390) | They started fix rounds with nothing to fix and blocked merges | fix rounds per PR |
 | 2026-12-11 | 5 | #274 phase-close treats a milestone member without state as not done (#273) | One malformed item crashed the close-out check | human interventions per PR |

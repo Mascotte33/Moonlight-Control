@@ -109,7 +109,8 @@ Scenarios: `hunt`, `low_hp`, `stuck`, `black_frame`, `arduino_lost`, `skills_clo
 The tester and reviewer workflows need the repository secret `CLAUDE_CODE_OAUTH_TOKEN`
 (from `claude setup-token`, uses a Claude subscription, no API key). When that account ends without a verdict,
 for example at its usage limit, the second attempt uses `CLAUDE_CODE_OAUTH_TOKEN_FALLBACK`, a token of another
-account; without that secret it uses the first one again.
+account; without that secret it uses the first one again. Renew an expired or revoked fallback token, or remove the
+secret: while it is set, every second attempt uses it.
 
 ## Phase reports
 
