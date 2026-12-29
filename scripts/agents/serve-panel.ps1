@@ -1,4 +1,4 @@
-param([int]$Port = 8765, [int]$RefreshLimitSeconds = 300)
+param([int]$Port = 8765, [ValidateRange(1, 86400)][int]$RefreshLimitSeconds = 300)
 $state = Join-Path $env:LOCALAPPDATA "moonlight-control"
 $writer = Join-Path $PSScriptRoot "write-panel.ps1"
 $types = @{ ".html" = "text/html; charset=utf-8"; ".js" = "text/javascript; charset=utf-8"; ".json" = "application/json; charset=utf-8" }
