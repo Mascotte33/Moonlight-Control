@@ -1,4 +1,5 @@
 import json
+import runpy
 import subprocess
 import sys
 
@@ -65,3 +66,24 @@ def test_panel_shot_renders_a_written_snapshot_on_the_first_tab(env, tmp_path): 
         timeout=90,
     )
     assert out.read_bytes().startswith(b"\x89PNG")
+
+
+def test_panel_shot_keeps_written_fields_and_lets_cache_files_win(env, tmp_path):  # noqa: F811
+    status = written_status(env, issue(42, "machine", "needs-human"))
+    cache, site = tmp_path / "cache", tmp_path / "site"
+    cache.mkdir()
+    site.mkdir()
+    (cache / "snapshot.json").write_text(json.dumps({**status, "stale": {"from": "snapshot"}}))
+    build_site = runpy.run_path(str(ROOT / "verify/scripts/mlc-panel-shot"))["build_site"]
+
+    build_site(cache, site)
+    built = json.loads((site / "status.json").read_text())
+    assert built["updated_at"] == status["updated_at"]
+    assert built["agents"] == status["agents"]
+    assert built["needs_you"] == status["needs_you"]
+    assert built["board"] == status["board"]
+    assert built["stale"] == {"from": "snapshot"}
+
+    (cache / "stale.json").write_text(json.dumps({"from": "file"}))
+    build_site(cache, site)
+    assert json.loads((site / "status.json").read_text())["stale"] == {"from": "file"}
