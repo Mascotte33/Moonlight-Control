@@ -74,7 +74,11 @@ def launch(tmp_path, cmd, clone_fails=False):
     bindir.mkdir()
     if clone_fails:
         (tmp_path / "clone-fails").write_text("")
-    fakes = {"git": FAKE_GIT, "claude": '#!/bin/bash\nprintf "%s\\0" "$PWD" "$@" > "$ARGS"\n'}
+    claude = (
+        '#!/bin/bash\nprintf "%s\\0" "$PWD" "$@" > "$ARGS"\n'
+        'printf "%s" "$PYTEST_XDIST_AUTO_NUM_WORKERS" > "$ROOT_DIR/workers"\n'
+    )
+    fakes = {"git": FAKE_GIT, "claude": claude}
     for name, body in fakes.items():
         f = bindir / name
         f.write_text(body)
@@ -167,6 +171,14 @@ def test_this_repo_is_launched_as_before(tmp_path):
         in cmd
     )
     assert render(tmp_path, 7, repo="Mascotte33/Moonlight-Control") == cmd
+
+
+@pytest.mark.parametrize("round_", [0, 1, 2, 3])
+@pytest.mark.parametrize("repo", ["", "Mascotte33/Moonlight"])
+def test_every_builder_caps_its_test_workers(tmp_path, repo, round_):
+    code, _, _ = launch(tmp_path, render(tmp_path, 7, round_, repo))
+    assert code == 0
+    assert (tmp_path / "workers").read_text() == "5"
 
 
 def test_failed_moonlight_clone_starts_nothing_and_reports_the_exit(tmp_path):
