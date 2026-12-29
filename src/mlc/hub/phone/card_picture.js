@@ -8,6 +8,7 @@ const cardPictures = (() => {
   const AT_ONCE = 3;
   const pictures = new Map();
   let busy = 0;
+  let held = false;
 
   function paint(picture) {
     const image = picture.card.querySelector('[data-field="picture"]');
@@ -26,17 +27,21 @@ const cardPictures = (() => {
   }
 
   async function load(picture) {
+    const cut = new AbortController();
     picture.busy = true;
+    picture.cut = cut;
     busy += 1;
     picture.askedAt = performance.now();
     const takenAt = Date.now();
     const reply = await agentRequest(`/api/worker/screenshot?worker=${encodeURIComponent(picture.name)}`, {
       timeoutMs: TIMEOUT_MS,
+      signal: cut.signal,
       read: (r) => (r.ok && (r.headers.get("Content-Type") || "").startsWith("image/png") ? r.blob() : null),
     });
     picture.busy = false;
     busy -= 1;
     if (!picture.card) return;
+    if (cut.signal.aborted) return;
     drop(picture);
     if (reply.status === 200 && reply.body) {
       picture.url = URL.createObjectURL(reply.body);
@@ -47,7 +52,7 @@ const cardPictures = (() => {
   }
 
   function ask() {
-    if (document.hidden) return;
+    if (document.hidden || held) return;
     const now = performance.now();
     [...pictures.values()]
       .filter((p) => p.card && p.onScreen && p.reachable && !p.busy && now - p.askedAt >= GAP_MS)
@@ -100,5 +105,10 @@ const cardPictures = (() => {
     }
   }
 
-  return { show, ask, keep, clear: () => keep([]) };
+  function hold(wanted) {
+    held = wanted;
+    if (held) pictures.forEach((picture) => { if (picture.busy) picture.cut.abort(); });
+  }
+
+  return { show, ask, keep, hold, clear: () => keep([]) };
 })();

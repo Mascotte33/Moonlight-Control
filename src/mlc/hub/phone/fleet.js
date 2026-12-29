@@ -12,6 +12,7 @@
   }
 
   function render(view, nowMs) {
+    window.stopAll?.update(view);
     const problem = view.problem;
     node("hub-status").textContent = problem ? `Problem: ${problem}` : `${view.rows.length} workers`;
     node("hub-status").dataset.problem = String(Boolean(problem));
@@ -28,6 +29,10 @@
       cardPictures.show(card, row.name, { reachable, running: kind === "running" });
     });
     cardPictures.ask();
+  }
+
+  function withStopAll(text) {
+    return [window.stopAll?.close(), text].filter(Boolean).join(" ");
   }
 
   function showLogin(error) {
@@ -53,10 +58,11 @@
     render,
     async refused() {
       phoneToken.forget();
-      showLogin(REFUSED);
+      const refusal = withStopAll(REFUSED);
+      showLogin(refusal);
       const alerts = await phonePush.forget({ tell: false });
       if (alerts === "none" || node("login").hidden) return;
-      showLogin(`${REFUSED} ${alerts === "off" ? "Alerts are now off for this phone." : STILL_ON}`);
+      showLogin(`${refusal} ${alerts === "off" ? "Alerts are now off for this phone." : STILL_ON}`);
     },
   });
 
@@ -80,7 +86,7 @@
     const alerts = await phonePush.forget();
     node("forget").disabled = false;
     phoneToken.forget();
-    showLogin(alerts === "unknown" ? STILL_ON : "");
+    showLogin(withStopAll(alerts === "unknown" ? STILL_ON : ""));
   });
 
   if (phoneToken.present()) showBoard();

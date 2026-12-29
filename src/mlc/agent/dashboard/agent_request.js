@@ -1,7 +1,8 @@
 "use strict";
 
-async function agentRequest(path, { method = "GET", json, timeoutMs, read }) {
+async function agentRequest(path, { method = "GET", json, timeoutMs, read, signal }) {
   const abort = new AbortController();
+  signal?.addEventListener("abort", () => abort.abort());
   const timer = setTimeout(() => abort.abort(), timeoutMs);
   const headers = { Authorization: `Bearer ${sessionStorage.getItem("mlc.token") || ""}` };
   if (json !== undefined) headers["Content-Type"] = "application/json";

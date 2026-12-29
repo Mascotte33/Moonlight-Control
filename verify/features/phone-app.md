@@ -1,7 +1,7 @@
 # Phone app
 
 `mlc-hub` serves an installable web app at `/app/`: the fleet, one worker with its state, screenshot and
-logs, and E-STOP, stop and pause. Every action goes phone, hub, agent, bot command socket; the app
+logs, E-STOP, stop and pause, and "Stop all". Every action goes phone, hub, agent, bot command socket; the app
 never sends game input and has no `live_mode` switch and no resume.
 
 ## Sub-features
@@ -21,6 +21,13 @@ never sends game input and has no `live_mode` switch and no resume.
   the worker is stale, unreachable or not running, until a new one arrives.
 - `phone-menu` floats at the bottom of the Workers screen: "Workers" and the alerts on/off button, with the
   alerts status just above.
+- `phone-stop-all`: a round red "Stop all" button beside that menu. One tap, with no question, sends `estop` to
+  every configured worker in parallel, also stale and unreachable ones; each bot releases all inputs (firmware `X`).
+  A panel above the menu lists each worker as waiting, stopped, or FAILED with the reason. "Retry failed" sends
+  only to the failed ones. "All stopped" appears only when every worker confirmed. A tap before the list has
+  loaded says "not sent yet" and is sent once the list arrives; if the hub does not answer it says FAILED and is
+  still sent when the hub answers, while the page stays open. When the token is refused or forgotten, the token
+  screen says what was not sent or not confirmed. If the script did not load, the button is off and the panel says so.
 - `phone-worker` shows one worker in look A: back and refresh-screenshot buttons, the game picture, the name,
   the state as the largest text, `live_mode` in words, then the log lines. It fits 375x812 without sideways
   scroll and says so at once when the hub does not answer. While the worker is stale or unreachable the
@@ -54,12 +61,15 @@ Preconditions:
 - **Token, fleet, install, E-STOP.** Run `mlc-verify phone phone-app`. It starts `mlc-hub` over the run's
   agent (`worker-a`) and a dead address (`worker-b`) and opens the app at 375x812. PASS lines: wrong token
   refused; worker-a running and worker-b not; installable; E-STOP confirmed and `X` in `firmware.log`;
-  no sideways scroll on the worker screen;
-  `live_mode` false. It saves JSON and three PNGs (fleet, worker running, worker after E-STOP) and stops its hub; `mlc-verify cleanup` after.
+  no sideways scroll on the worker screen or the list; Stop all sent once per worker, `worker-a` stopped with `X`,
+  dead `worker-b` failed by name with a retry;
+  `live_mode` false. It saves JSON and four PNGs (fleet, worker running, worker after E-STOP, Stop all) and stops its hub; `mlc-verify cleanup` after.
 - **Workers cards: pictures, limits, dimming, released object URLs, 0, 1, 2 and 20 workers.** The pytest run
   below; the run directory has no X display, so `mlc-verify phone` shows "No picture" on its cards.
 - **Look A: every state in words, contrast, touch targets, dimmed picture, safe area, last log line.**
   `uv run pytest -q tests/e2e/test_phone_worker_look_a.py`.
+- **Stop all: two bots, one worker down, eight hanging, early tap, refused token, retry.**
+  `uv run pytest -q tests/e2e/test_phone_stop_all.py`.
 - **HTTPS, stop, pause, stale, hub gone, early E-STOP tap, each E-STOP script missing.** `uv run pytest -q tests/e2e/test_phone_app.py`.
 
 - **One app version per page load, with a slow or failing file and an update.**

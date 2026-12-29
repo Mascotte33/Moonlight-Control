@@ -3,7 +3,7 @@ import os
 import secrets
 import signal
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -33,13 +33,22 @@ class Phone:
 
 @pytest.fixture
 def phone_hub(firmware_stack, tmp_path):
+    workers = {
+        NAME: firmware_stack.url.removeprefix("http://"),
+        "gone": f"127.0.0.1:{free_port()}",
+    }
+    with running_hub(workers, firmware_stack.token, tmp_path) as (url, token, proc):
+        yield Phone(url, token, firmware_stack, proc)
+
+
+@contextmanager
+def running_hub(workers, agent_token, tmp_path):
     port = free_port()
     token = secrets.token_hex(32)
     (tmp_path / "hub.token").write_text(token)
     (tmp_path / "hub.token").chmod(0o600)
     targets = [
-        {"targets": [firmware_stack.url.removeprefix("http://")], "labels": {"worker": NAME}},
-        {"targets": [f"127.0.0.1:{free_port()}"], "labels": {"worker": "gone"}},
+        {"targets": [address], "labels": {"worker": name}} for name, address in workers.items()
     ]
     (tmp_path / "agents.json").write_text(json.dumps(targets))
     env = {k: v for k, v in os.environ.items() if not k.startswith("MLC_")} | {
@@ -47,7 +56,7 @@ def phone_hub(firmware_stack, tmp_path):
         "MLC_HUB_PORT": str(port),
         "MLC_HUB_TOKEN_FILE": str(tmp_path / "hub.token"),
         "MLC_HUB_TARGETS": str(tmp_path / "agents.json"),
-        "MLC_TOKEN": firmware_stack.token,
+        "MLC_TOKEN": agent_token,
     }
     with ExitStack() as stack:
         log = tmp_path / "hub.out"
@@ -62,7 +71,7 @@ def phone_hub(firmware_stack, tmp_path):
             except httpx.TransportError:
                 time.sleep(0.05)
         url = stack.enter_context(https_front(port, tmp_path))
-        yield Phone(url, token, firmware_stack, proc)
+        yield url, token, proc
 
 
 @pytest.fixture
