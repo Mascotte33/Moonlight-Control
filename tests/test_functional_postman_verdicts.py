@@ -411,3 +411,50 @@ def test_unknown_value_on_newest_head_stalls_even_with_valid_older_head(stack):
     run([p])
     assert not (data / "merged.txt").exists()
     assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]
+
+
+def rollup_388(p, extra=()):
+    def run_(conclusion, started):
+        return {
+            "name": "feature-docs",
+            "workflowName": "Feature docs",
+            "status": "COMPLETED",
+            "conclusion": conclusion,
+            "startedAt": started,
+        }
+
+    p["statusCheckRollup"] += [
+        run_("CANCELLED", "2026-12-28T22:15:26Z"),
+        run_("SUCCESS", "2026-12-28T22:15:30Z"),
+        *extra,
+    ]
+    return p
+
+
+def test_replaced_cancelled_run_reruns_the_infra_tester_only(stack):
+    run, started, inbox, data, *_ = stack
+    for _ in range(2):
+        run([rollup_388(pr(head="f3", review="APPROVE", test="INFRA"))])
+    assert (data / "rerun.txt").read_text().split() == ["7"]
+    assert started() == [] and inbox() == []
+    assert not (data / "merged.txt").exists()
+
+
+def test_merge_path_accepts_a_replaced_cancelled_run(stack):
+    run, started, _, data, *_ = stack
+    run([rollup_388(pr(review="APPROVE", test="PASS"))])
+    assert (data / "merged.txt").read_text().split() == ["15"]
+    assert started() == []
+
+
+def test_merge_path_refuses_a_cancelled_run_without_a_replacement(stack):
+    run, _, _, data, *_ = stack
+    lone = {
+        "name": "record",
+        "workflowName": "Progress GIF",
+        "status": "COMPLETED",
+        "conclusion": "CANCELLED",
+        "startedAt": "2026-12-28T22:15:26Z",
+    }
+    run([rollup_388(pr(review="APPROVE", test="PASS"), extra=[lone])])
+    assert not (data / "merged.txt").exists()

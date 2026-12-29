@@ -13,9 +13,21 @@ from pathlib import Path
 
 import httpx
 import pytest
+from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 DEADLINE_S = 20.0
+NO_NETLINK = str(Path(__file__).with_name("no_netlink.py"))
+
+
+def keep_browsers_blind_to_network_changes():
+    node = compute_driver_executable()[0]
+    if node != NO_NETLINK:
+        os.environ["E2E_REAL_NODE"] = node
+        os.environ["PLAYWRIGHT_NODEJS_PATH"] = NO_NETLINK
+
+
+keep_browsers_blind_to_network_changes()
 
 
 @dataclass
