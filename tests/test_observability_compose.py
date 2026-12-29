@@ -328,4 +328,4 @@ def test_ci_runs_compose_config_with_example_env_and_this_check() -> None:
         for run in steps
     )
     suite = [str(step.get("run", "")) for step in workflow["jobs"]["python"]["steps"]]
-    assert "uv run pytest -q -n auto" in suite
+    assert "uv run pytest -q -n auto --dist worksteal" in suite
