@@ -18,12 +18,20 @@
     const names = view.rows.map((row) => row.name).join("\n");
     if (node("fleet").dataset.names !== names) {
       node("fleet").dataset.names = names;
+      cardPictures.keep(view.rows.map((row) => row.name));
       node("fleet").replaceChildren(...view.rows.map(cardFor));
     }
-    view.rows.forEach((row, i) => fillCard(node("fleet").children[i], row, view, nowMs));
+    view.rows.forEach((row, i) => {
+      const card = node("fleet").children[i];
+      const { kind } = fillCard(card, row, view, nowMs);
+      const reachable = kind !== "unreachable" && row.status !== "unreachable";
+      cardPictures.show(card, row.name, { reachable, running: kind === "running" });
+    });
+    cardPictures.ask();
   }
 
   function showLogin(error) {
+    cardPictures.clear();
     node("fleet").replaceChildren();
     delete node("fleet").dataset.names;
     node("board").hidden = true;
@@ -66,6 +74,7 @@
 
   node("forget").addEventListener("click", async () => {
     feed.stop();
+    cardPictures.clear();
     node("forget").disabled = true;
     localStorage.removeItem(phoneToken.KEY);
     const alerts = await phonePush.forget();

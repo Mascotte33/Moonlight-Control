@@ -5,6 +5,7 @@ import signal
 import time
 from contextlib import ExitStack
 from dataclasses import dataclass
+from itertools import pairwise
 
 import httpx
 import pytest
@@ -453,3 +454,272 @@ def test_estop_says_the_app_did_not_load_without_the_relay(
     expect(phone_page.locator("#estop-retry")).to_be_hidden()
     assert sent == []
     forget_relay_errors(phone_page)
+
+
+RECORD = """
+window.asked = [];
+window.alive = new Set();
+window.made = 0;
+window.away = false;
+Object.defineProperty(document, "hidden", { get: () => window.away });
+const realFetch = window.fetch;
+window.fetch = (path, options) => {
+  if (String(path).includes("screenshot")) asked.push([String(path), performance.now()]);
+  return realFetch(path, options);
+};
+const make = URL.createObjectURL.bind(URL);
+const release = URL.revokeObjectURL.bind(URL);
+URL.createObjectURL = (blob) => {
+  const url = make(blob);
+  window.made += 1;
+  alive.add(url);
+  return url;
+};
+URL.revokeObjectURL = (url) => {
+  alive.delete(url);
+  release(url);
+};
+"""
+
+
+def worker_row(name, **changes):
+    row = {"name": name, "status": "ok", "bot_status": "ok", "bot_state": "running"}
+    return row | {"live_mode": False, "state_age_s": 0, "error": None} | changes
+
+
+def a_picture(route):
+    route.fulfill(status=200, body=png(64, 36), content_type="image/png")
+
+
+def open_list(page, phone, rows, picture=a_picture):
+    page.add_init_script(RECORD)
+    page.route("**/api/fleet", lambda route: route.fulfill(json={"workers": rows}))
+    page.route("**/api/worker/screenshot?*", picture)
+    page.clock.install()
+    page.goto(f"{phone.url}/app/")
+    page.fill("#token", phone.token)
+    page.tap("#login button")
+    expect(page.locator("#fleet .card")).to_have_count(len(rows), timeout=WAIT_MS)
+
+
+def tick(page, seconds):
+    for _ in range(seconds):
+        page.clock.run_for(1000)
+        page.wait_for_timeout(30)
+
+
+def asked(page, name=None):
+    calls = page.evaluate("window.asked")
+    return [at for path, at in calls if name is None or path.endswith(f"worker={name}")]
+
+
+def picture_of(page, index=0):
+    return card(page, index).locator('[data-field="picture"]')
+
+
+def no_picture(page, index=0):
+    return card(page, index).locator('[data-field="no-picture"]')
+
+
+def dimmed(page, index=0):
+    return "brightness" in picture_of(page, index).evaluate("(i) => getComputedStyle(i).filter")
+
+
+@WITHOUT_SW
+def test_each_card_shows_its_picture_at_most_every_15_s(phone_hub, phone_page):
+    rows = [worker_row("a"), worker_row("b")]
+    open_list(phone_page, phone_hub, rows)
+    tick(phone_page, 50)
+    for index, name in enumerate(["a", "b"]):
+        expect(picture_of(phone_page, index)).to_be_visible()
+        expect(no_picture(phone_page, index)).to_be_hidden()
+        times = asked(phone_page, name)
+        assert len(times) >= 3
+        assert min(later - first for first, later in pairwise(times)) >= 15_000
+    assert picture_of(phone_page).evaluate("(i) => i.naturalWidth") == 64
+    assert phone_page.evaluate("window.made") >= 6
+    assert phone_page.evaluate("alive.size") == 2
+    assert not dimmed(phone_page)
+    phone_page.tap("#forget")
+    expect(phone_page.locator("#login")).to_be_visible()
+    assert phone_page.evaluate("alive.size") == 0
+
+
+@WITHOUT_SW
+def test_a_hanging_picture_is_asked_once_and_never_delays_the_state(phone_hub, phone_page):
+    rows = [worker_row("a")]
+    open_list(phone_page, phone_hub, rows, picture=lambda route: None)
+    tick(phone_page, 3)
+    expect(card(phone_page)).to_have_attribute("data-kind", "running")
+    expect(card(phone_page)).to_contain_text("RUNNING")
+    expect(no_picture(phone_page)).to_have_text("No picture")
+    expect(picture_of(phone_page)).to_be_hidden()
+    tick(phone_page, 10)
+    assert len(asked(phone_page)) == 1
+    rows[0]["bot_state"] = "paused"
+    tick(phone_page, 3)
+    expect(card(phone_page)).to_have_attribute("data-kind", "paused")
+
+
+@WITHOUT_SW
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"status": 503, "json": {"detail": "no display"}},
+        {"status": 200, "body": "<p>", "content_type": "text/html"},
+        {"status": 200, "body": b"\x89PNG\r\n\x1a\nbroken", "content_type": "image/png"},
+    ],
+    ids=["503", "not-png", "broken-png"],
+)
+def test_a_failed_picture_says_no_picture_and_drops_the_old_one(phone_hub, phone_page, reply):
+    good = [True]
+    open_list(
+        phone_page,
+        phone_hub,
+        [worker_row("a")],
+        picture=lambda route: a_picture(route) if good[0] else route.fulfill(**reply),
+    )
+    tick(phone_page, 2)
+    expect(picture_of(phone_page)).to_be_visible()
+    good[0] = False
+    tick(phone_page, 16)
+    expect(no_picture(phone_page)).to_be_visible()
+    expect(picture_of(phone_page)).to_be_hidden()
+    expect(card(phone_page)).to_contain_text("RUNNING")
+    assert phone_page.evaluate("alive.size") == 0
+
+
+@WITHOUT_SW
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"bot_state": "paused"},
+        {"bot_state": "stopped"},
+        {"bot_state": "error"},
+        {"state_age_s": 100},
+        {"status": "unreachable", "error": "agent unreachable"},
+    ],
+    ids=["paused", "stopped", "error", "stale", "unreachable"],
+)
+def test_the_picture_is_dimmed_once_the_worker_is_not_running(phone_hub, phone_page, change):
+    rows = [worker_row("a")]
+    hold = [False]
+    open_list(
+        phone_page,
+        phone_hub,
+        rows,
+        picture=lambda route: None if hold[0] else a_picture(route),
+    )
+    tick(phone_page, 2)
+    expect(picture_of(phone_page)).to_be_visible()
+    assert not dimmed(phone_page)
+    hold[0] = True
+    rows[0].update(change)
+    tick(phone_page, 3)
+    assert dimmed(phone_page)
+    rows[0].update(worker_row("a"))
+    tick(phone_page, 3)
+    expect(card(phone_page)).to_have_attribute("data-kind", "running")
+    assert dimmed(phone_page)
+
+
+@WITHOUT_SW
+def test_no_picture_is_asked_for_an_unreachable_worker(phone_hub, phone_page):
+    rows = [worker_row("a", status="unreachable"), worker_row("b")]
+    open_list(phone_page, phone_hub, rows)
+    tick(phone_page, 35)
+    assert asked(phone_page, "a") == []
+    assert asked(phone_page, "b")
+
+
+@WITHOUT_SW
+def test_no_picture_is_asked_while_the_page_is_hidden(phone_hub, phone_page):
+    open_list(phone_page, phone_hub, [worker_row("a")])
+    tick(phone_page, 2)
+    phone_page.evaluate("window.away = true")
+    tick(phone_page, 40)
+    assert len(asked(phone_page)) == 1
+    phone_page.evaluate(
+        "window.away = false; document.dispatchEvent(new Event('visibilitychange'))"
+    )
+    tick(phone_page, 2)
+    assert len(asked(phone_page)) == 2
+
+
+@WITHOUT_SW
+def test_only_cards_on_screen_ask_for_a_picture(phone_hub, phone_page):
+    rows = [worker_row(f"w{i:02}") for i in range(20)]
+    open_list(phone_page, phone_hub, rows)
+    tick(phone_page, 20)
+    assert asked(phone_page, "w00")
+    assert asked(phone_page, "w19") == []
+    card(phone_page, 19).scroll_into_view_if_needed()
+    tick(phone_page, 3)
+    assert asked(phone_page, "w19")
+
+
+@WITHOUT_SW
+def test_hanging_pictures_leave_connections_for_the_fleet(phone_hub, phone_page):
+    phone_page.set_viewport_size({"width": 375, "height": 2400})
+    rows = [worker_row(f"w{i}") for i in range(6)]
+    open_list(phone_page, phone_hub, rows, picture=lambda route: None)
+    tick(phone_page, 5)
+    assert len(asked(phone_page)) == 3
+    tick(phone_page, 16)
+    assert {path for path, _ in phone_page.evaluate("window.asked")} >= {
+        f"/api/worker/screenshot?worker=w{i}" for i in range(6)
+    }
+
+
+@WITHOUT_SW
+@pytest.mark.parametrize("count", [0, 1, 2, 20])
+def test_the_list_fits_and_the_menu_floats_without_covering_forget(phone_hub, phone_page, count):
+    name = "a-very-long-worker-name-" * 4
+    open_list(phone_page, phone_hub, [worker_row(f"{name}{i}") for i in range(count)])
+    expect(phone_page.locator("#hub-status")).to_have_text(f"{count} workers")
+    assert_fits(phone_page)
+    menu = phone_page.locator("#menu")
+    expect(menu).to_contain_text("Workers")
+    expect(menu.locator("#alerts")).to_be_visible()
+    assert phone_page.locator("#menu button").count() == 1
+    box = menu.locator(".pill").bounding_box()
+    assert box["y"] + box["height"] <= PHONE["height"]
+    phone_page.evaluate("scrollTo(0, document.body.scrollHeight)")
+    forget = phone_page.locator("#forget").bounding_box()
+    assert forget["y"] + forget["height"] <= menu.locator(".pill").bounding_box()["y"]
+    phone_page.tap("#forget")
+    expect(phone_page.locator("#login")).to_be_visible()
+
+
+@WITHOUT_SW
+def test_a_picture_left_off_screen_is_dimmed_until_a_new_one_arrives(phone_hub, phone_page):
+    hold = [False]
+    open_list(
+        phone_page,
+        phone_hub,
+        [worker_row(f"w{i:02}") for i in range(20)],
+        picture=lambda route: None if hold[0] else a_picture(route),
+    )
+    tick(phone_page, 2)
+    expect(picture_of(phone_page)).to_be_visible()
+    assert not dimmed(phone_page)
+    card(phone_page, 19).scroll_into_view_if_needed()
+    tick(phone_page, 40)
+    hold[0] = True
+    card(phone_page).scroll_into_view_if_needed()
+    tick(phone_page, 2)
+    expect(picture_of(phone_page)).to_be_visible()
+    assert dimmed(phone_page)
+
+
+@WITHOUT_SW
+def test_the_picture_of_a_worker_that_leaves_the_list_is_released(phone_hub, phone_page):
+    rows = [worker_row("a"), worker_row("b")]
+    open_list(phone_page, phone_hub, rows)
+    tick(phone_page, 3)
+    assert phone_page.evaluate("alive.size") == 2
+    del rows[1]
+    tick(phone_page, 3)
+    expect(phone_page.locator("#fleet .card")).to_have_count(1)
+    expect(picture_of(phone_page)).to_be_visible()
+    assert phone_page.evaluate("alive.size") == 1

@@ -10,7 +10,15 @@ never sends game input and has no `live_mode` switch and no resume.
   The service worker caches only the app files, never state, logs, screenshots or the token.
 - `phone-token` asks for the hub token once and keeps it on the phone; a wrong one shows an error and is not
   kept; "Forget token" removes it, also from other open tabs.
-- `phone-fleet` shows a card per worker; a stale or unreachable one is never shown as running.
+- `phone-fleet` is the "Workers" screen in look A: one card per worker with the game picture, the state tag on
+  the picture, the name, how old the state is and `live_mode` in words. A stale or unreachable one is never
+  shown as running. A tap on a card opens that worker. "Forget token" is below the last card.
+- `phone-fleet-picture`: each card on screen asks the hub for its picture, at most every 15 s per worker and
+  three at a time, only while the app is visible and never for an unreachable worker. A card with no picture, a
+  failed one or a slow first one says "No picture"; the state is not delayed. The picture is grey and dark once
+  the worker is stale, unreachable or not running, until a new one arrives.
+- `phone-menu` floats at the bottom of the Workers screen: "Workers" and the alerts on/off button, with the
+  alerts status just above.
 - `phone-worker` shows one worker in look A: back and refresh-screenshot buttons, the game picture, the name,
   the state as the largest text, `live_mode` in words, then the log lines. It fits 375x812 without sideways
   scroll and says so at once when the hub does not answer. While the worker is stale or unreachable the
@@ -43,6 +51,8 @@ Preconditions:
   refused; worker-a running and worker-b not; installable; E-STOP confirmed and `X` in `firmware.log`;
   no sideways scroll on the worker screen;
   `live_mode` false. It saves JSON and three PNGs (fleet, worker running, worker after E-STOP) and stops its hub; `mlc-verify cleanup` after.
+- **Workers cards: pictures, limits, dimming, released object URLs, 0, 1, 2 and 20 workers.** The pytest run
+  below; the run directory has no X display, so `mlc-verify phone` shows "No picture" on its cards.
 - **Look A: every state in words, contrast, touch targets, dimmed picture, safe area, last log line.**
   `uv run pytest -q tests/e2e/test_phone_worker_look_a.py`.
 - **HTTPS, stop, pause, stale, hub gone, early E-STOP tap, each E-STOP script missing.** `uv run pytest -q tests/e2e/test_phone_app.py`.
@@ -53,4 +63,5 @@ Preconditions:
 - The app files need no token and hold no secrets; every `/api/` path needs the hub token.
 - Playwright's `page.route` never sees `sw.js` or a script the service worker fetches. A test that holds
   or aborts an app script must open the page with service workers blocked (`WITHOUT_SW` in the e2e tests).
-- Without an X display the agent answers the screenshot with 503; the picture frame then shows that error.
+- Without an X display the agent answers the screenshot with 503; the worker screen's picture frame then shows
+  that error and the card says "No picture".
