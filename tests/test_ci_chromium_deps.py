@@ -23,7 +23,14 @@ class Runner:
         tool.write_text(f"#!/bin/bash\n{body}\n")
         tool.chmod(0o755)
 
-    def run(self, check: str, install: str = "exit 0", sudo: str = 'shift; exec "$@"'):
+    def run(
+        self,
+        check: str,
+        install: str = "exit 0",
+        sudo: str = 'shift; exec "$@"',
+        limit: str = "1",
+        keep_dpkg_query: bool = False,
+    ):
         self.tool(
             "playwright",
             f'if [[ "$*" == *--dry-run* ]]; then\n{check}\nelse\n'
@@ -31,12 +38,13 @@ class Runner:
         )
         self.tool("sudo", sudo)
         self.tool("dpkg", "exit 0")
-        self.tool("dpkg-query", f"[ -e {self.path}/done ] && echo 'install ok installed'")
+        if not keep_dpkg_query:
+            self.tool("dpkg-query", f"[ -e {self.path}/done ] && echo 'install ok installed'")
         env = {
             **os.environ,
             "PATH": f"{self.path}:{os.environ['PATH']}",
             "PLAYWRIGHT": str(self.path / "playwright"),
-            "CHROMIUM_DEPS_TIMEOUT": "1",
+            "CHROMIUM_DEPS_TIMEOUT": limit,
         }
         return subprocess.run(  # noqa: S603 - fixed argv, repo script
             ["/bin/bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60
@@ -104,6 +112,22 @@ def test_a_check_that_cannot_tell_never_passes(runner, check):
     assert result.returncode == 1
     assert "Missing: unknown" in result.stdout
     assert runner.installs() == 3
+
+
+def test_one_missing_package_at_the_end_of_the_list_is_found(runner):
+    runner.tool("dpkg-query", '[ "${@: -1}" = fonts-a ] && echo "install ok installed"')
+    listing = "printf 'Missing system dependencies (2):\\n  fonts-a\\n  fonts-z\\n'; exit 1"
+    result = runner.run(listing, sudo="exit 1", keep_dpkg_query=True)
+    assert result.returncode == 1
+    assert "Missing: fonts-z" in result.stdout
+
+
+@pytest.mark.parametrize("limit", ["0", "-1", "nan", "inf", "1.5"])
+def test_a_limit_that_would_not_limit_is_refused_before_anything_runs(runner, limit):
+    result = runner.run(runner.check(), limit=limit)
+    assert result.returncode == 1
+    assert "positive whole number" in result.stdout
+    assert runner.installs() == 0
 
 
 @pytest.mark.parametrize("job", ["python-tests", "ansible"])

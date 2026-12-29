@@ -2,8 +2,8 @@
 set -uo pipefail
 
 playwright=${PLAYWRIGHT:-$PWD/.venv/bin/playwright}
-attempts=${CHROMIUM_DEPS_ATTEMPTS:-3}
-limit=${CHROMIUM_DEPS_TIMEOUT:-100}
+attempts=3
+limit=${CHROMIUM_DEPS_TIMEOUT:-90}
 missing=""
 
 check() {
@@ -28,6 +28,11 @@ check() {
 
 fail() {
   echo "::error title=Chromium system packages::$1. Missing: $missing"
+  exit 1
+}
+
+[[ $limit =~ ^[1-9][0-9]*$ ]] || {
+  echo "::error title=Chromium system packages::CHROMIUM_DEPS_TIMEOUT must be a positive whole number of seconds"
   exit 1
 }
 
