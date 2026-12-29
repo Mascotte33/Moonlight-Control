@@ -1,7 +1,7 @@
 param($Checks, [string]$Workflow = "")
 $all = @(@($Checks) | Where-Object { $_ -and $_.context -notin "functional-test", "review" })
 $present = @(foreach ($c in $all) {
-        $replaced = $c.conclusion -eq "CANCELLED" -and $c.workflowName -and @($all | Where-Object {
+        $replaced = $c.conclusion -in "CANCELLED", "FAILURE" -and $c.workflowName -and @($all | Where-Object {
                 $_.workflowName -eq $c.workflowName -and $_.name -eq $c.name -and $_.conclusion -ne "SKIPPED" -and
                 (-not $_.conclusion -or ($c.startedAt -and $_.startedAt -and [datetimeoffset]$_.startedAt -gt [datetimeoffset]$c.startedAt))
             }).Count

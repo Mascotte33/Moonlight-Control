@@ -600,6 +600,41 @@ def test_pending_verdict_status_does_not_hide_a_missing_verdict():
             ],
             "red",
         ),
+        (
+            [
+                _run("python", "CI", "FAILURE", "2026-12-28T22:00:00Z"),
+                _run("python", "CI", "SUCCESS", "2026-12-28T22:10:00Z"),
+            ],
+            "green",
+        ),
+        (
+            [
+                _run("python", "CI", "FAILURE", "2026-12-28T22:00:00Z"),
+                _run("python", "CI", "", "2026-12-28T22:10:00Z", status="IN_PROGRESS"),
+            ],
+            "running",
+        ),
+        (
+            [
+                _run("python", "CI", "SUCCESS", "2026-12-28T22:00:00Z"),
+                _run("python", "CI", "FAILURE", "2026-12-28T22:10:00Z"),
+            ],
+            "red",
+        ),
+        (
+            [
+                _run("python", "CI", "FAILURE", "2026-12-28T22:00:00Z"),
+                _run("python", "CI", "FAILURE", "2026-12-28T22:10:00Z"),
+            ],
+            "red",
+        ),
+        (
+            [
+                _run("python", "CI", "FAILURE", "2026-12-28T22:00:00Z"),
+                _run("python", "Other", "SUCCESS", "2026-12-28T22:10:00Z"),
+            ],
+            "red",
+        ),
     ],
     ids=[
         "388",
@@ -614,6 +649,11 @@ def test_pending_verdict_status_does_not_hide_a_missing_verdict():
         "replacement-failed",
         "replacement-queued",
         "no-start-times",
+        "failure-replaced",
+        "failure-replacement-running",
+        "failure-is-newest",
+        "both-failed",
+        "failure-other-workflow",
     ],
 )
 def test_ci_colour_of_a_rollup(checks, expected):
