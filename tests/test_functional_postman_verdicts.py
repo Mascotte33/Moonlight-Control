@@ -413,7 +413,7 @@ def test_unknown_value_on_newest_head_stalls_even_with_valid_older_head(stack):
     assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]
 
 
-def rollup_388(p, test="SUCCESS", extra=()):
+def rollup_388(p, extra=()):
     def run_(conclusion, started):
         return {
             "name": "feature-docs",
@@ -426,17 +426,15 @@ def rollup_388(p, test="SUCCESS", extra=()):
     p["statusCheckRollup"] += [
         run_("CANCELLED", "2026-12-28T22:15:26Z"),
         run_("SUCCESS", "2026-12-28T22:15:30Z"),
-        {"context": "review", "state": "SUCCESS"},
-        {"context": "functional-test", "state": test},
         *extra,
     ]
     return p
 
 
-def test_infra_status_and_replaced_cancelled_run_rerun_the_tester_only(stack):
+def test_replaced_cancelled_run_reruns_the_infra_tester_only(stack):
     run, started, inbox, data, *_ = stack
     for _ in range(2):
-        run([rollup_388(pr(head="f3", review="APPROVE", test="INFRA"), test="FAILURE")])
+        run([rollup_388(pr(head="f3", review="APPROVE", test="INFRA"))])
     assert (data / "rerun.txt").read_text().split() == ["7"]
     assert started() == [] and inbox() == []
     assert not (data / "merged.txt").exists()

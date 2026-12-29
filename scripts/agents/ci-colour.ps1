@@ -3,7 +3,7 @@ $all = @(@($Checks) | Where-Object { $_ -and $_.context -notin "functional-test"
 $present = @(foreach ($c in $all) {
         $replaced = $c.conclusion -eq "CANCELLED" -and $c.workflowName -and @($all | Where-Object {
                 $_.workflowName -eq $c.workflowName -and $_.name -eq $c.name -and $_.conclusion -ne "SKIPPED" -and
-                (-not $_.conclusion -or ($c.startedAt -and $_.startedAt -and [datetime]$_.startedAt -gt [datetime]$c.startedAt))
+                (-not $_.conclusion -or ($c.startedAt -and $_.startedAt -and [datetimeoffset]$_.startedAt -gt [datetimeoffset]$c.startedAt))
             }).Count
         if (-not $replaced) { $c }
     })
