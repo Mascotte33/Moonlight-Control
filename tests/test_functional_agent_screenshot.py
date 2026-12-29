@@ -1,5 +1,4 @@
 import shutil
-import socket
 import subprocess
 import sys
 import threading
@@ -8,9 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
-import uvicorn
 from command_socket_server import CommandSocketServer, json_reply
 from fastapi.testclient import TestClient
+from own_port import serving
 from test_agent_screenshot import free_display, x11_env, x_accepts
 
 from mlc.agent import screenshot
@@ -66,12 +65,6 @@ def test_wayland_session_type_is_case_insensitive(ipc_root, monkeypatch, session
     assert response.json() == {"detail": "wayland session not supported, X11 only"}
 
 
-def free_port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
 def test_estop_still_reaches_the_bot_while_captures_hang(ipc_root):
     bot = FakeBot()
     release = threading.Event()
@@ -87,17 +80,12 @@ def test_estop_still_reaches_the_bot_while_captures_hang(ipc_root):
         command_timeout_s=1.0,
         screenshot_capture=frozen_x_server,
     )
-    port = free_port()
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    base = f"http://127.0.0.1:{port}"
-    with CommandSocketServer(f"ipc://{ipc_root}/command", lambda r: json_reply(bot.handle(r))):
-        thread.start()
+    with (
+        CommandSocketServer(f"ipc://{ipc_root}/command", lambda r: json_reply(bot.handle(r))),
+        serving(app, log_level="warning") as port,
+    ):
+        base = f"http://127.0.0.1:{port}"
         try:
-            deadline = time.monotonic() + 10
-            while not server.started:
-                assert time.monotonic() < deadline
-                time.sleep(0.05)
             with ThreadPoolExecutor(45) as pool:
                 for _ in range(45):
                     pool.submit(httpx.get, f"{base}/screenshot", headers=AUTH, timeout=30)
@@ -112,8 +100,6 @@ def test_estop_still_reaches_the_bot_while_captures_hang(ipc_root):
                 release.set()
         finally:
             release.set()
-            server.should_exit = True
-            thread.join(10)
     assert response is not None, "estop through the agent blocked by hung screenshot captures"
     assert response.status_code == 200
     assert stopped == "stopped"

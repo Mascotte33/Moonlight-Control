@@ -8,14 +8,9 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+from own_port import closed_port, start_on_own_port
 
 AGENT = [sys.executable, "-c", "from mlc.agent.app import main; main()"]
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def listening_addresses(port: int) -> set[str]:
@@ -49,24 +44,29 @@ def agent_env(tmp_path, bind: str | None, port: int) -> dict:
 
 @pytest.mark.parametrize("bind", ["0.0.0.0", "::", "", "192.168.1.10", "localhost"])  # noqa: S104 refused inputs
 def test_agent_refuses_to_start_on_a_non_tailscale_bind(tmp_path, bind):
-    port = free_port()
-    result = subprocess.run(  # noqa: S603
-        AGENT, env=agent_env(tmp_path, bind, port), capture_output=True, text=True, timeout=30
-    )
-    assert result.returncode != 0
-    assert "refused" in result.stderr or "not an IP address" in result.stderr
-    assert listening_addresses(port) == set()
+    with closed_port() as port:
+        result = subprocess.run(  # noqa: S603
+            AGENT, env=agent_env(tmp_path, bind, port), capture_output=True, text=True, timeout=30
+        )
+        assert result.returncode != 0
+        assert "refused" in result.stderr or "not an IP address" in result.stderr
+        assert listening_addresses(port) == set()
 
 
 @pytest.mark.parametrize("bind", [None, "127.0.0.1"])
 def test_agent_listens_on_loopback_only(tmp_path, bind):
-    port = free_port()
-    proc = subprocess.Popen(  # noqa: S603
-        AGENT,
-        env=agent_env(tmp_path, bind, port),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-    )
+    log = tmp_path / "agent.log"
+
+    def launch(port):
+        with log.open("w") as sink:
+            return subprocess.Popen(  # noqa: S603
+                AGENT,
+                env=agent_env(tmp_path, bind, port),
+                stdout=subprocess.DEVNULL,
+                stderr=sink,
+            )
+
+    proc, port = start_on_own_port(launch, log)
     try:
         body = None
         deadline = time.monotonic() + 20

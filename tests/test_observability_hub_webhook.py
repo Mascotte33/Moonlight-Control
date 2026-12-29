@@ -3,7 +3,6 @@ import json
 import os
 import re
 import shutil
-import socket
 import stat
 import subprocess
 import sys
@@ -19,6 +18,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from own_port import closed_port, start_on_own_port
 
 REPO = Path(__file__).resolve().parents[1]
 TEMPLATE = REPO / "infra" / "observability" / "alertmanager.yml"
@@ -81,12 +81,6 @@ def alertmanager_bin() -> Path:
         finally:
             shutil.rmtree(work, ignore_errors=True)
     return target
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 @contextmanager
@@ -152,20 +146,23 @@ def wait_for(what: str, check, timeout: float = 30):
 
 @contextmanager
 def running_alertmanager(binary: Path, config: Path, storage: Path):
-    port = free_port()
     log = storage.parent / "alertmanager.log"
-    with log.open("w") as out:
-        proc = subprocess.Popen(  # noqa: S603 - pinned Alertmanager binary
-            [
-                str(binary / "alertmanager"),
-                f"--config.file={config}",
-                f"--storage.path={storage}",
-                f"--web.listen-address=127.0.0.1:{port}",
-                "--cluster.listen-address=",
-            ],
-            stdout=out,
-            stderr=subprocess.STDOUT,
-        )
+
+    def launch(port):
+        with log.open("w") as out:
+            return subprocess.Popen(  # noqa: S603 - pinned Alertmanager binary
+                [
+                    str(binary / "alertmanager"),
+                    f"--config.file={config}",
+                    f"--storage.path={storage}",
+                    f"--web.listen-address=127.0.0.1:{port}",
+                    "--cluster.listen-address=",
+                ],
+                stdout=out,
+                stderr=subprocess.STDOUT,
+            )
+
+    proc, port = start_on_own_port(launch, log)
     try:
 
         def ready():
@@ -493,9 +490,12 @@ def test_alertmanager_sends_one_message_per_firing_alert_one_on_resolve_none_sil
 @pytest.mark.parametrize("failure", ["http-400", "http-503", "connection-refused"])
 def test_a_failing_hub_never_puts_the_secret_in_the_log(tmp_path, alertmanager_bin, failure):
     secret, out = secrets_dir(tmp_path)
-    with fake_hub(status=400 if failure == "http-400" else 503) as (hub_url, messages):
+    with (
+        closed_port() as dead,
+        fake_hub(status=400 if failure == "http-400" else 503) as (hub_url, messages),
+    ):
         if failure == "connection-refused":
-            hub_url = f"http://127.0.0.1:{free_port()}"
+            hub_url = f"http://127.0.0.1:{dead}"
         env = {
             "MLC_HUB_URL": hub_url,
             "MLC_ALERTMANAGER_HUB_SECRET_FILE": str(secret),

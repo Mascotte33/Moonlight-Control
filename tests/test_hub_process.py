@@ -8,26 +8,26 @@ import urllib.error
 import urllib.request
 
 import pytest
-from hub_push_kit import row
+from hub_push_kit import row, start_hub
+from own_port import closed_port
 
 from mlc.observability import hub_process
 from mlc.observability.errors import FaultSimError
 from mlc.observability.fake_push import FakePush
 from mlc.observability.hub_process import HubProcess
-from mlc.observability.ports import free_ports
 
 
 @pytest.fixture
 def running(tmp_path):
     push = FakePush()
     push.start()
-    hub_port, agent_port = free_ports(2)
-    hub = HubProcess(tmp_path, hub_port, agent=(agent_port, "a" * 40), push_origin=push.origin)
-    try:
-        yield hub, push
-    finally:
-        hub.stop()
-        push.stop()
+    with closed_port() as agent_port:
+        hub = HubProcess(tmp_path, 0, agent=(agent_port, "a" * 40), push_origin=push.origin)
+        try:
+            yield hub, push
+        finally:
+            hub.stop()
+            push.stop()
 
 
 def post_alert(hub, secret):
@@ -42,7 +42,7 @@ def post_alert(hub, secret):
 
 def test_the_real_hub_pushes_an_alert_and_stops_on_sigterm(running, tmp_path):
     hub, push = running
-    hub.start(push.subscription())
+    start_hub(hub, push.subscription())
     secret = (tmp_path / "hub_alert_secret").read_text()
     assert post_alert(hub, secret) == 200
     assert push.told("firing", "MlcNoBot")
@@ -58,7 +58,7 @@ def test_the_real_hub_pushes_an_alert_and_stops_on_sigterm(running, tmp_path):
 def test_a_phone_the_hub_refuses_fails_the_simulation(running, tmp_path):
     hub, push = running
     with pytest.raises(FaultSimError, match="refused the fake phone"):
-        hub.start(push.subscription() | {"endpoint": "https://evil.example/x"})
+        start_hub(hub, push.subscription() | {"endpoint": "https://evil.example/x"})
 
 
 def test_a_hub_that_ignores_sigterm_is_killed_and_reported(tmp_path, monkeypatch):

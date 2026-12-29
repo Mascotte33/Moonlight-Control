@@ -1,6 +1,5 @@
 import os
 import shutil
-import socket
 import subprocess
 import time
 import urllib.error
@@ -9,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from own_port import start_on_own_port
 
 ROOT = Path(__file__).parents[1]
 SHELL = shutil.which("powershell") or shutil.which("pwsh")
@@ -50,15 +50,20 @@ def panel(tmp_path, refresh_limit):
     state = tmp_path / "moonlight-control"
     state.mkdir()
     (state / "status.json").write_text("{}")
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    server = subprocess.Popen(  # noqa: S603 - fixed argv, repo script
-        [SHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
-        + [str(scripts / "serve-panel.ps1"), "-Port", str(port)]
-        + ["-RefreshLimitSeconds", str(refresh_limit)],
-        env={**os.environ, "LOCALAPPDATA": str(tmp_path)},
-    )
+    log = tmp_path / "panel.log"
+
+    def launch(port):
+        with log.open("w") as sink:
+            return subprocess.Popen(  # noqa: S603 - fixed argv, repo script
+                [SHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+                + [str(scripts / "serve-panel.ps1"), "-Port", str(port)]
+                + ["-RefreshLimitSeconds", str(refresh_limit)],
+                env={**os.environ, "LOCALAPPDATA": str(tmp_path)},
+                stdout=sink,
+                stderr=subprocess.STDOUT,
+            )
+
+    server, port = start_on_own_port(launch, log)
     url = f"http://127.0.0.1:{port}"
 
     def up():

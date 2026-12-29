@@ -4,14 +4,14 @@ import json
 import os
 import secrets
 import shutil
-import socket
 import subprocess
 import sysconfig
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 
 import httpx
 import pytest
+from own_port import start_on_own_port
 from websockets.exceptions import InvalidStatus
 from websockets.sync.client import connect
 
@@ -22,12 +22,6 @@ def script(name):
     path = shutil.which(name, path=sysconfig.get_path("scripts"))
     assert path, f"{name} is not installed; run `uv sync`"
     return path
-
-
-def free_port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
 
 
 def wait_for(what, probe):
@@ -79,6 +73,16 @@ def bot_argv(ipc_root):
         f"--command-endpoint=ipc://{ipc_root}/command",
         f"--state-file={ipc_root / 'state.json'}",
     ]
+
+
+def start_agent(stack, ipc_root, token):
+    log = ipc_root / "agent.out"
+
+    def launch(port):
+        env = agent_env(ipc_root, port, token)
+        return stack.enter_context(process([script("mlc-agent")], env, log))
+
+    return start_on_own_port(launch, log)
 
 
 def healthy(client, procs, ipc_root):
@@ -139,21 +143,20 @@ def http_state(client, auth):
 
 
 def test_agent_and_fake_bot_end_to_end(ipc_root):
-    port = free_port()
     token = secrets.token_hex(32)
     auth = {"Authorization": f"Bearer {token}"}
-    ws_url = f"ws://127.0.0.1:{port}/ws/state"
     log_lines = ["bot started", "hunting", "last line"]
     (ipc_root / "bot.log").write_text("\n".join(log_lines) + "\n")
 
-    env = agent_env(ipc_root, port, token)
     procs = {}
-    with process(bot_argv(ipc_root), env, ipc_root / "bot.out") as bot:
+    with process(bot_argv(ipc_root), os.environ.copy(), ipc_root / "bot.out") as bot:
         wait_for("the bot state file", (ipc_root / "state.json").exists)
-        with (
-            process([script("mlc-agent")], env, ipc_root / "agent.out") as agent,
-            httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False) as client,
-        ):
+        with ExitStack() as stack:
+            agent, port = start_agent(stack, ipc_root, token)
+            ws_url = f"ws://127.0.0.1:{port}/ws/state"
+            client = stack.enter_context(
+                httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False)
+            )
             procs |= {"bot": bot, "agent": agent}
             wait_for("a healthy agent", lambda: healthy(client, procs, ipc_root))
 

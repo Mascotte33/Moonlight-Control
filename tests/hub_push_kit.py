@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+from own_port import start_on_own_port
 
 from mlc.hub.alert_message import Alert
 from mlc.hub.push_keys import VapidKey
@@ -37,3 +38,12 @@ def make_sender(push, folder, *phones, **options) -> PushSender:
         store.add(Subscription.model_validate(push.subscription(name)))
     options.setdefault("retry_delays_s", (0.01, 0.02, 0.04))
     return PushSender(key, store, **options)
+
+
+def start_hub(hub, subscription):
+    def launch(port):
+        hub.port = port
+        hub.start(subscription)
+        return hub.proc
+
+    start_on_own_port(launch, hub.work / "hub.log")

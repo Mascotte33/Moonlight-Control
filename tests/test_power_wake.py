@@ -8,6 +8,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from own_port import closed_port
 
 from mlc.power.cli import main
 from mlc.power.inventory import host_vars
@@ -39,29 +40,35 @@ class Health(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+@pytest.fixture
+def serve_health():
+    servers: list[tuple[http.server.HTTPServer, threading.Thread]] = []
+
+    def start(after: float = 0.0, handler: type = Health) -> int:
+        server = http.server.HTTPServer(("127.0.0.1", 0), handler, bind_and_activate=False)
+        server.server_bind()
+
+        def run():
+            time.sleep(after)
+            server.server_activate()
+            server.serve_forever()
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        servers.append((server, thread))
+        return server.server_port
+
+    yield start
+    for server, thread in servers:
+        server.shutdown()
+        thread.join(10)
+        server.server_close()
 
 
 @pytest.fixture
-def serve_health():
-    servers: list[http.server.HTTPServer] = []
-
-    def start(port: int, after: float = 0.0) -> None:
-        def run():
-            time.sleep(after)
-            server = http.server.HTTPServer(("127.0.0.1", port), Health)
-            servers.append(server)
-            server.serve_forever()
-
-        threading.Thread(target=run, daemon=True).start()
-
-    yield start
-    for server in servers:
-        server.shutdown()
-        server.server_close()
+def dead_port():
+    with closed_port() as port:
+        yield port
 
 
 def inventory(tmp_path: Path, text: str) -> Path:
@@ -114,8 +121,7 @@ def test_malformed_mac_is_refused(bad):
 
 
 def test_wake_sends_the_packet_and_waits_for_health(tmp_path, listener, serve_health):
-    port = free_port()
-    serve_health(port, after=1.0)
+    port = serve_health(after=1.0)
     started = time.monotonic()
     code = wake(laptop_inventory(tmp_path), "laptop1", listener, port, timeout=10)
     data, _ = listener.recvfrom(1024)
@@ -124,9 +130,9 @@ def test_wake_sends_the_packet_and_waits_for_health(tmp_path, listener, serve_he
     assert time.monotonic() - started >= 1.0
 
 
-def test_wake_exits_non_zero_when_health_never_answers(tmp_path, listener, capsys):
+def test_wake_exits_non_zero_when_health_never_answers(tmp_path, listener, capsys, dead_port):
     started = time.monotonic()
-    code = wake(laptop_inventory(tmp_path), "laptop1", listener, free_port(), timeout=1.5)
+    code = wake(laptop_inventory(tmp_path), "laptop1", listener, dead_port, timeout=1.5)
     elapsed = time.monotonic() - started
     assert code == 1
     assert listener.recvfrom(1024)[0] == b"\xff" * 6 + MAC_BYTES * 16
@@ -134,8 +140,8 @@ def test_wake_exits_non_zero_when_health_never_answers(tmp_path, listener, capsy
     assert "did not answer within 1.5 s" in capsys.readouterr().err
 
 
-def test_host_without_wol_mac_exits_2_and_sends_nothing(tmp_path, listener, capsys):
-    code = wake(laptop_inventory(tmp_path, mac=None), "laptop1", listener, free_port())
+def test_host_without_wol_mac_exits_2_and_sends_nothing(tmp_path, listener, capsys, dead_port):
+    code = wake(laptop_inventory(tmp_path, mac=None), "laptop1", listener, dead_port)
     assert code == 2
     assert "laptop1" in capsys.readouterr().err
     listener.settimeout(0.3)
@@ -143,26 +149,25 @@ def test_host_without_wol_mac_exits_2_and_sends_nothing(tmp_path, listener, caps
         listener.recvfrom(1024)
 
 
-def test_missing_wol_mac_message_names_the_var(tmp_path, listener, capsys):
-    wake(laptop_inventory(tmp_path, mac=None), "laptop1", listener, free_port())
+def test_missing_wol_mac_message_names_the_var(tmp_path, listener, capsys, dead_port):
+    wake(laptop_inventory(tmp_path, mac=None), "laptop1", listener, dead_port)
     assert "has no wol_mac" in capsys.readouterr().err
 
 
-def test_unknown_host_exits_2(tmp_path, listener, capsys):
-    assert wake(laptop_inventory(tmp_path), "laptop9", listener, free_port()) == 2
+def test_unknown_host_exits_2(tmp_path, listener, capsys, dead_port):
+    assert wake(laptop_inventory(tmp_path), "laptop9", listener, dead_port) == 2
     assert "laptop9" in capsys.readouterr().err
 
 
-def test_malformed_wol_mac_exits_2_and_sends_nothing(tmp_path, listener):
-    assert wake(laptop_inventory(tmp_path, mac="zz:zz"), "laptop1", listener, free_port()) == 2
+def test_malformed_wol_mac_exits_2_and_sends_nothing(tmp_path, listener, dead_port):
+    assert wake(laptop_inventory(tmp_path, mac="zz:zz"), "laptop1", listener, dead_port) == 2
     listener.settimeout(0.3)
     with pytest.raises(TimeoutError):
         listener.recvfrom(1024)
 
 
 def test_wol_mac_from_group_vars_and_children_is_used(tmp_path, listener, serve_health):
-    port = free_port()
-    serve_health(port)
+    port = serve_health()
     inv = inventory(
         tmp_path,
         f"all:\n  children:\n    laptops:\n      vars:\n        wol_mac: '{MAC}'\n"
@@ -173,8 +178,7 @@ def test_wol_mac_from_group_vars_and_children_is_used(tmp_path, listener, serve_
 
 
 def test_host_var_overrides_group_var(tmp_path, listener, serve_health):
-    port = free_port()
-    serve_health(port)
+    port = serve_health()
     inv = inventory(
         tmp_path,
         "laptops:\n  vars:\n    wol_mac: '00:00:00:00:00:01'\n  hosts:\n    laptop3:\n"
@@ -201,13 +205,15 @@ def test_installed_entry_point_exits_2_without_wol_mac(tmp_path):
     assert "has no wol_mac" in done.stderr
 
 
-def test_unquoted_digit_mac_read_as_number_exits_2_and_says_to_quote(tmp_path, listener, capsys):
+def test_unquoted_digit_mac_read_as_number_exits_2_and_says_to_quote(
+    tmp_path, listener, capsys, dead_port
+):
     inv = inventory(
         tmp_path,
         "laptops:\n  hosts:\n    laptop1:\n      ansible_host: 127.0.0.1\n"
         "      wol_mac: 10:20:30:40:50:59\n",
     )
-    assert wake(inv, "laptop1", listener, free_port()) == 2
+    assert wake(inv, "laptop1", listener, dead_port) == 2
     assert "must be a quoted string" in capsys.readouterr().err
     listener.settimeout(0.3)
     with pytest.raises(TimeoutError):
@@ -225,16 +231,15 @@ def test_unquoted_digit_mac_read_as_number_exits_2_and_says_to_quote(tmp_path, l
     ],
     ids=["list-top", "bad-yaml", "empty", "hosts-list", "null-group-and-list-children"],
 )
-def test_malformed_inventory_exits_2_with_a_message(tmp_path, listener, capsys, text):
-    assert wake(inventory(tmp_path, text), "laptop1", listener, free_port()) == 2
+def test_malformed_inventory_exits_2_with_a_message(tmp_path, listener, capsys, text, dead_port):
+    assert wake(inventory(tmp_path, text), "laptop1", listener, dead_port) == 2
     err = capsys.readouterr().err
     assert err.startswith("mlc-power: ")
     assert "Traceback" not in err
 
 
 def test_malformed_sibling_groups_do_not_hide_a_good_host(tmp_path, listener, serve_health):
-    port = free_port()
-    serve_health(port)
+    port = serve_health()
     inv = inventory(
         tmp_path,
         "broken: [1, 2]\nempty: null\nodd:\n  hosts:\n    laptop1: null\n"
@@ -263,25 +268,18 @@ def test_send_failure_exits_1_with_a_message(tmp_path, capsys):
     assert "could not send to 256.0.0.1:9" in capsys.readouterr().err
 
 
-def test_health_answering_500_is_not_awake(tmp_path, listener):
+def test_health_answering_500_is_not_awake(tmp_path, listener, serve_health):
     class Broken(Health):
         def do_GET(self):  # noqa: N802 - http.server dispatch name
             self.send_response(500)
             self.end_headers()
 
-    port = free_port()
-    server = http.server.HTTPServer(("127.0.0.1", port), Broken)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        assert wake(laptop_inventory(tmp_path), "laptop1", listener, port, timeout=1.5) == 1
-    finally:
-        server.shutdown()
-        server.server_close()
+    port = serve_health(handler=Broken)
+    assert wake(laptop_inventory(tmp_path), "laptop1", listener, port, timeout=1.5) == 1
 
 
 def test_host_own_wol_mac_beats_a_later_groups_var(tmp_path, listener, serve_health):
-    port = free_port()
-    serve_health(port)
+    port = serve_health()
     inv = inventory(
         tmp_path,
         "laptops:\n  hosts:\n    l1:\n      ansible_host: 127.0.0.1\n"
@@ -331,8 +329,7 @@ def test_nonsense_timeout_exits_2_before_sending(tmp_path, listener, bad, capsys
 
 
 def test_agent_port_defaults_to_mlc_port(tmp_path, listener, serve_health, monkeypatch):
-    port = free_port()
-    serve_health(port)
+    port = serve_health()
     monkeypatch.setenv("MLC_PORT", str(port))
     with pytest.raises(SystemExit) as done:
         main(

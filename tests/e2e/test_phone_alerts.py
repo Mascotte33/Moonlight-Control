@@ -4,13 +4,13 @@ from pathlib import Path
 
 import pytest
 from e2e.tls_proxy import https_front
-from hub_push_kit import row
+from hub_push_kit import row, start_hub
+from own_port import closed_port
 from playwright.sync_api import expect, sync_playwright
 
 from mlc.observability.alert_stack import ALERT_SECRET
 from mlc.observability.fake_push import FakePush
 from mlc.observability.hub_process import HubProcess
-from mlc.observability.ports import free_ports
 
 WAIT_MS = 15_000
 FAKE_MANAGER = (Path(__file__).parent / "fake_push_manager.js").read_text()
@@ -39,15 +39,15 @@ class Alerts:
 def alerts(tmp_path):
     push = FakePush()
     push.start()
-    hub_port, agent_port = free_ports(2)
-    hub = HubProcess(tmp_path, hub_port, agent=(agent_port, "a" * 40), push_origin=push.origin)
-    try:
-        hub.start(push.subscription("other"))
-        with https_front(hub_port, tmp_path) as url:
-            yield Alerts(tmp_path, push, hub, url)
-    finally:
-        hub.stop()
-        push.stop()
+    with closed_port() as agent_port:
+        hub = HubProcess(tmp_path, 0, agent=(agent_port, "a" * 40), push_origin=push.origin)
+        try:
+            start_hub(hub, push.subscription("other"))
+            with https_front(hub.port, tmp_path) as url:
+                yield Alerts(tmp_path, push, hub, url)
+        finally:
+            hub.stop()
+            push.stop()
 
 
 @pytest.fixture

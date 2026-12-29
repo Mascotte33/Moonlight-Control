@@ -9,14 +9,15 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import httpx
+import own_port
 import pytest
 from command_socket_server import CommandSocketServer, json_reply
 from hung_agent import build
+from own_port import start_on_own_port
 
 FLOOD = 45
 ESTOP_WITHIN_S = 1.0
 EXIT_WITHIN_S = 10.0
-START_ATTEMPTS = 5
 LAUNCHER = Path(__file__).with_name("hung_agent.py")
 TOKEN = secrets.token_hex(32)
 HANG_SOURCES = {
@@ -46,12 +47,6 @@ def routes():
     return sorted(set(paths(build(Path("/nonexistent"), TOKEN).routes)) - {"/command"})
 
 
-def free_port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
 def request_bytes(path):
     head = [f"GET {path} HTTP/1.1", "Host: 127.0.0.1", f"Authorization: Bearer {TOKEN}"]
     if path.startswith("/ws/"):
@@ -79,39 +74,28 @@ def flood(port, paths):
 def hung_agent(root):
     os.mkfifo(root / "state.fifo")
     os.mkfifo(root / "log.fifo")
-    for _ in range(START_ATTEMPTS):
-        port = free_port()
-        proc = subprocess.Popen(  # noqa: S603 - this interpreter on a fixed launcher, no shell
-            [sys.executable, str(LAUNCHER), str(root), TOKEN, str(port)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            cwd=LAUNCHER.parent,
-        )
-        try:
-            if answers_with_our_token(proc, port):
-                yield proc, port
-                return
-        finally:
+    log = root / "agent.log"
+    procs = []
+
+    def launch(port):
+        with log.open("w") as sink:
+            procs.append(
+                subprocess.Popen(  # noqa: S603 - this interpreter on a fixed launcher, no shell
+                    [sys.executable, str(LAUNCHER), str(root), TOKEN, str(port)],
+                    stdout=sink,
+                    stderr=subprocess.STDOUT,
+                    cwd=LAUNCHER.parent,
+                )
+            )
+        return procs[-1]
+
+    try:
+        yield start_on_own_port(launch, log)
+    finally:
+        for proc in procs:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait(5)
-    pytest.fail(f"agent did not get its own port in {START_ATTEMPTS} attempts")
-
-
-def answers_with_our_token(proc, port):
-    deadline = time.monotonic() + 20
-    with httpx.Client(trust_env=False, timeout=5) as client:
-        while proc.poll() is None:
-            try:
-                response = client.get(
-                    f"http://127.0.0.1:{port}/openapi.json",
-                    headers={"Authorization": f"Bearer {TOKEN}"},
-                )
-                return response.status_code == 200
-            except httpx.TransportError:
-                assert time.monotonic() < deadline, "agent did not start"
-                time.sleep(0.05)
-    return False
 
 
 def estop_and_exit(ipc_root, port, proc, paths):
@@ -145,8 +129,8 @@ def test_port_taken_by_another_agent_is_not_reused(ipc_root, monkeypatch):
     other = ipc_root / "other"
     other.mkdir()
     with hung_agent(other) as (_, taken):
-        ports = iter([taken, free_port()])
-        monkeypatch.setitem(globals(), "free_port", lambda: next(ports))
+        ports = iter([taken, own_port.free_port()])
+        monkeypatch.setattr(own_port, "free_port", lambda: next(ports))
         monkeypatch.setitem(globals(), "TOKEN", secrets.token_hex(32))
         with hung_agent(ipc_root) as (proc, port):
             assert port != taken

@@ -1,6 +1,5 @@
 import json
 import os
-import socket
 import subprocess
 import sys
 import time
@@ -8,15 +7,10 @@ import urllib.error
 import urllib.request
 
 import pytest
+from own_port import closed_port, start_on_own_port
 
 AGENT = [sys.executable, "-c", "from mlc.agent.app import main; main()"]
 TOKEN = "cli-" + "q" * 44
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def agent_env(tmp_path, port: int, token: str | None) -> dict:
@@ -39,10 +33,10 @@ def status_of(url: str, headers: dict) -> tuple[int, str]:
 
 @pytest.mark.parametrize("token", [None, "", "abc123", "z" * 31])
 def test_agent_refuses_to_start_without_a_long_token(tmp_path, token):
-    port = free_port()
-    result = subprocess.run(  # noqa: S603 - fixed argv
-        AGENT, env=agent_env(tmp_path, port, token), capture_output=True, text=True, timeout=30
-    )
+    with closed_port() as port:
+        result = subprocess.run(  # noqa: S603 - fixed argv
+            AGENT, env=agent_env(tmp_path, port, token), capture_output=True, text=True, timeout=30
+        )
     assert result.returncode != 0
     assert "mlc-agent: MLC_TOKEN" in result.stderr
     assert "Traceback" not in result.stderr
@@ -51,14 +45,18 @@ def test_agent_refuses_to_start_without_a_long_token(tmp_path, token):
 
 
 def test_running_agent_never_logs_or_returns_the_token(tmp_path):
-    port = free_port()
-    proc = subprocess.Popen(  # noqa: S603 - fixed argv
-        AGENT,
-        env=agent_env(tmp_path, port, TOKEN),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
+    log = tmp_path / "agent.log"
+
+    def launch(port):
+        with log.open("w") as sink:
+            return subprocess.Popen(  # noqa: S603 - fixed argv
+                AGENT,
+                env=agent_env(tmp_path, port, TOKEN),
+                stdout=sink,
+                stderr=subprocess.STDOUT,
+            )
+
+    proc, port = start_on_own_port(launch, log)
     base = f"http://127.0.0.1:{port}"
     try:
         deadline = time.monotonic() + 20
@@ -74,7 +72,8 @@ def test_running_agent_never_logs_or_returns_the_token(tmp_path):
         docs = status_of(f"{base}/openapi.json", {})
     finally:
         proc.terminate()
-        output, _ = proc.communicate(timeout=10)
+        proc.wait(timeout=10)
+    output = log.read_text()
     assert no_token[0] == 401 and wrong[0] == 401 and docs[0] == 401
     assert good[0] == 200 and json.loads(good[1])["status"] == "no_bot"
     assert "GET /state" in output

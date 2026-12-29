@@ -10,7 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from conftest import Stack, free_port, script, start, wait_healthy
+from conftest import Stack, script, start, wait_healthy
+from own_port import start_on_own_port
 from playwright.sync_api import expect
 
 LIVE_S = 10_000
@@ -20,14 +21,11 @@ LIVE_S = 10_000
 def killable_stack():
     root = Path(tempfile.mkdtemp(prefix="mlcft", dir="/tmp"))  # noqa: S108 - AF_UNIX socket paths are limited to 107 bytes
     token = secrets.token_hex(32)
-    port = free_port()
-    url = f"http://127.0.0.1:{port}"
     dropped = ("MLC_", "DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE")
     env = {k: v for k, v in os.environ.items() if not k.startswith(dropped)}
     env |= {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
     agent_env = env | {
         "MLC_BIND": "127.0.0.1",
-        "MLC_PORT": str(port),
         "MLC_TOKEN": token,
         "MLC_STATE_FILE": str(root / "state.json"),
         "MLC_COMMAND_ENDPOINT": f"ipc://{root}/command",
@@ -43,10 +41,14 @@ def killable_stack():
     logs = [root / "bot.out", root / "agent.out"]
     with ExitStack() as stack:
         stack.callback(shutil.rmtree, root, ignore_errors=True)
-        procs = [
-            start(stack, bot, env, logs[0]),
-            start(stack, [script("mlc-agent")], agent_env, logs[1]),
-        ]
+        bot_proc = start(stack, bot, env, logs[0])
+
+        def launch(port):
+            return start(stack, [script("mlc-agent")], agent_env | {"MLC_PORT": str(port)}, logs[1])
+
+        agent, port = start_on_own_port(launch, logs[1])
+        url = f"http://127.0.0.1:{port}"
+        procs = [bot_proc, agent]
         wait_healthy(url, procs, logs)
         yield Stack(url, token, logs), procs
 

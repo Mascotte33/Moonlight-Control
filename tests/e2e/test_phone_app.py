@@ -9,11 +9,12 @@ from itertools import pairwise
 
 import httpx
 import pytest
-from e2e.conftest import Stack, free_port, script, start
+from e2e.conftest import Stack, script, start
 from e2e.test_dashboard_controls import wait_for
 from e2e.test_dashboard_estop import bot_state, released, wait_released
 from e2e.test_dashboard_panels import png
 from e2e.tls_proxy import https_front
+from own_port import closed_port, start_on_own_port
 from playwright.sync_api import expect, sync_playwright
 
 WAIT_MS = 15_000
@@ -33,17 +34,17 @@ class Phone:
 
 @pytest.fixture
 def phone_hub(firmware_stack, tmp_path):
-    workers = {
-        NAME: firmware_stack.url.removeprefix("http://"),
-        "gone": f"127.0.0.1:{free_port()}",
-    }
-    with running_hub(workers, firmware_stack.token, tmp_path) as (url, token, proc):
-        yield Phone(url, token, firmware_stack, proc)
+    with closed_port() as gone:
+        workers = {
+            NAME: firmware_stack.url.removeprefix("http://"),
+            "gone": f"127.0.0.1:{gone}",
+        }
+        with running_hub(workers, firmware_stack.token, tmp_path) as (url, token, proc):
+            yield Phone(url, token, firmware_stack, proc)
 
 
 @contextmanager
 def running_hub(workers, agent_token, tmp_path):
-    port = free_port()
     token = secrets.token_hex(32)
     (tmp_path / "hub.token").write_text(token)
     (tmp_path / "hub.token").chmod(0o600)
@@ -53,14 +54,17 @@ def running_hub(workers, agent_token, tmp_path):
     (tmp_path / "agents.json").write_text(json.dumps(targets))
     env = {k: v for k, v in os.environ.items() if not k.startswith("MLC_")} | {
         "MLC_HUB_BIND": "127.0.0.1",
-        "MLC_HUB_PORT": str(port),
         "MLC_HUB_TOKEN_FILE": str(tmp_path / "hub.token"),
         "MLC_HUB_TARGETS": str(tmp_path / "agents.json"),
         "MLC_TOKEN": agent_token,
     }
     with ExitStack() as stack:
         log = tmp_path / "hub.out"
-        proc = start(stack, [script("mlc-hub")], env, log)
+
+        def launch(port):
+            return start(stack, [script("mlc-hub")], env | {"MLC_HUB_PORT": str(port)}, log)
+
+        proc, port = start_on_own_port(launch, log)
         deadline = time.monotonic() + 20
         while True:
             assert proc.poll() is None, log.read_text()
