@@ -1,0 +1,147 @@
+import time
+
+import pytest
+from e2e.conftest import firmware_stack  # noqa: F401 - pytest fixture
+from e2e.test_dashboard_controls import wait_for
+from e2e.test_dashboard_estop import bot_state, released, wait_released
+from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
+    WAIT_MS,
+    connect,
+    connect_without_service_worker,
+    count_posts,
+    forget_relay_errors,
+    open_with_estop_script_held,
+    phone_hub,
+    phone_page,
+)
+from playwright.sync_api import expect
+
+WORKER = "app/worker.html?worker=bot%2Fa%20%26%20b"
+NOT_LOADED = "the app did not load, nothing was sent"
+BAD_REPLIES = {
+    "404": {"status": 404, "body": "missing"},
+    "500": {"status": 500, "body": "broken"},
+    "syntax error": {"status": 200, "content_type": "text/javascript", "body": "function ("},
+    "empty": {"status": 200, "content_type": "text/javascript", "body": ""},
+}
+
+
+@pytest.mark.parametrize("reply", BAD_REPLIES)
+def test_a_relay_that_answers_badly_is_never_ready_and_sends_nothing(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+    reply,
+):
+    connect_without_service_worker(phone_page, phone_hub)
+    phone_page.route("**/app/relay.js", lambda route: route.fulfill(**BAD_REPLIES[reply]))
+    sent = count_posts(phone_page)
+    before = len(released(phone_hub.bots))
+    phone_page.goto(f"{phone_hub.url}/{WORKER}")
+    status = phone_page.locator("#estop-status")
+    expect(status).to_contain_text(NOT_LOADED, timeout=WAIT_MS)
+    phone_page.tap("#estop")
+    expect(status).to_contain_text(NOT_LOADED)
+    expect(phone_page.locator("#estop-bar")).to_have_attribute("data-outcome", "failed")
+    assert sent == []
+    assert len(released(phone_hub.bots)) == before
+    if reply == "syntax error":
+        phone_page.problems[:] = [p for p in phone_page.problems if "workerName" in p]
+    forget_relay_errors(phone_page)
+
+
+@pytest.mark.parametrize("early", ["loaded", "missing"])
+def test_a_tap_while_the_relay_is_slow_goes_through_the_relay_once(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+    early,
+):
+    connect_without_service_worker(phone_page, phone_hub)
+    held = []
+    phone_page.route("**/app/relay.js", lambda route: held.append(route))
+    if early == "missing":
+        phone_page.route("**/app/early_estop.js", lambda route: route.abort())
+    sent = count_posts(phone_page)
+    before = len(released(phone_hub.bots))
+    phone_page.goto(f"{phone_hub.url}/{WORKER}", wait_until="commit")
+    expect(phone_page.locator("#estop")).to_be_visible(timeout=WAIT_MS)
+    deadline = time.monotonic() + WAIT_MS / 1000
+    while not held:
+        assert time.monotonic() < deadline, "relay.js was never requested"
+        phone_page.wait_for_timeout(50)
+    expect(phone_page.locator("#estop-status")).to_have_text("Loading")
+    for _ in range(3):
+        phone_page.tap("#estop", no_wait_after=True)
+    unsent = phone_page.locator("#estop-unsent")
+    if early == "missing":
+        expect(unsent).to_be_visible()
+    else:
+        expect(phone_page.locator("#estop-status")).to_contain_text("not sent yet")
+        expect(unsent).to_be_hidden()
+    assert sent == []
+    held[0].continue_()
+    expect(phone_page.locator("#estop-bar")).to_have_attribute(
+        "data-outcome", "confirmed", timeout=WAIT_MS
+    )
+    phone_page.wait_for_load_state("load")
+    expect(unsent).to_have_count(0)
+    wait_released(phone_hub.bots, before + 1)
+    assert len(sent) == 1
+    assert "/api/worker/command?worker=" in sent[0]
+    wait_for(lambda: bot_state(phone_hub.bots) == "stopped", "the bot never stopped")
+
+
+def test_a_tap_after_ready_is_sent_once_when_the_early_script_is_missing(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+):
+    held = open_with_estop_script_held(phone_page, phone_hub, ["early_estop.js"])
+    held[0].continue_()
+    expect(phone_page.locator("#estop-status")).to_have_text("Ready", timeout=WAIT_MS)
+    sent = count_posts(phone_page)
+    phone_page.tap("#estop")
+    expect(phone_page.locator("#estop-bar")).to_have_attribute(
+        "data-outcome", "confirmed", timeout=WAIT_MS
+    )
+    assert len(sent) == 1
+    assert "/api/worker/command?worker=" in sent[0]
+
+
+def test_a_sent_early_tap_that_the_hub_cannot_take_says_failed_with_a_retry(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+):
+    held = open_with_estop_script_held(phone_page, phone_hub, ["early_estop.js"])
+    phone_page.route("**/api/worker/command?*", lambda route: route.abort())
+    phone_page.tap("#estop", no_wait_after=True)
+    held[0].continue_()
+    bar = phone_page.locator("#estop-bar")
+    expect(bar).to_have_attribute("data-outcome", "failed", timeout=WAIT_MS)
+    expect(phone_page.locator("#estop-retry")).to_be_visible()
+    before = len(released(phone_hub.bots))
+    phone_page.unroute("**/api/worker/command?*")
+    phone_page.tap("#estop-retry")
+    expect(bar).to_have_attribute("data-outcome", "confirmed", timeout=WAIT_MS)
+    wait_released(phone_hub.bots, before + 1)
+
+
+def test_the_installed_app_serves_every_estop_script_from_its_cache(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+):
+    connect(phone_page, phone_hub)
+    phone_page.evaluate("navigator.serviceWorker.ready.then(() => true)")
+    phone_page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=WAIT_MS)
+    blocked = []
+    for name in ("early_estop.js", "relay.js", "shared/estop.js"):
+        phone_page.context.route(
+            f"**/app/{name}", lambda route: (blocked.append(route.request.url), route.abort())
+        )
+    before = len(released(phone_hub.bots))
+    phone_page.goto(f"{phone_hub.url}/{WORKER}")
+    expect(phone_page.locator("#estop-status")).to_have_text("Ready", timeout=WAIT_MS)
+    assert len(blocked) >= 3
+    phone_page.tap("#estop")
+    expect(phone_page.locator("#estop-bar")).to_have_attribute(
+        "data-outcome", "confirmed", timeout=WAIT_MS
+    )
+    wait_released(phone_hub.bots, before + 1)
