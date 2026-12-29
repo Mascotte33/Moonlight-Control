@@ -93,3 +93,21 @@ def test_no_page_offers_live_mode_or_resume():
     sources = "".join(f.read_text() for f in PHONE_DIR.glob("*.js"))
     assert not re.search(r"set_live|innerHTML|resume", sources)
     json.loads((PHONE_DIR / "manifest.webmanifest").read_text())
+
+
+CSP = (
+    "default-src 'self'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; "
+    "base-uri 'none'; form-action 'none'"
+)
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_the_pages_keep_the_csp_and_need_nothing_it_blocks(page):
+    html = (PHONE_DIR / page).read_text()
+    assert f'<meta http-equiv="Content-Security-Policy" content="{CSP}">' in html
+    assert not re.search(r"<style|\sstyle=|\son[a-z]+=|<script(?![^>]*\ssrc=)", html)
+    assert not [path for path in linked(page) if "//" in path]
+
+
+def test_the_phone_styles_load_nothing():
+    assert not re.search(r"@import|@font-face|url\(", (PHONE_DIR / "phone.css").read_text())

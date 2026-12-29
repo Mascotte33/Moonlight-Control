@@ -1011,6 +1011,11 @@ def phone(name: str) -> None:
             checks["installable: no manifest or service worker error"] = installable["installabilityErrors"] == []
             cards.nth(0).tap()
             expect(page.locator("#card")).to_have_attribute("data-kind", "running", timeout=10_000)
+            expect(page.locator("#logs-panel")).not_to_have_attribute("data-outcome", "loading", timeout=10_000)
+            expect(page.locator("#screenshot-panel")).not_to_have_attribute("data-outcome", "loading", timeout=20_000)
+            checks["worker screen: no sideways scroll at 375x812"] = page.evaluate(
+                "document.documentElement.scrollWidth") <= 375
+            page.screenshot(path=folder / f"{name}-worker-running.png")
             before = release_lines()
             page.tap("#estop")
             expect(page.locator("#estop-bar")).to_have_attribute("data-outcome", "confirmed", timeout=15_000)
@@ -1029,7 +1034,8 @@ def phone(name: str) -> None:
     out.write_text(json.dumps({"checks": checks, "posts": posts}, indent=2))
     for check, ok in checks.items():
         print(f"{'PASS' if ok else 'FAIL'}  {check}")
-    print(f"evidence: {out} {folder / name}-fleet.png {folder / name}-worker.png")
+    print(f"evidence: {out} {folder / name}-fleet.png {folder / name}-worker-running.png "
+          f"{folder / name}-worker.png")
     sys.exit(0 if all(checks.values()) else 1)
 
 

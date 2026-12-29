@@ -11,14 +11,19 @@ never sends game input and has no `live_mode` switch and no resume.
 - `phone-token` asks for the hub token once and keeps it on the phone; a wrong one shows an error and is not
   kept; "Forget token" removes it, also from other open tabs.
 - `phone-fleet` shows a card per worker; a stale or unreachable one is never shown as running.
-- `phone-worker` shows state, screenshot and logs of one worker and fits 375x812 without sideways scroll.
-  It says so at once when the hub does not answer.
+- `phone-worker` shows one worker in look A: back and refresh-screenshot buttons, the game picture, the name,
+  the state as the largest text, `live_mode` in words, then the log lines. It fits 375x812 without sideways
+  scroll and says so at once when the hub does not answer. While the worker is stale or unreachable the
+  picture is grey and dark.
+- `phone-bar` floats at the bottom of the worker screen, clear of the phone's safe area: Pause and Stop in a
+  pill, a round red E-STOP beside it. Results and Retry buttons show just above them. E-STOP stays
+  in the same place at every scroll position, and the last log line scrolls clear of the bar.
 - `phone-estop` sends E-STOP with one tap, also while the card is stale; all inputs are released
   (firmware `X`). With the hub gone it says failed and offers a retry. A tap while the page still loads
   says "not sent yet" and is sent once, as soon as it can be. The bar says "Ready" only when both `estop.js`
   and `relay.js` have loaded; if either fails it says the app or the page "did not load, nothing was sent". If
   `early_estop.js` fails, the bar still becomes "Ready", and a tap before that shows "E-STOP FAILED: not
-  sent" at the bottom of the page until `estop.js` runs and sends it once.
+  sent" just above the floating bar until `estop.js` runs and sends it once.
 - `phone-stop-pause` stops or pauses the bot; both release all inputs.
 
 ## How to get to it (user POV)
@@ -36,7 +41,10 @@ Preconditions:
 - **Token, fleet, install, E-STOP.** Run `mlc-verify phone phone-app`. It starts `mlc-hub` over the run's
   agent (`worker-a`) and a dead address (`worker-b`) and opens the app at 375x812. PASS lines: wrong token
   refused; worker-a running and worker-b not; installable; E-STOP confirmed and `X` in `firmware.log`;
-  `live_mode` false. It saves JSON and two PNGs and stops its hub; `mlc-verify cleanup` after.
+  no sideways scroll on the worker screen;
+  `live_mode` false. It saves JSON and three PNGs (fleet, worker running, worker after E-STOP) and stops its hub; `mlc-verify cleanup` after.
+- **Look A: every state in words, contrast, touch targets, dimmed picture, safe area, last log line.**
+  `uv run pytest -q tests/e2e/test_phone_worker_look_a.py`.
 - **HTTPS, stop, pause, stale, hub gone, early E-STOP tap, each E-STOP script missing.** `uv run pytest -q tests/e2e/test_phone_app.py`.
 
 ## Gotchas
@@ -45,3 +53,4 @@ Preconditions:
 - The app files need no token and hold no secrets; every `/api/` path needs the hub token.
 - Playwright's `page.route` never sees `sw.js` or a script the service worker fetches. A test that holds
   or aborts an app script must open the page with service workers blocked (`WITHOUT_SW` in the e2e tests).
+- Without an X display the agent answers the screenshot with 503; the picture frame then shows that error.
