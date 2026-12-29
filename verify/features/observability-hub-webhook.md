@@ -13,7 +13,7 @@ output: Alertmanager reads it from `credentials_file`.
 - `hub-grouping`: grouped by `host`; group wait 30 s, group interval 5 m, repeat every 4 h.
 - `hub-resolved`: a resolved group is sent once, with `status` `resolved`.
 - `hub-silence`: an alert matched by an Alertmanager silence sends nothing.
-- `hub-render`: `MLC_HUB_URL` must be an http or https URL without a user, query or fragment.
+- `hub-render`: `MLC_HUB_URL` must be an https URL, or http on `hub-relay` or `127.0.0.1`, without a user, `?` or `#`.
   `MLC_ALERTMANAGER_HUB_SECRET_FILE` (absolute, outside the repo) overrides the default
   `/run/secrets/hub_alert_secret`. A bad value, an `--out` inside the repo or a template with inline
   `credentials` exits 2 with a message naming the problem and writes nothing. The output is mode 0600.
@@ -25,8 +25,8 @@ output: Alertmanager reads it from `credentials_file`.
 
 - On the observability host: put the hub's alert secret (the file `MLC_HUB_ALERT_SECRET_FILE` names) where
   Alertmanager can read it, then
-  `MLC_HUB_URL=<hub url> scripts/observability/render-alertmanager.py --out ~/.config/mlc/alertmanager.yml`.
-- With the compose stack `<hub url>` is `http://hub-relay:8788` ([Observability stack](./observability-stack.md)).
+  `MLC_HUB_URL=http://hub-relay:8788 scripts/observability/render-alertmanager.py --out ~/.config/mlc/alertmanager.yml`.
+- `http://hub-relay:8788` is the hub's address inside the compose stack ([Observability stack](./observability-stack.md)).
 - Check it with `amtool check-config ~/.config/mlc/alertmanager.yml`.
 - Start Alertmanager with `--web.listen-address=127.0.0.1:9093` (or the Tailscale IP) and
   `--cluster.listen-address=`; without the empty cluster flag it listens on `0.0.0.0:9094`.

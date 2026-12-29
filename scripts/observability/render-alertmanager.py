@@ -14,6 +14,7 @@ REPO = Path(__file__).resolve().parents[2]
 TEMPLATE = REPO / "infra" / "observability" / "alertmanager.yml"
 PLACEHOLDER = "${MLC_HUB_URL}"
 WEBHOOK = f"{PLACEHOLDER}/api/alertmanager"
+PLAIN_HTTP_HOSTS = ("hub-relay", "127.0.0.1")
 
 
 class RenderError(Exception):
@@ -29,16 +30,21 @@ def hub_url(env: Mapping[str, str]) -> str:
     try:
         parts = urlsplit(value)
         valid = (
-            parts.scheme in ("http", "https")
-            and parts.hostname
+            parts.hostname
+            and (
+                parts.scheme == "https"
+                or (parts.scheme == "http" and parts.hostname in PLAIN_HTTP_HOSTS)
+            )
             and parts.port != 0
-            and not (parts.username or parts.password or parts.query or parts.fragment)
-            and not re.search(r"\s", value)
+            and not (parts.username or parts.password)
+            and not re.search(r"[\s?#]", value)
         )
     except ValueError:
         valid = False
     if not valid:
-        raise RenderError("MLC_HUB_URL must be the http(s) URL of the hub")
+        raise RenderError(
+            "MLC_HUB_URL must be the https URL of the hub, or http on hub-relay or 127.0.0.1"
+        )
     return value.rstrip("/")
 
 

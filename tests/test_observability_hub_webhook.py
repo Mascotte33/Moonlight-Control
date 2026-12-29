@@ -255,6 +255,13 @@ def test_render_fills_the_hub_url_and_never_writes_the_secret(tmp_path, hub_url)
     assert stat.S_IMODE(out.stat().st_mode) == 0o600
 
 
+@pytest.mark.parametrize("url", ["http://hub-relay:8788", "https://hub.example"])
+def test_render_accepts_the_relay_over_http_and_any_host_over_https(tmp_path, url):
+    out = tmp_path / "alertmanager.yml"
+    assert render(out, MLC_HUB_URL=url).returncode == 0
+    assert phone_webhook(out.read_text())["url"] == f"{url}/api/alertmanager"
+
+
 def test_render_keeps_the_default_secret_path_outside_the_repo(tmp_path):
     out = tmp_path / "alertmanager.yml"
     assert render(out, MLC_HUB_URL=HUB_URL).returncode == 0
@@ -279,6 +286,10 @@ def test_render_keeps_the_default_secret_path_outside_the_repo(tmp_path):
                 "http://user:pass@127.0.0.1:8090",
                 "http://127.0.0.1:8090?x=1",
                 "http://127.0.0.1:8090#x",
+                "http://127.0.0.1:8090?",
+                "http://127.0.0.1:8090#",
+                "http://hub.example:8788",
+                "http://hub-relay.example:8788",
                 "http://127.0.0.1:8090\nx: 1",
             )
         ),

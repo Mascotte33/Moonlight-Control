@@ -28,7 +28,7 @@ bot, and waits for the resolve and the RESOLVED send. `live_mode` stays false an
 On the control PC, in the Ubuntu-24.04 distro, with the canary online on Tailscale:
 
 1. With `mlc-hub` running and the phone subscribed ([Phone push](./phone-push.md)), render the config:
-   `MLC_HUB_URL=<hub url> scripts/observability/render-alertmanager.py --out ~/.config/mlc/alertmanager.yml`.
+   `MLC_HUB_URL=http://hub-relay:8788 scripts/observability/render-alertmanager.py --out ~/.config/mlc/alertmanager.yml`.
 2. Copy `infra/observability/.env.example` to `infra/observability/.env` and point the four paths at your files
    (Grafana password, agent token, rendered Alertmanager config, hub alert secret).
 3. Put the canary's Tailscale `address:8787` and its worker name in `infra/observability/targets/agents.json`.

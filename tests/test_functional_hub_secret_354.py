@@ -44,7 +44,7 @@ def rendered_secret_path(tmp_path) -> str:
     env = {k: v for k, v in os.environ.items() if not k.startswith("MLC_")}
     done = subprocess.run(  # noqa: S603 - fixed argv
         [sys.executable, str(RENDER), "--out", str(out)],
-        env={**env, "MLC_HUB_URL": "http://hub:8090"},
+        env={**env, "MLC_HUB_URL": "http://hub-relay:8788"},
         capture_output=True,
         text=True,
         check=False,
