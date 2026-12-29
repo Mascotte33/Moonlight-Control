@@ -24,8 +24,17 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   never merged and is reported `STALLED | no CI run 30 min after the head`. `get-open-prs.ps1` names each
   check's workflow from `actions/runs?head_sha=` (matched on `check_suite_id`), one REST call per open PR.
 - `followup-non-blocking` a head with `REVIEW: APPROVE` and `FUNCTIONAL-TEST: PASS` starts no fix round. Before the
-  merge, `scripts/agents/followup-issue.py` lists the NON-BLOCKING items of that head's review comment (a carried-over review: the original it points to) in one
-  `agent-ready` issue (marker `followup-of: PR #n head <sha>`, never opened twice for a head; labelled `safety-critical` too when an item names a safety path or the PR carries that label; postman reports `FAILED | follow-up issue not created` when the script exits non-zero and still merges). `REVIEW: CHANGES-REQUESTED` still starts a round.
+  merge, `scripts/agents/followup-issue.py` lists the NON-BLOCKING items of that head's review comment (a carried-over review: the original it points to) in an
+  `agent-ready` issue (also `safety-critical` when an item names a safety path or the PR carries that label; marker
+  `followup-of: PR #n head <sha>`). It uses only `gh api` (REST). `REVIEW: CHANGES-REQUESTED` still starts a round.
+- `followup-queueable` the issue has `## Acceptance criteria` (one box per finding and a regression test) and
+  `## Files` (paths named in the findings and their test files, at most 8), so `board-sync.ps1` can move it to Ready.
+  Findings that mix `scripts|src` with an Ansible role, or name more than 8 paths together, are split over several
+  issues (all but the last marked `followup-part-of:`). A finding that names a `.claude/` path stays in Backlog.
+- `followup-once` never filed twice for a head; a finding with the same text already filed for that PR (open or closed
+  issue) is left out on a newer head, and no issue is opened when none is new.
+- `followup-failed` when the script exits non-zero, postman reports `FAILED | follow-up issue not created`, appends
+  the script's output (with gh's error line) to `followup.log` in its state folder and still merges.
 - `ai-any-actor` the job condition has no actor filter; bot pushes and reruns trigger both jobs.
 - `ai-green-pr-only` both jobs still need `workflow_run.event == pull_request`, CI success and a linked PR
   (the job `if:` is pinned word for word).

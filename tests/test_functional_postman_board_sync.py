@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import subprocess
 
@@ -294,3 +295,27 @@ def test_board_sync_retries_after_a_failed_sync_even_if_nothing_changed(stack):
     (data / "edit-down").unlink()
     run([], **files)
     assert len(edits(data)) == 1
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        ["`scripts/agents/wait-inbox.ps1:36`: the pause re-check is not covered"],
+        ["the wording is unclear"],
+        [f"scripts/agents/f{n}.ps1:1 x" for n in range(12)],
+        ["scripts/a.py:1 x", "infra/ansible/roles/base/tasks/main.yml:2 y"],
+    ],
+)
+def test_board_sync_promotes_a_generated_followup_issue(stack, items):
+    spec = importlib.util.spec_from_file_location("followup_body", AGENTS / "followup-issue.py")
+    followup = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(followup)
+    bodies = [followup.issue_body("Findings.", group, "m") for group in followup.split(items)]
+    run, _, _, data, *_ = stack
+    for body in bodies:
+        run(
+            board_json=board((31, "Backlog", body)),
+            issues_all_json=json.dumps([issue(31, labels=("agent-ready",), body=body)]),
+        )
+        assert ("item-31", "o-Ready") in edits(data)
+        (data / "edits.txt").unlink(missing_ok=True)

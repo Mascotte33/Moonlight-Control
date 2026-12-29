@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
+from followup_rest import created, kind, labels_of
 
 SPEC = importlib.util.spec_from_file_location(
     "followup_issue_labels", Path(__file__).parents[1] / "scripts" / "agents" / "followup-issue.py"
@@ -25,11 +26,11 @@ def review(head):
 def make_gh(head, labels, existing, calls):
     def fake_gh(*argv):
         calls.append(argv)
-        if argv[0] == "api":
+        if kind(argv) == "comments":
             return json.dumps([review(head)])
-        if argv[:2] == ("pr", "view"):
-            return json.dumps({"labels": labels})
-        if argv[:2] == ("issue", "list"):
+        if kind(argv) == "labels":
+            return json.dumps(labels)
+        if kind(argv) == "list":
             body = f"items\n\nfollowup-of: PR #9 head {existing}"
             return json.dumps([{"body": body}] if existing else [])
         return ""
@@ -37,22 +38,18 @@ def make_gh(head, labels, existing, calls):
     return fake_gh
 
 
-def created(calls):
-    return [c for c in calls if c[:2] == ("issue", "create")]
-
-
 def test_labelled_source_pr_makes_issue_safety_critical(monkeypatch):
     calls = []
     monkeypatch.setattr(followup, "gh", make_gh(OLD, [{"name": "safety-critical"}], None, calls))
     followup.main("9", OLD)
-    assert "agent-ready,safety-critical" in created(calls)[0]
+    assert labels_of(created(calls)[0]) == ["agent-ready", "safety-critical"]
 
 
 def test_unlabelled_source_pr_stays_agent_ready(monkeypatch):
     calls = []
     monkeypatch.setattr(followup, "gh", make_gh(OLD, [{"name": "other"}, None], None, calls))
     followup.main("9", OLD)
-    assert created(calls)[0][created(calls)[0].index("--label") + 1] == "agent-ready"
+    assert labels_of(created(calls)[0]) == ["agent-ready"]
 
 
 def test_new_head_is_filed_after_old_head_was(monkeypatch):
@@ -74,7 +71,7 @@ def test_label_lookup_failure_creates_no_issue(monkeypatch):
     inner = make_gh(OLD, [], None, calls)
 
     def failing(*argv):
-        if argv[:2] == ("pr", "view"):
+        if kind(argv) == "labels":
             raise RuntimeError("gh failed")
         return inner(*argv)
 
