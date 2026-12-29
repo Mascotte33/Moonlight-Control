@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from e2e.test_dashboard_estop import (
     LIVE_S,
@@ -29,7 +31,7 @@ new MutationObserver(() => {
   if (status && __bar.at(-1) !== status.textContent) __bar.push(status.textContent);
 }).observe(document, { childList: true, subtree: true, characterData: true });
 """
-NOTHING_SENT = "E-STOP FAILED: the page did not load, nothing was sent"
+NOTHING_SENT = re.compile("^E-STOP FAILED: the (page|app) did not load, nothing was sent")
 
 
 def answer(route, body):
