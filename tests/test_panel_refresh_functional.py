@@ -35,7 +35,12 @@ def wait_until(check, seconds=30):
 
 
 @pytest.fixture
-def panel(tmp_path):
+def refresh_limit():
+    return 300
+
+
+@pytest.fixture
+def panel(tmp_path, refresh_limit):
     if SHELL is None:
         pytest.skip("PowerShell is not installed")
     scripts = tmp_path / "agent scripts"
@@ -50,7 +55,8 @@ def panel(tmp_path):
         port = probe.getsockname()[1]
     server = subprocess.Popen(  # noqa: S603 - fixed argv, repo script
         [SHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
-        + [str(scripts / "serve-panel.ps1"), "-Port", str(port)],
+        + [str(scripts / "serve-panel.ps1"), "-Port", str(port)]
+        + ["-RefreshLimitSeconds", str(refresh_limit)],
         env={**os.environ, "LOCALAPPDATA": str(tmp_path)},
     )
     url = f"http://127.0.0.1:{port}"
@@ -85,3 +91,14 @@ def test_panel_answers_while_refreshes_share_one_run(panel):
     assert len(runs.read_text().split()) == 1
     assert request(url + "/refresh", "POST", 60) == (200, b"ok")
     assert len(runs.read_text().split()) == 2
+
+
+@pytest.mark.parametrize("refresh_limit", [5])
+def test_stuck_refresh_is_stopped_and_the_next_click_works(panel):
+    url, state = panel
+    with pytest.raises(urllib.error.HTTPError) as failed:
+        request(url + "/refresh", "POST", 60)
+    assert failed.value.code == 500
+    (state / "finish").touch()
+    assert request(url + "/refresh", "POST", 60) == (200, b"ok")
+    assert len((state / "runs.txt").read_text().split()) == 2

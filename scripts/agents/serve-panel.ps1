@@ -1,4 +1,4 @@
-param([int]$Port = 8765)
+param([int]$Port = 8765, [int]$RefreshLimitSeconds = 300)
 $state = Join-Path $env:LOCALAPPDATA "moonlight-control"
 $writer = Join-Path $PSScriptRoot "write-panel.ps1"
 $types = @{ ".html" = "text/html; charset=utf-8"; ".js" = "text/javascript; charset=utf-8"; ".json" = "application/json; charset=utf-8" }
@@ -20,9 +20,13 @@ $refresh = $null
 $waiting = @()
 $next = $listener.GetContextAsync()
 while ($listener.IsListening) {
+    if ($refresh -and -not $refresh.HasExited -and ((Get-Date) - $refresh.StartTime).TotalSeconds -gt $RefreshLimitSeconds) {
+        if (Get-Command taskkill -ErrorAction Ignore) { taskkill /T /F /PID $refresh.Id | Out-Null } else { $refresh.Kill($true) }
+    }
     if ($refresh -and $refresh.HasExited) {
+        $status, $text = if ($refresh.ExitCode -eq 0) { 200, "ok" } else { 500, "refresh failed" }
         foreach ($caller in $waiting) {
-            try { Send-Reply $caller 200 ([Text.Encoding]::UTF8.GetBytes("ok")) "text/plain" } catch { $caller.Response.Abort() }
+            try { Send-Reply $caller $status ([Text.Encoding]::UTF8.GetBytes($text)) "text/plain" } catch { $caller.Response.Abort() }
         }
         $refresh = $null
         $waiting = @()
@@ -35,6 +39,7 @@ while ($listener.IsListening) {
         if ($path -eq "/refresh" -and $context.Request.HttpMethod -eq "POST") {
             if (-not $refresh) {
                 $refresh = Start-Process $shell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$writer`"" -NoNewWindow -PassThru -ErrorAction Stop
+                $null = $refresh.Handle # Windows PowerShell loses ExitCode unless the handle is opened while the process runs
             }
             $waiting += $context
             continue

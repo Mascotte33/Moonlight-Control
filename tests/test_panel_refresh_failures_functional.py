@@ -2,7 +2,7 @@ import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from test_panel_refresh_functional import panel, request, wait_until  # noqa: F401 - fixture
+from test_panel_refresh_functional import panel, refresh_limit, request, wait_until  # noqa: F401 - fixtures
 
 
 def run_count(state):
@@ -10,9 +10,9 @@ def run_count(state):
     return len(runs.read_text().split()) if runs.exists() else 0
 
 
-def status_of(url, method="GET"):
+def status_of(url, method="GET", timeout=10):
     try:
-        return request(url, method)[0]
+        return request(url, method, timeout)[0]
     except urllib.error.HTTPError as error:
         return error.code
 
@@ -62,6 +62,6 @@ def test_failing_writer_releases_the_caller_and_the_next_click_reruns(panel, tmp
     writer.write_text(writer.read_text() + 'throw "boom"\n')
     (state / "finish").touch()
     for expected in (1, 2):
-        request(url + "/refresh", "POST", 60)
+        assert status_of(url + "/refresh", "POST", 60) == 500
         assert run_count(state) == expected
         assert request(url + "/status.json") == (200, b"{}")

@@ -15,6 +15,7 @@ proof for each, and what each merged PR made work.
 - `progress-empty` with no evidence and no PRs the tab still renders.
 - `panel-server` the every-minute panel task starts the local server when port 8765 is dead, so the page survives a restart.
 - `panel-refresh` "Refresh now" rebuilds the data in the background: the page stays usable meanwhile, and clicks during a rebuild share it.
+  A rebuild that crashes or runs over 5 minutes is stopped and the button says "Refresh failed, retry".
 - `handoff-file` the same task writes `HANDOFF.md` (gitignored, repo root): phase, work in progress, PRs, queue and the
   last session's notes from `%LOCALAPPDATA%\moonlight-control\handoff-notes.md`, for any AI that takes over.
 
