@@ -19,16 +19,17 @@ def build_site(cache: Path, site: Path) -> None:
     progress = subprocess.run(  # noqa: S603
         [sys.executable, str(SNAPSHOT), str(cache)], check=True, capture_output=True, text=True
     ).stdout
-    status = {"updated_at": datetime.now(timezone.utc).isoformat(), "progress": json.loads(progress)}
+    status = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    snapshot = cache / "snapshot.json"
+    if snapshot.exists():
+        status.update(json.loads(snapshot.read_text()))
+    status["progress"] = json.loads(progress)
     board = cache / "board.json"
     if board.exists():
         status["board"] = json.loads(board.read_text())
     stale = cache / "stale.json"
     if stale.exists():
         status["stale"] = json.loads(stale.read_text())
-    snapshot = cache / "snapshot.json"
-    if snapshot.exists():
-        status.update(json.loads(snapshot.read_text()))
     (site / "status.json").write_text(json.dumps(status))
     shutil.copy(PANEL, site / "panel.html")
     shutil.copytree(cache, site / "evidence", dirs_exist_ok=True)

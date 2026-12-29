@@ -16,6 +16,7 @@ from hung_agent import build
 FLOOD = 45
 ESTOP_WITHIN_S = 1.0
 EXIT_WITHIN_S = 10.0
+START_ATTEMPTS = 5
 LAUNCHER = Path(__file__).with_name("hung_agent.py")
 TOKEN = secrets.token_hex(32)
 HANG_SOURCES = {
@@ -78,28 +79,39 @@ def flood(port, paths):
 def hung_agent(root):
     os.mkfifo(root / "state.fifo")
     os.mkfifo(root / "log.fifo")
-    port = free_port()
-    proc = subprocess.Popen(  # noqa: S603 - this interpreter on a fixed launcher, no shell
-        [sys.executable, str(LAUNCHER), str(root), TOKEN, str(port)],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        cwd=LAUNCHER.parent,
-    )
-    try:
-        deadline = time.monotonic() + 20
-        while True:
-            assert proc.poll() is None, "agent died on start"
+    for _ in range(START_ATTEMPTS):
+        port = free_port()
+        proc = subprocess.Popen(  # noqa: S603 - this interpreter on a fixed launcher, no shell
+            [sys.executable, str(LAUNCHER), str(root), TOKEN, str(port)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            cwd=LAUNCHER.parent,
+        )
+        try:
+            if answers_with_our_token(proc, port):
+                yield proc, port
+                return
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(5)
+    pytest.fail(f"agent did not get its own port in {START_ATTEMPTS} attempts")
+
+
+def answers_with_our_token(proc, port):
+    deadline = time.monotonic() + 20
+    with httpx.Client(trust_env=False, timeout=5) as client:
+        while proc.poll() is None:
             try:
-                socket.create_connection(("127.0.0.1", port), 0.2).close()
-                break
-            except OSError:
+                response = client.get(
+                    f"http://127.0.0.1:{port}/openapi.json",
+                    headers={"Authorization": f"Bearer {TOKEN}"},
+                )
+                return response.status_code == 200
+            except httpx.TransportError:
                 assert time.monotonic() < deadline, "agent did not start"
                 time.sleep(0.05)
-        yield proc, port
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait(5)
+    return False
 
 
 def estop_and_exit(ipc_root, port, proc, paths):
@@ -127,6 +139,18 @@ def estop_and_exit(ipc_root, port, proc, paths):
             proc.wait(EXIT_WITHIN_S)
         except subprocess.TimeoutExpired:
             pytest.fail(f"agent ignored SIGTERM for {EXIT_WITHIN_S} s with hung routes")
+
+
+def test_port_taken_by_another_agent_is_not_reused(ipc_root, monkeypatch):
+    other = ipc_root / "other"
+    other.mkdir()
+    with hung_agent(other) as (_, taken):
+        ports = iter([taken, free_port()])
+        monkeypatch.setitem(globals(), "free_port", lambda: next(ports))
+        monkeypatch.setitem(globals(), "TOKEN", secrets.token_hex(32))
+        with hung_agent(ipc_root) as (proc, port):
+            assert port != taken
+            estop_and_exit(ipc_root, port, proc, ["/metrics"])
 
 
 def test_every_route_has_a_hang_source():

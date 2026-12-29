@@ -38,7 +38,7 @@ Preconditions:
 - **With evidence.** Run `mlc-verify http /health health-ok`, then copy `.verify-evidence/<run_id>` into a cache dir as
   `<cache>/pr-<n>/<run_id>/` and add `<cache>/pr-<n>/artifact.json` with `{"id": 1, "pr": <n>, "created_at": "<iso>"}`.
   Run `mlc-verify panel <cache> progress-evidence`. Agent health shows `GET /health` and its response.
-- **Needs you.** Put the output of `scripts/agents/status-snapshot.ps1` in `<cache>/snapshot.json` and run
+- **Needs you.** Copy the `status.json` that `scripts/agents/write-panel.ps1` writes to `<cache>/snapshot.json` and run
   `mlc-verify panel <cache> panel-machine-needs`. The PNG shows the first tab.
 - **Data only.** Run `uv run python scripts/agents/progress-snapshot.py <cache>`; the JSON holds `features` and `timeline`.
 
