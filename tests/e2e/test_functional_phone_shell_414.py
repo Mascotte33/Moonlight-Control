@@ -8,6 +8,7 @@ from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
     WITHOUT_SW,
     connect_without_sw,
     count_posts,
+    open_with_estop_script_held,
     phone_hub,
     phone_page,
 )
@@ -152,3 +153,45 @@ def test_the_warning_is_no_dead_end_when_no_script_loads(phone_hub, phone_page):
     expect(unsent).to_contain_text("E-STOP FAILED")
     assert sent == []
     expect(unsent).to_contain_text("eload the page")
+
+
+@WITHOUT_SW
+def test_following_the_reload_advice_gets_the_estop_through(phone_hub, phone_page):  # noqa: F811
+    connect_without_sw(phone_page, phone_hub)
+    phone_page.route("**/app/**/*.js", lambda route: route.abort())
+    phone_page.route("**/app/*.js", lambda route: route.abort())
+    before = len(released(phone_hub.bots))
+    phone_page.goto(f"{phone_hub.url}{WORKER}")
+    assert phone_page.evaluate("typeof relayPath") == "undefined"
+    phone_page.tap("#estop")
+    expect(phone_page.locator("#estop-unsent")).to_contain_text(
+        "If this message stays for 10 seconds, reload the page and tap again"
+    )
+    assert len(released(phone_hub.bots)) == before
+    phone_page.unroute_all()
+    phone_page.reload()
+    expect(phone_page.locator("#estop-status")).to_have_text("Ready", timeout=WAIT_MS)
+    expect(phone_page.locator("#estop-unsent")).to_have_count(0)
+    tap_and_confirm(phone_page, phone_hub)
+
+
+@WITHOUT_SW
+@pytest.mark.parametrize("size", [(320, 568), (667, 375)])
+def test_the_whole_warning_fits_a_small_phone_and_leaves_estop_free(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+    size,
+):
+    phone_page.set_viewport_size({"width": size[0], "height": size[1]})
+    held = open_with_estop_script_held(phone_page, phone_hub, [EARLY])
+    phone_page.tap("#estop", no_wait_after=True)
+    warning = phone_page.locator("#estop-unsent")
+    expect(warning).to_be_visible()
+    expect(warning).to_be_in_viewport(ratio=1)
+    box = warning.bounding_box()
+    assert box["y"] + box["height"] <= phone_page.locator("#estop").bounding_box()["y"]
+    assert warning.evaluate("(e) => e.scrollHeight <= e.clientHeight")
+    held[0].continue_()
+    expect(phone_page.locator("#estop-bar")).to_have_attribute(
+        "data-outcome", "confirmed", timeout=WAIT_MS
+    )
