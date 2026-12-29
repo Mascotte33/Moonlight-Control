@@ -1,9 +1,18 @@
+import os
 import shutil
 import tempfile
+import zlib
 from pathlib import Path
 
 import pytest
 from postman_helpers import build_stack
+
+
+def pytest_collection_modifyitems(items):
+    shard = os.environ.get("MLC_TEST_SHARD")
+    if shard:
+        index, count = map(int, shard.split("/"))
+        items[:] = [i for i in items if zlib.crc32(i.nodeid.encode()) % count == index - 1]
 
 
 @pytest.fixture
