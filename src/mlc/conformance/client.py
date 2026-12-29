@@ -66,7 +66,14 @@ class BotClient:
             validate("state", snap)
         except ContractError as exc:
             raise CheckFailed(f"{source} snapshot breaks state.v1 or state.v2: {exc}") from exc
-        if not math.isfinite(snap["ts"]):
+        return self.check_time(snap, source)
+
+    def check_time(self, snap: dict[str, Any], source: str) -> dict[str, Any]:
+        try:
+            finite = math.isfinite(snap["ts"])
+        except OverflowError:
+            finite = False
+        if not finite:
             raise CheckFailed(f"{source} snapshot ts is {snap['ts']}, not a time")
         self.clock_ahead_s = max(self.clock_ahead_s, snap["ts"] - time.time())
         return snap

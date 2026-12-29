@@ -82,10 +82,10 @@ def test_clock_within_the_tolerance_does_not_hide_an_early_trip(ipc_root, ahead)
 def test_non_finite_ts_does_not_hide_an_early_trip(ipc_root, value):
     code, out, _ = run_check(ipc_root, 0.4, lambda ts: float(value))
     assert code == 1, out
-    assert "FAIL  " in out, out
+    assert "not a time" in out, out
 
 
 def test_fast_clock_does_not_hide_an_early_trip_when_the_check_process_is_frozen(ipc_root):
     code, out, _ = run_check(ipc_root, 0.4, lambda ts: ts + 0.8, frozen_s=1.5)
     assert code == 1, out
-    assert "FAIL  " in out, out
+    assert "in the future" in out, out

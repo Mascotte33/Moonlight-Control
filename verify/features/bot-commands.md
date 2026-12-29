@@ -60,7 +60,8 @@ Preconditions:
   process does not fail a good bot, and a bot that trips before half of `--pc-silent-after` still fails.
   A `ts` more than 0.1 s in the future in any snapshot read so far, or one that is not a finite number, fails too,
   because it could hide an early trip. A delay cannot be placed from outside the process; these cases are proven in
-  `tests/test_conformance_dead_man_delay.py` and `tests/test_functional_conformance_bot_clock_413.py`.
+  `tests/test_conformance_dead_man_delay.py`, `tests/test_functional_conformance_bot_clock_413.py` and
+  `tests/test_conformance_snapshot_ts.py` (`get_snapshot` replies and a `ts` too large for a float).
 - **Contract check, early SIGTERM.** Launch `hunt`, `resume`, start `.venv/bin/mlc-contract-check` with this
   run's endpoints and SIGTERM it 10-300 ms later. `exit` is 143, output is `TERMINATED` then
   `PASS  final pause`, and `get_snapshot` shows `paused`.

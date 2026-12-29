@@ -34,9 +34,10 @@ def _current(client: BotClient) -> dict[str, Any]:
     if snap is None:
         raise CheckFailed("get_snapshot reply has no snapshot")
     try:
-        return validate("state", client.check_live(snap))
+        validate("state", client.check_live(snap))
     except ContractError as exc:
         raise CheckFailed(f"get_snapshot snapshot breaks state.v1 or state.v2: {exc}") from exc
+    return client.check_time(snap, "get_snapshot")
 
 
 def _kept_state(client: BotClient, before: str, what: str) -> None:
