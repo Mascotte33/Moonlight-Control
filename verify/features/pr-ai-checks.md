@@ -149,6 +149,9 @@ Preconditions:
   By hand on a PR: `gh api repos/<owner>/<repo>/commits/<head>/status --jq '.statuses[] | [.context, .state]'`.
 - **Tester test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k tester_prompts` pins both prompts;
   `uv run pytest -q tests/test_require_test_verdict.py -k timeout_infra` shows a tester-posted INFRA is retried.
+- **Fallback account.** When the reviewer or tester leaves no verdict, its second attempt uses `CLAUDE_CODE_OAUTH_TOKEN_FALLBACK`,
+  or the main token when that secret is not set; a tester that left no evidence gets a full second run (80 turns, else 30).
+  `uv run pytest -q tests/test_ci_token_fallback.py` pins it.
 - **Reviewer test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k reviewer_prompts` pins both prompts.
 - **Parallel suite.** CI's `python` job runs `uv run pytest -q -n auto` (pytest-xdist); plain `uv run pytest -q` stays serial.
   Both print the same passed and skipped counts; `uv run pytest -q tests/test_ci_parallel_pytest.py` pins the wiring.
