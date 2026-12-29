@@ -66,8 +66,14 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   deleted `src/` path), and its parent has a trusted PASS or FAIL; the gate then reports `test_action=carry` with that parent
   verdict and, when the parent has a trusted review, `review_action=carry` with it, both posted with the new
   head's SHA marker. Anything else, including a head missing from the checkout, runs the tester unless a bot pushed it.
-- `ai-verdict-before-push` both tester prompts post the PASS or FAIL comment before `git push`, push one tests
+- `ai-verdict-before-push` both tester prompts post the PASS or FAIL comment before the push, push one tests
   commit on top of the tested head and nothing after INFRA, so the parent verdict exists when the gate sees the new head.
+- `ai-tester-subject` both tester agents push only through `scripts/ci/tester-push.sh` (from the default branch);
+  `git commit`, `git push`, `git -c` and `git -C` are denied to them. The script collapses whatever the tester
+  staged or committed since the tested head into one commit titled `test: functional coverage for #<n>` and pushes
+  it without force, so the model's wording never reaches the gate. `<n>` is the issue from the branch name or the
+  PR body's closing keyword, else the PR number. Nothing staged, a missing setting or a branch that moved on
+  pushes nothing. The gate's other conditions are unchanged.
 - `ai-own-commit-early` when a bot pushes the tester's tests-only commit and the parent has no PASS or FAIL yet,
   the gate reports `own_commit=true` with `test_action=fallback`, and `require-test-verdict.sh` posts
   `FUNCTIONAL-TEST: INFRA` (not the bot-head FAIL). The head cannot merge; postman reruns once, then reports STALLED.
@@ -150,6 +156,9 @@ Preconditions:
   `start-builder.ps1` run the `uv run` commands of CI's `python` job; the hook only adds `-k "not udevadm_verify"`
   where `udevadm verify` is missing. `uv run pytest -q tests/test_functional_builder_hooks.py -k ci_suite` fails if
   they differ. By hand: `echo '{}' | bash scripts/hooks/stop-check.sh; echo $?` prints `0` on a green tree.
+- **Tester push.** `uv run pytest -q tests/test_tester_push.py` runs `tester-push.sh` against a bare origin, also
+  after a commit worded as on PR #384, feeds the pushed commit to the real `pr-gate.sh` (`carry`), and runs the
+  workflow's setup step with stubbed `git` and `gh`.
 - **Lint.** `uv run actionlint` passes.
 - **Safety.** `mlc-verify http /state ai-checks-state`; `live_mode` is `false`.
 
