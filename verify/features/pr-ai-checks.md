@@ -150,7 +150,7 @@ Preconditions:
 - **Tester test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k tester_prompts` pins both prompts;
   `uv run pytest -q tests/test_require_test_verdict.py -k timeout_infra` shows a tester-posted INFRA is retried.
 - **Reviewer test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k reviewer_prompts` pins both prompts.
-- **Parallel suite.** CI's `python` job runs `uv run pytest -q -n auto` (pytest-xdist); plain `uv run pytest -q` stays serial.
+- **Parallel suite.** CI's `python` job runs `uv run pytest -q -n auto --dist worksteal --durations=25` (pytest-xdist); plain `uv run pytest -q` stays serial.
   Both print the same passed and skipped counts; `uv run pytest -q tests/test_ci_parallel_pytest.py` pins the wiring.
 - **Builder suite.** The builder stop hook (`scripts/hooks/stop-check.sh`) and the rebase-round prompt of
   `start-builder.ps1` run the `uv run` commands of CI's `python` job; the hook only adds `-k "not udevadm_verify"`

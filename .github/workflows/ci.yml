@@ -30,7 +30,7 @@ jobs:
           if sudo -n true 2>/dev/null; then uv run playwright install-deps chromium; fi
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run pytest -q -n auto
+      - run: uv run pytest -q -n auto --dist worksteal --durations=25
   observability-compose:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
