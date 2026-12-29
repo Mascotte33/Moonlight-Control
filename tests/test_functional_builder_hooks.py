@@ -259,7 +259,7 @@ def test_stop_hook_skips_in_github_actions_even_when_tests_fail(tmp_path):
 
 def _ci_suite():
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
-    runs = [s.get("run", "") for s in ci["jobs"]["python"]["steps"]]
+    runs = [s.get("run", "") for s in ci["jobs"]["python-tests"]["steps"]]
     return [r for r in runs if r.startswith("uv run ")]
 
 
