@@ -12,6 +12,8 @@ proof for each, and what each merged PR made work.
 - `panel-verdicts` the status panel's tester and reviewer columns come from `verdict.py` for the PR head
   (trusted author, SHA marker); `INVALID` marks an unknown value and is listed as a reason on the PR.
 - `phase-cards` the current phase and whole project cards sit above the tabs, so every tab shows them; all phases are on the first tab, "Phases and agents".
+- `phase-task-state` each open task under "Phases and tasks" reads in progress (label `in-progress` or an open builder PR),
+  blocked (label `blocked`) or not started; closed tasks show a green check.
 - `progress-empty` with no evidence and no PRs the tab still renders.
 - `panel-server` the every-minute panel task starts the local server when port 8765 is dead, so the page survives a restart.
 - `handoff-file` the same task writes `HANDOFF.md` (gitignored, repo root): phase, work in progress, PRs, queue and the
