@@ -24,6 +24,11 @@
 
   function loaded(event) {
     if (!isScript(event.target, "estop.js")) return;
+    if (!document.getElementById("estop-bar").dataset.armed) {
+      broken = true;
+      showBroken();
+      return;
+    }
     document.removeEventListener("click", early, true);
     if (tapped) document.getElementById("estop").click();
     else if (!document.getElementById("estop-bar").dataset.needs) report("idle", "Ready");

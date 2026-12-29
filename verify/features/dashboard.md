@@ -37,10 +37,15 @@ read-only and is never changeable here.
   answer), 502 (bad reply), 401 (no token), other statuses, agent unreachable, or no answer within
   5 s, and red "E-STOP REFUSED" for 200 with `ok: false`. Every red state shows "Retry E-STOP", which
   stays offered until an E-STOP is confirmed. Only the newest click's answer is shown.
-  The bar says "Loading" until `estop.js` has run, then "Ready". A tap while it loads says "not sent yet"
-  and is sent once when `estop.js` runs (`dashboard/early_estop.js`, also used by the phone app). If
-  `estop.js` cannot load the bar says "E-STOP FAILED: the page did not load, nothing was sent".
   Test: `tests/e2e/test_dashboard_estop.py::test_a_late_failure_does_not_hide_a_newer_confirmation`.
+- `dashboard-estop-loading`: the bar says "Loading" until `estop.js` has run, then "Ready". A tap while
+  it loads says "not sent yet" and is sent once when `estop.js` runs (`dashboard/early_estop.js`, also
+  used by the phone app). If
+  `estop.js` cannot load, or loads but stops before its click handler is attached (syntax error, exception,
+  empty file), the bar says "E-STOP FAILED: the page did not load, nothing was sent", never "Ready".
+  Tests: `tests/e2e/test_early_estop.py` (loads but does not run),
+  `tests/e2e/test_dashboard_estop.py::test_an_early_tap_is_kept_and_sent_once` and
+  `::test_the_bar_says_failed_when_the_estop_script_cannot_load`.
 - `dashboard-controls`: Pause, Resume and Stop buttons on the board send `POST /command` with
   `{"cmd":"pause"|"resume"|"stop"}` and the token, through the same code as E-STOP
   (`dashboard/command.js`), and show the outcome the same way in their own bar (`#control-bar`): amber
