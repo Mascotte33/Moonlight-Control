@@ -92,3 +92,38 @@ def test_a_401_returns_to_the_token_screen_and_releases_the_pictures(
     tick(phone_page, 20)
     assert len(asked(phone_page)) == before
     assert phone_page.evaluate("alive.size") == 0
+
+
+@WITHOUT_SW
+@pytest.mark.parametrize(
+    "change",
+    [{"bot_state": "stopped"}, {"bot_state": "paused"}, {"state_age_s": 100}],
+    ids=["stopped", "paused", "stale"],
+)
+def test_a_picture_is_bright_again_only_once_a_new_one_lands_after_resume(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+    change,
+):
+    rows = [worker_row("a", **change)]
+    hold = [False]
+    open_list(
+        phone_page,
+        phone_hub,
+        rows,
+        picture=lambda route: None if hold[0] else a_picture(route),
+    )
+    tick(phone_page, 2)
+    expect(picture_of(phone_page)).to_be_visible()
+    assert dimmed(phone_page)
+    hold[0] = True
+    rows[0].clear()
+    rows[0].update(worker_row("a"))
+    tick(phone_page, 3)
+    expect(card(phone_page)).to_have_attribute("data-kind", "running")
+    assert dimmed(phone_page)
+    hold[0] = False
+    tick(phone_page, 32)
+    expect(card(phone_page).locator(".shot")).to_have_attribute(
+        "data-old", "false", timeout=WAIT_MS
+    )
