@@ -2,7 +2,7 @@ import json
 import time
 
 import pytest
-from postman_helpers import PWSH, pr
+from postman_helpers import PWSH, ROOT, pr
 
 pytestmark = pytest.mark.skipif(PWSH is None, reason="pwsh not installed")
 
@@ -51,3 +51,30 @@ def test_finished_runs_without_a_verdict_rerun_ci_once(stack):
 def test_runs_that_never_started_wait_from_ci_green(stack, runs):
     assert rerun(stack, runs, 30) == ([], [])
     assert rerun(stack, runs, 7200) == (["7"], ["STALLED"])
+
+
+@pytest.mark.parametrize("workflow", ["functional-test.yml", "review.yml"])
+def test_run_name_written_by_each_workflow_is_found(stack, workflow):
+    text = (ROOT / ".github" / "workflows" / workflow).read_text()
+    line = next(x for x in text.splitlines() if x.startswith("run-name: "))
+    title = line.removeprefix("run-name: ").replace(
+        "${{ github.event.workflow_run.head_sha }}", HEAD
+    )
+    assert title.endswith(f" {HEAD}")
+    runs = [{"status": "in_progress", "conclusion": "", "displayTitle": title}]
+    assert rerun(stack, runs, 7200) == ([], [])
+
+
+def test_malformed_run_rows_do_not_hide_the_live_one(stack):
+    runs = [{}, "noise", {"displayTitle": None}, ai_run("in_progress")]
+    assert rerun(stack, runs, 7200) == ([], [])
+
+
+def test_failed_run_listing_reruns_nothing_until_it_answers(stack):
+    run, _, inbox, data, *_ = stack
+    (data / "ai-runs.json").unlink()
+    run([waiting_pr(7200)])
+    assert not (data / "rerun.txt").exists() and inbox() == []
+    (data / "ai-runs.json").write_text("[]")
+    run([waiting_pr(7200)])
+    assert (data / "rerun.txt").read_text().split() == ["7"]
