@@ -244,3 +244,25 @@ def test_failed_board_read_keeps_the_last_good_board(env):
     ]
     assert len(board["columns"][0]["items"][0]["agents"]) == 2
     assert board["error"].count("showing the last good board") == 1
+
+
+@pwsh
+def test_replaced_cancelled_run_does_not_turn_the_panel_card_red(env):
+    environ, stub, state = env
+    runs = [
+        {
+            "name": "feature-docs",
+            "check_suite": {"id": suite},
+            "status": "completed",
+            "conclusion": conclusion,
+            "started_at": f"2026-12-28T22:15:{second}Z",
+        }
+        for suite, conclusion, second in ((1, "cancelled", 26), (2, "success", 30))
+    ]
+    (stub / "check_runs.json").write_text(json.dumps([{"check_runs": runs}]))
+    suites = [{"name": "Feature docs", "check_suite_id": suite} for suite in (1, 2)]
+    (stub / "workflow_runs.json").write_text(json.dumps([{"workflow_runs": suites}]))
+    gh = Path(environ["PATH"].split(os.pathsep)[0]) / "gh"
+    gh.write_text(GH_STUB.replace("  *)", '  *"/actions/runs?"*) f=workflow_runs;;\n  *)', 1))
+    run_writer(environ)
+    assert panel_data(state)["prs"][0]["ci"] == "green"

@@ -31,7 +31,7 @@ foreach ($page in @(Read-Pages "repos/{owner}/{repo}/actions/runs?head_sha=$sha&
     foreach ($w in @($page.workflow_runs)) { $workflows["$($w.check_suite_id)"] = $w.name }
 }
 $checks = @(foreach ($page in @(Read-Pages "repos/{owner}/{repo}/commits/$sha/check-runs?per_page=100")) {
-        foreach ($c in @($page.check_runs)) { [pscustomobject]@{ workflowName = "$($workflows["$($c.check_suite.id)"])"; conclusion = "$($c.conclusion)" } }
+        foreach ($c in @($page.check_runs)) { [pscustomobject]@{ workflowName = "$($workflows["$($c.check_suite.id)"])"; name = "$($c.name)"; conclusion = "$($c.conclusion)"; startedAt = $c.started_at } }
     })
 $ci = & (Join-Path $agents "ci-colour.ps1") -Checks $checks -Workflow "CI"
 if ($ci -ne "green") { Stop-Merge "CI on $sha is $ci, not green" }

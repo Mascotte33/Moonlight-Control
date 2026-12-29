@@ -474,3 +474,147 @@ def test_second_crash_climbs_the_ladder():
     assert changes == {"crashes": 0, "rung": 1}
     _, actions, _ = decide(exit_code="2", state={"rung": 2, "crashes": 1})
     assert actions[0]["reason"].startswith("builder crashed twice (exit 2); rung 3")
+
+
+def _run(name, workflow, conclusion, started="2026-12-28T22:15:28Z", status="COMPLETED"):
+    return {
+        "__typename": "CheckRun",
+        "name": name,
+        "workflowName": workflow,
+        "status": status,
+        "conclusion": conclusion,
+        "startedAt": started,
+    }
+
+
+def _status(context, state):
+    return {"__typename": "StatusContext", "context": context, "state": state}
+
+
+def rollup_388(*extra, review="SUCCESS", test="SUCCESS"):
+    return [
+        _run("python", "CI", "SUCCESS"),
+        _run("feature-docs", "Feature docs", "CANCELLED", "2026-12-28T22:15:26Z"),
+        _run("feature-docs", "Feature docs", "SUCCESS", "2026-12-28T22:15:30Z"),
+        _status("review", review),
+        _status("functional-test", test),
+        *extra,
+    ]
+
+
+@pytest.mark.parametrize(
+    "review, test, who, rerun",
+    [
+        ("APPROVE", "INFRA", "tester", "rerun-tester"),
+        ("INFRA", "PASS", "reviewer", "rerun-ci"),
+    ],
+)
+def test_infra_failure_status_reruns_once_then_stalls(review, test, who, rerun):
+    view = pr(review=review, test=test)
+    view["checks"] = rollup_388(
+        review="FAILURE" if review == "INFRA" else "SUCCESS",
+        test="FAILURE" if test == "INFRA" else "SUCCESS",
+    )
+    changes, actions, _ = decide(view, facts={"behind": "0"})
+    assert dos(actions) == [rerun] and changes == {"infraHead": "h1", "infraAt": NOW}
+    state = {"rung": 0, "infraHead": "h1", "infraAt": NOW - 1900}
+    changes, actions, _ = decide(view, state=state, facts={"behind": "0"})
+    assert dos(actions) == ["message"] and actions[0]["result"] == "STALLED"
+    assert actions[0]["reason"] == f"{who} rerun gave no verdict 30 min later"
+
+
+def test_replaced_cancelled_run_starts_no_fix_round_and_merges():
+    view = pr(review="APPROVE", test="PASS")
+    view["checks"] = rollup_388()
+    _, actions, _ = decide(view, facts={"behind": "0"})
+    assert dos(actions) == ["followup", "merge"]
+    view["review"] = view["test"] = None
+    view["headAt"] = YOUNG
+    assert decide(view) == ({}, [], "aiRuns")
+
+
+def test_pending_verdict_status_does_not_hide_a_missing_verdict():
+    assert colour(rollup_388(review="PENDING", test="PENDING")) == "green"
+
+
+@pytest.mark.parametrize(
+    "checks, expected",
+    [
+        (rollup_388(), "green"),
+        (rollup_388(_run("record", "Progress GIF", "CANCELLED")), "red"),
+        (rollup_388(_run("record", "Progress GIF", "FAILURE")), "red"),
+        (rollup_388(_status("other/check", "FAILURE")), "red"),
+        (
+            [
+                _run("x", "W", "SUCCESS", "2026-12-28T22:00:00Z"),
+                _run("x", "W", "CANCELLED", "2026-12-28T22:10:00Z"),
+            ],
+            "red",
+        ),
+        (
+            [
+                _run("x", "W", "CANCELLED", "2026-12-28T22:00:00Z"),
+                _run("x", "W", "CANCELLED", "2026-12-28T22:10:00Z"),
+            ],
+            "red",
+        ),
+        (
+            [
+                _run("x", "W", "CANCELLED", "2026-12-28T22:00:00Z"),
+                _run("x", "Other", "SUCCESS", "2026-12-28T22:10:00Z"),
+            ],
+            "red",
+        ),
+        (
+            [
+                _run("x", "W", "CANCELLED", "2026-12-28T22:00:00Z"),
+                _run("y", "W", "SUCCESS", "2026-12-28T22:10:00Z"),
+            ],
+            "red",
+        ),
+        (
+            [
+                _run("x", "W", "CANCELLED", "2026-12-28T22:00:00Z"),
+                _run("x", "W", "SKIPPED", "2026-12-28T22:10:00Z"),
+            ],
+            "red",
+        ),
+        (
+            [
+                _run("x", "W", "CANCELLED", "2026-12-28T22:00:00Z"),
+                _run("x", "W", "FAILURE", "2026-12-28T22:10:00Z"),
+            ],
+            "red",
+        ),
+        (
+            [
+                _run("x", "W", "CANCELLED"),
+                _run("x", "W", "", "0001-01-01T00:00:00Z", status="QUEUED"),
+            ],
+            "running",
+        ),
+        (
+            [
+                {"name": "x", "workflowName": "W", "conclusion": "CANCELLED"},
+                {"name": "x", "workflowName": "W", "conclusion": "SUCCESS"},
+            ],
+            "red",
+        ),
+    ],
+    ids=[
+        "388",
+        "cancelled-alone",
+        "failed-other-workflow",
+        "other-status",
+        "cancelled-is-newest",
+        "both-cancelled",
+        "other-workflow-same-job",
+        "other-job",
+        "replaced-by-skipped",
+        "replacement-failed",
+        "replacement-queued",
+        "no-start-times",
+    ],
+)
+def test_ci_colour_of_a_rollup(checks, expected):
+    assert colour(checks) == expected
