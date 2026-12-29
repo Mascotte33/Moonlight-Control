@@ -1,0 +1,155 @@
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+from git_commit_repo import make_commit
+from test_pr_gate_functional import run_gate
+from workflow_steps import steps
+
+SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "ci" / "tester-push.sh"
+SEEN_ON_384 = "test: functional coverage for the non-blocking queue read (#383)"
+SUBJECT = "test: functional coverage for #383"
+
+
+def git(repo, *args):
+    return subprocess.run(  # noqa: S603 - fixed git argv in a temp repo
+        ["git", "-C", str(repo), *args],  # noqa: S607 - git from PATH
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def repo_at_tested_head(tmp_path):
+    repo, _, head = make_commit(tmp_path, "feat: x", write=("src/a.py",))
+    bare = tmp_path / "origin.git"
+    git(tmp_path, "init", "-q", "--bare", str(bare))
+    git(repo, "remote", "add", "origin", str(bare))
+    git(repo, "push", "-q", "origin", "HEAD:refs/heads/feature")
+    return repo, bare, head
+
+
+def add_test(repo, name):
+    (repo / "tests" / name).write_text("new\n")
+    git(repo, "add", f"tests/{name}")
+
+
+def push(repo, head, **env):
+    env = {"TESTER_HEAD": head, "TESTER_BRANCH": "feature", "TESTER_ISSUE": "383", **env}
+    return subprocess.run(  # noqa: S603 - the repo's own script in a temp repo
+        ["bash", str(SCRIPT)],  # noqa: S607 - bash from PATH
+        cwd=repo,
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+    )
+
+
+@pytest.mark.parametrize("worded", [None, SEEN_ON_384], ids=["staged", "committed-as-on-384"])
+def test_pushed_commit_is_one_the_gate_carries(tmp_path, worded):
+    repo, bare, head = repo_at_tested_head(tmp_path)
+    add_test(repo, "test_first.py")
+    if worded:
+        git(repo, "commit", "-q", "-m", worded)
+        add_test(repo, "test_second.py")
+    done = push(repo, head)
+    assert done.returncode == 0, done.stderr
+    pushed = git(bare, "rev-parse", "refs/heads/feature")
+    assert git(bare, "log", "-1", "--format=%s", pushed) == SUBJECT
+    assert git(bare, "rev-parse", f"{pushed}^") == head
+    changed = git(bare, "diff", "--name-only", head, pushed).splitlines()
+    assert "tests/test_first.py" in changed
+    assert ("tests/test_second.py" in changed) == bool(worded)
+    (tmp_path / "gate").mkdir()
+    verdict = f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {head} -->"
+    got = run_gate(tmp_path / "gate", ["src/a.py"], [verdict], made=(repo, head, pushed))
+    assert (got["own_commit"], got["test_action"], got["carry_test"]) == ("true", "carry", "PASS")
+
+
+def test_nothing_staged_pushes_nothing(tmp_path):
+    repo, bare, head = repo_at_tested_head(tmp_path)
+    assert push(repo, head).returncode != 0
+    assert git(bare, "rev-parse", "refs/heads/feature") == head
+
+
+@pytest.mark.parametrize("name", ["TESTER_HEAD", "TESTER_BRANCH", "TESTER_ISSUE"])
+def test_missing_setting_changes_nothing(tmp_path, name):
+    repo, bare, head = repo_at_tested_head(tmp_path)
+    add_test(repo, "test_first.py")
+    assert push(repo, head, **{name: ""}).returncode != 0
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert git(bare, "rev-parse", "refs/heads/feature") == head
+
+
+def test_a_branch_that_moved_on_is_not_overwritten(tmp_path):
+    repo, bare, head = repo_at_tested_head(tmp_path)
+    (repo / "src" / "a.py").write_text("newer\n")
+    git(repo, "commit", "-q", "-am", "feat: newer")
+    git(repo, "push", "-q", "origin", "HEAD:refs/heads/feature")
+    newer = git(repo, "rev-parse", "HEAD")
+    git(repo, "reset", "-q", "--hard", head)
+    add_test(repo, "test_first.py")
+    assert push(repo, head).returncode != 0
+    assert git(bare, "rev-parse", "refs/heads/feature") == newer
+
+
+def agent_steps():
+    return [s for s in steps("functional-test") if "claude-code-action" in s.get("uses", "")]
+
+
+def test_both_tester_agents_can_only_push_through_the_script():
+    found = agent_steps()
+    assert len(found) == 2
+    for step in found:
+        args = step["with"]["claude_args"]
+        prompt = step["with"]["prompt"]
+        assert "Bash(bash ${{ runner.temp }}/tester-push.sh)" in args
+        for denied in ("Bash(git commit *)", "Bash(git push)", "Bash(git push *)"):
+            assert denied in args.split("--disallowedTools", 1)[1]
+        assert "bash ${{ runner.temp }}/tester-push.sh" in prompt
+        assert "Never run `git commit` or `git push`" in prompt
+
+
+@pytest.mark.parametrize(
+    "info,issue",
+    [
+        ('{"head": {"ref": "claude/issue-383"}, "body": ""}', "383"),
+        ('{"head": {"ref": "fix"}, "body": "Closes #384"}', "384"),
+        ('{"head": {"ref": "fix"}, "body": null}', "97"),
+    ],
+    ids=["branch", "body", "pr-number"],
+)
+def test_setup_step_hands_the_script_its_settings(tmp_path, info, issue):
+    setup = next(s for s in steps("functional-test") if 'tester-push.sh"' in s.get("run", ""))
+    assert steps("functional-test").index(setup) < steps("functional-test").index(agent_steps()[0])
+    ci = SCRIPT.parent
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "git").write_text(f'#!/bin/sh\ncat "{ci}/${{2##*/}}"\n')
+    (bin_dir / "gh").write_text(f"#!/bin/sh\ncat <<'EOF'\n{info}\nEOF\n")
+    for stub in bin_dir.iterdir():
+        stub.chmod(0o755)
+    env_file = tmp_path / "github_env"
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_ENV": str(env_file),
+        "GITHUB_REPOSITORY": "o/r",
+        "PR": "97",
+        "TESTED_HEAD": "abc",
+        "HEAD_BRANCH": "feature",
+    }
+    run = setup["run"].replace("${{ github.event.repository.default_branch }}", "main")
+    subprocess.run(  # noqa: S603 - the workflow's own step with stubbed git and gh
+        ["bash", "-eo", "pipefail", "-c", run],  # noqa: S607 - bash from PATH
+        env=env,
+        check=True,
+    )
+    assert env_file.read_text().splitlines() == [
+        "TESTER_HEAD=abc",
+        "TESTER_BRANCH=feature",
+        f"TESTER_ISSUE={issue}",
+    ]
+    assert (tmp_path / "tester-push.sh").read_text() == SCRIPT.read_text()
