@@ -15,6 +15,7 @@ from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
     open_worker,
     phone_hub,
     phone_page,
+    without_service_worker,
 )
 from playwright.sync_api import expect
 
@@ -151,7 +152,7 @@ def test_no_reading_that_is_old_missing_or_odd_is_ever_running(phone_hub, phone_
 
 
 def test_an_estop_that_looks_ready_never_ignores_a_tap_while_scripts_load(phone_hub, phone_page):  # noqa: F811
-    phone_page.route("**/sw.js", lambda route: route.abort())
+    without_service_worker(phone_page)
     connect(phone_page, phone_hub)
     held = []
     phone_page.route("**/shared/estop.js", lambda route: held.append(route))

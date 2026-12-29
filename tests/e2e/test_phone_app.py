@@ -79,6 +79,10 @@ def phone_page():
             browser.close()
 
 
+def without_service_worker(page):
+    page.add_init_script("delete Navigator.prototype.serviceWorker")
+
+
 def connect(page, phone):
     page.goto(f"{phone.url}/app/")
     page.fill("#token", phone.token)
@@ -277,7 +281,7 @@ def test_a_worker_reported_live_is_marked_live(phone_hub, phone_page):
 
 
 def open_with_estop_script_held(page, phone):
-    page.route("**/sw.js", lambda route: route.abort())
+    without_service_worker(page)
     connect(page, phone)
     held = []
     page.route("**/shared/estop.js", lambda route: held.append(route))
@@ -323,7 +327,7 @@ def test_estop_says_failed_when_its_script_cannot_load(phone_hub, phone_page, ta
 
 @pytest.mark.parametrize("script", ["shared/early_estop.js", "shared/estop.js"])
 def test_estop_never_says_ready_before_its_script_runs(phone_hub, phone_page, script):
-    phone_page.route("**/sw.js", lambda route: route.abort())
+    without_service_worker(phone_page)
     connect(phone_page, phone_hub)
     phone_page.route(f"**/{script}", lambda route: route.abort())
     phone_page.goto(f"{phone_hub.url}/app/worker.html?worker=bot%2Fa%20%26%20b")
