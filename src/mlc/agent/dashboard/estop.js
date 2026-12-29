@@ -20,7 +20,29 @@
     return `E-STOP FAILED (${status})${detail}`;
   }
 
+  function missing() {
+    const needs = node("estop-bar").dataset.needs;
+    return Boolean(needs) && typeof window[needs] !== "function";
+  }
+
+  function reportMissing() {
+    report("failed", "E-STOP FAILED: the app did not load, nothing was sent. Reload the page and tap again");
+    node("estop-retry").hidden = true;
+  }
+
+  function takeUnsentTap() {
+    const unsent = node("estop-unsent");
+    if (!unsent) return false;
+    const tapped = "popover" in unsent && unsent.matches(":popover-open");
+    unsent.remove();
+    return tapped;
+  }
+
   async function send() {
+    if (missing()) {
+      reportMissing();
+      return;
+    }
     const mine = ++attempt;
     report("sending", "E-STOP sent, waiting for the bot");
     const abort = new AbortController();
@@ -62,4 +84,7 @@
 
   node("estop").addEventListener("click", send);
   node("estop-retry").addEventListener("click", send);
+  if (takeUnsentTap()) send();
+  else if (missing()) reportMissing();
+  else if (node("estop-bar").dataset.needs) report("idle", "Ready");
 })();

@@ -27,8 +27,9 @@
 <script src="register.js" defer></script>
 </head>
 <body>
-<aside id="estop-bar" data-outcome="idle" aria-label="Emergency stop">
-<button id="estop" type="button">E-STOP</button>
+<aside id="estop-bar" data-outcome="idle" data-needs="relayPath" aria-label="Emergency stop">
+<p id="estop-unsent" popover="manual" role="alert">E-STOP FAILED: not sent, the app has not loaded. Reload the page and tap again</p>
+<button id="estop" type="button" popovertarget="estop-unsent" popovertargetaction="show">E-STOP</button>
 <p id="estop-status" role="status" aria-live="assertive">Loading</p>
 <button id="estop-retry" type="button" hidden>Retry E-STOP</button>
 </aside>

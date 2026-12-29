@@ -288,10 +288,12 @@ def test_a_worker_reported_live_is_marked_live(phone_hub, phone_page):
     expect(card(phone_page)).to_have_attribute("data-live", "true")
 
 
-def open_with_estop_script_held(page, phone):
+def open_with_estop_script_held(page, phone, broken=()):
     connect_without_sw(page, phone)
     held = []
     page.route("**/shared/estop.js", lambda route: held.append(route))
+    for name in broken:
+        page.route(f"**/app/{name}", lambda route: route.abort())
     page.goto(f"{phone.url}/app/worker.html?worker=bot%2Fa%20%26%20b", wait_until="commit")
     expect(page.locator("#estop")).to_be_visible(timeout=WAIT_MS)
     deadline = time.monotonic() + WAIT_MS / 1000
@@ -357,15 +359,97 @@ def test_estop_says_failed_when_the_service_worker_cannot_get_its_script(phone_h
 
 
 @WITHOUT_SW
-@pytest.mark.parametrize("script", ["shared/early_estop.js", "shared/estop.js"])
+@pytest.mark.parametrize("script", ["app/relay.js", "shared/estop.js"])
 def test_estop_never_says_ready_before_its_script_runs(phone_hub, phone_page, script):
     connect_without_sw(phone_page, phone_hub)
     phone_page.route(f"**/{script}", lambda route: route.abort())
     phone_page.goto(f"{phone_hub.url}/app/worker.html?worker=bot%2Fa%20%26%20b")
-    expect(phone_page.locator("#card")).to_have_attribute("data-kind", "running", timeout=WAIT_MS)
+    expect(phone_page.locator("#estop-bar")).to_have_attribute(
+        "data-outcome", "failed", timeout=WAIT_MS
+    )
     assert phone_page.locator("#estop-status").inner_text() != "Ready"
+    forget_relay_errors(phone_page)
 
 
 def test_estop_says_ready_once_its_script_runs(phone_hub, phone_page):
     open_worker(phone_page, phone_hub)
     expect(phone_page.locator("#estop-status")).to_have_text("Ready")
+
+
+def count_posts(page):
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if r.method == "POST" else None)
+    return sent
+
+
+def forget_relay_errors(page):
+    assert all("workerName" in problem for problem in page.problems), page.problems
+    page.problems.clear()
+
+
+@WITHOUT_SW
+def test_estop_becomes_ready_and_works_without_the_early_script(phone_hub, phone_page):
+    held = open_with_estop_script_held(phone_page, phone_hub, ["shared/early_estop.js"])
+    expect(phone_page.locator("#estop-status")).to_have_text("Loading")
+    held[0].continue_()
+    expect(phone_page.locator("#estop-status")).to_have_text("Ready", timeout=WAIT_MS)
+    expect(phone_page.locator("#estop-unsent")).to_have_count(0)
+    before = len(released(phone_hub.bots))
+    phone_page.tap("#estop")
+    expect(phone_page.locator("#estop-bar")).to_have_attribute(
+        "data-outcome", "confirmed", timeout=WAIT_MS
+    )
+    wait_released(phone_hub.bots, before + 1)
+
+
+@WITHOUT_SW
+def test_a_tap_without_the_early_script_shows_failed_then_is_sent_once(phone_hub, phone_page):
+    held = open_with_estop_script_held(phone_page, phone_hub, ["shared/early_estop.js"])
+    sent = count_posts(phone_page)
+    before = len(released(phone_hub.bots))
+    expect(phone_page.locator("#estop-unsent")).to_be_hidden()
+    phone_page.tap("#estop", no_wait_after=True)
+    phone_page.tap("#estop", no_wait_after=True)
+    expect(phone_page.locator("#estop-unsent")).to_be_visible()
+    expect(phone_page.locator("#estop-unsent")).to_contain_text("E-STOP FAILED: not sent")
+    assert_fits(phone_page)
+    assert sent == []
+    held[0].continue_()
+    expect(phone_page.locator("#estop-bar")).to_have_attribute(
+        "data-outcome", "confirmed", timeout=WAIT_MS
+    )
+    expect(phone_page.locator("#estop-unsent")).to_have_count(0)
+    wait_released(phone_hub.bots, before + 1)
+    assert len(sent) == 1
+
+
+@WITHOUT_SW
+def test_a_tap_with_no_estop_script_at_all_shows_failed(phone_hub, phone_page):
+    held = open_with_estop_script_held(phone_page, phone_hub, ["shared/early_estop.js"])
+    held[0].abort()
+    expect(phone_page.locator("#card")).to_have_attribute("data-kind", "running", timeout=WAIT_MS)
+    expect(phone_page.locator("#estop-status")).to_have_text("Loading")
+    phone_page.tap("#estop")
+    expect(phone_page.locator("#estop-unsent")).to_be_visible()
+
+
+@WITHOUT_SW
+@pytest.mark.parametrize("broken", [["relay.js"], ["shared/early_estop.js", "relay.js"]])
+@pytest.mark.parametrize("tap_first", [True, False])
+def test_estop_says_the_app_did_not_load_without_the_relay(
+    phone_hub, phone_page, broken, tap_first
+):
+    held = open_with_estop_script_held(phone_page, phone_hub, broken)
+    sent = count_posts(phone_page)
+    if tap_first:
+        phone_page.tap("#estop", no_wait_after=True)
+    held[0].continue_()
+    phone_page.wait_for_load_state("load")
+    status = phone_page.locator("#estop-status")
+    expect(status).to_contain_text("the app did not load, nothing was sent", timeout=WAIT_MS)
+    phone_page.tap("#estop")
+    expect(status).to_contain_text("the app did not load, nothing was sent")
+    expect(phone_page.locator("#estop-bar")).to_have_attribute("data-outcome", "failed")
+    expect(phone_page.locator("#estop-retry")).to_be_hidden()
+    assert sent == []
+    forget_relay_errors(phone_page)

@@ -1,7 +1,7 @@
 "use strict";
 
 (() => {
-  const isEstop = (script) => script.tagName === "SCRIPT" && script.src.endsWith("/estop.js");
+  const isScript = (node, name) => node.tagName === "SCRIPT" && node.src.endsWith(`/${name}`);
   let tapped = false;
   let broken = false;
 
@@ -16,20 +16,21 @@
 
   function early(event) {
     if (!event.target.closest("#estop")) return;
+    event.preventDefault();
     tapped = true;
     if (broken) showBroken();
     else report("sending", "E-STOP tapped, not sent yet: the page is still loading");
   }
 
   function loaded(event) {
-    if (!isEstop(event.target)) return;
+    if (!isScript(event.target, "estop.js")) return;
     document.removeEventListener("click", early, true);
     if (tapped) document.getElementById("estop").click();
-    else report("idle", "Ready");
+    else if (!document.getElementById("estop-bar").dataset.needs) report("idle", "Ready");
   }
 
   function failed(event) {
-    if (!isEstop(event.target)) return;
+    if (!["estop.js", "relay.js"].some((name) => isScript(event.target, name))) return;
     broken = true;
     showBroken();
   }

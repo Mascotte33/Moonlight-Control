@@ -15,7 +15,10 @@ never sends game input and has no `live_mode` switch and no resume.
   It says so at once when the hub does not answer.
 - `phone-estop` sends E-STOP with one tap, also while the card is stale; all inputs are released
   (firmware `X`). With the hub gone it says failed and offers a retry. A tap while the page still loads
-  says "not sent yet" and is sent as soon as it can be; if the app cannot load it says failed, nothing sent.
+  says "not sent yet" and is sent once, as soon as it can be. The bar says "Ready" only when both `estop.js`
+  and `relay.js` have loaded; if either fails it says the app or the page "did not load, nothing was sent". If
+  `early_estop.js` fails, the bar still becomes "Ready", and a tap before that shows "E-STOP FAILED: not
+  sent" at the bottom of the page until `estop.js` runs and sends it once.
 - `phone-stop-pause` stops or pauses the bot; both release all inputs.
 
 ## How to get to it (user POV)
@@ -34,7 +37,7 @@ Preconditions:
   agent (`worker-a`) and a dead address (`worker-b`) and opens the app at 375x812. PASS lines: wrong token
   refused; worker-a running and worker-b not; installable; E-STOP confirmed and `X` in `firmware.log`;
   `live_mode` false. It saves JSON and two PNGs and stops its hub; `mlc-verify cleanup` after.
-- **HTTPS, stop, pause, stale, hub gone, early E-STOP tap.** `uv run pytest -q tests/e2e/test_phone_app.py`.
+- **HTTPS, stop, pause, stale, hub gone, early E-STOP tap, each E-STOP script missing.** `uv run pytest -q tests/e2e/test_phone_app.py`.
 
 ## Gotchas
 

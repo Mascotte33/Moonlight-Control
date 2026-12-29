@@ -14,3 +14,4 @@ button { min-height: 2.75rem; }
 .card[data-kind="error"], .card[data-kind="unreachable"] { background: #a4161a; }
 .card[data-live="true"] [data-field="live"] { justify-self: start; padding: 0.2rem 0.5rem; border-radius: 0.25rem; background: #ffb703; color: #1b1b1b; font-weight: 800; }
 #controls button { flex: 1; }
+#estop-unsent:popover-open { position: fixed; inset: auto 0 0 0; box-sizing: border-box; width: 100%; margin: 0; padding: 1rem; border: 0; background: #a4161a; color: #fff; font-weight: 700; }
