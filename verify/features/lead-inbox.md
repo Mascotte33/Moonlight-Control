@@ -18,13 +18,15 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   with no `answered` state it only records the newest comment. A failed `gh` read keeps the last seen id. Answers must
   be issue comments: PR review bodies and inline review comments are not read.
 - `inbox-infra` `FUNCTIONAL-TEST: INFRA` or `REVIEW: INFRA` reruns CI (and with it the missing agent) once per head, then
-  `STALLED` after 30 min without a verdict, naming the tester, the reviewer or both. INFRA starts no builder and never
+  `STALLED` after 30 min without a verdict, naming the tester, the reviewer or both. With the other verdict missing,
+  the rerun waits while a review or functional-test run for the head is live (see `inbox-no-verdict`). INFRA starts no builder and never
   merges; a `FAIL`, `CHANGES-REQUESTED`, red CI or conflict beside it still does start one.
 - `inbox-no-verdict` green CI with a verdict missing reruns CI once per head and sends `STALLED` (`CI green but no
   verdict, CI rerun`). `get-ai-runs.ps1` finds the review and functional-test runs by the head sha at the end of the
   run name (their `headSha` is main's). While one is queued or in progress, or `gh run list` fails, nothing is rerun,
   whatever the age of the commit. Both finished reruns at once; runs that never started (none, or only skipped) wait
-  30 min from the newest CI job's `completedAt`.
+  30 min from the newest CI job's `completedAt`. A listing still failing 30 min after that sends one `STALLED` per
+  head and reruns nothing.
 - `checkout-follows-main` the live checkout follows origin/main; a dirty checkout or failed fetch sends one
   `checkout FAILED` per outage.
 - `inbox-verdicts` postman reads verdicts with `verdict.py` (shared rule, see pr-ai-checks `verdict-rule`) from

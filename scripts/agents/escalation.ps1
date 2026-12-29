@@ -30,6 +30,20 @@ function Step-Rung($why) {
     Add-Message $ref "FAILED" "$why; $ask"
 }
 
+function Get-GreenAt {
+    $at = @($Pr.checks | Where-Object { $_.workflowName -eq "CI" -and $_.completedAt } | ForEach-Object { ([DateTimeOffset]$_.completedAt).ToUnixTimeSeconds() } | Sort-Object)[-1]
+    if ($at) { $at } else { [long]$Pr.headAt }
+}
+
+function Test-AiBusy {
+    $live = @($Facts.aiRuns | Where-Object { $_ -and $_.status -ne "completed" })
+    if ($ci -eq "green" -and $live.status -contains "unknown" -and $State.unknownHead -ne $head -and $Now - (Get-GreenAt) -gt 1800) {
+        $set.unknownHead = $head
+        Add-Message $prRef "STALLED" "AI runs cannot be listed 30 min after CI went green, nothing rerun"
+    }
+    $live.Count -gt 0
+}
+
 if ($PSCmdlet.ParameterSetName -eq "exit") {
     if ($ExitCode -eq "0") {
         $set.crashes = 0
@@ -94,6 +108,10 @@ if (-not $red) {
     $infra = @(if ($test -eq "INFRA") { "tester" }; if ($review -eq "INFRA") { "reviewer" })
     if ($infra) {
         if ($State.infraHead -ne $head -or -not $State.infraAt) {
+            if ($verdictMissing) {
+                if (-not $Facts.ContainsKey("aiRuns")) { return Out-Decision "aiRuns" }
+                if (Test-AiBusy) { return Out-Decision }
+            }
             $set.infraHead = $head
             $set.infraAt = $Now
             Add-Action $(if ($test -eq "INFRA") { "rerun-tester" } else { "rerun-ci" })
@@ -107,11 +125,8 @@ if (-not $red) {
     $old = $Now - [long]$Pr.headAt -gt 1800
     if ($ci -eq "green" -and $verdictMissing -and $State.rerunHead -ne $head) {
         if (-not $Facts.ContainsKey("aiRuns")) { return Out-Decision "aiRuns" }
-        $ai = @($Facts.aiRuns | Where-Object { $_ })
-        if (@($ai | Where-Object { $_.status -ne "completed" }).Count) { return Out-Decision }
-        $greenAt = @($Pr.checks | Where-Object { $_.workflowName -eq "CI" -and $_.completedAt } | ForEach-Object { ([DateTimeOffset]$_.completedAt).ToUnixTimeSeconds() } | Sort-Object)[-1]
-        if (-not $greenAt) { $greenAt = [long]$Pr.headAt }
-        if ($ai.Count -eq 2 -or $Now - $greenAt -gt 1800) {
+        if (Test-AiBusy) { return Out-Decision }
+        if (@($Facts.aiRuns | Where-Object { $_ }).Count -eq 2 -or $Now - (Get-GreenAt) -gt 1800) {
             $set.rerunHead = $head
             Add-Action "rerun-ci"
             Add-Message $prRef "STALLED" "CI green but no verdict, CI rerun"

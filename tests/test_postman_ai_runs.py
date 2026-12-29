@@ -70,11 +70,14 @@ def test_malformed_run_rows_do_not_hide_the_live_one(stack):
     assert rerun(stack, runs, 7200) == ([], [])
 
 
-def test_failed_run_listing_reruns_nothing_until_it_answers(stack):
+@pytest.mark.parametrize("green_for,messages", [(30, []), (7200, ["STALLED"])])
+def test_failed_run_listing_reruns_nothing_until_it_answers(stack, green_for, messages):
     run, _, inbox, data, *_ = stack
     (data / "ai-runs.json").unlink()
-    run([waiting_pr(7200)])
-    assert not (data / "rerun.txt").exists() and inbox() == []
+    run([waiting_pr(green_for)])
+    run([waiting_pr(green_for)])
+    assert not (data / "rerun.txt").exists()
+    assert [m.split(" | ")[2] for m in inbox()] == messages
     (data / "ai-runs.json").write_text("[]")
     run([waiting_pr(7200)])
     assert (data / "rerun.txt").read_text().split() == ["7"]
