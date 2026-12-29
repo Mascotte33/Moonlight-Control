@@ -16,6 +16,7 @@
 <script src="token.js" defer></script>
 <script src="relay.js" defer></script>
 <script src="shared/estop.js" defer></script>
+<script src="estop_guard.js" defer></script>
 <script src="shared/agent_request.js" defer></script>
 <script src="shared/command.js" defer></script>
 <script src="shared/controls.js" defer></script>
@@ -29,7 +30,7 @@
 </head>
 <body class="worker">
 <aside id="estop-bar" data-outcome="idle" data-needs="relayPath" aria-label="Emergency stop and bot controls">
-<p id="estop-unsent" popover="manual" role="alert">E-STOP FAILED: not sent, the app has not loaded. Reload the page and tap again</p>
+<p id="estop-unsent" popover="manual" role="alert">E-STOP FAILED: not sent yet, the app is still loading. Keep this page open: the tap is sent as soon as the app loads</p>
 <div id="estop-note" class="note">
 <p id="estop-status" role="status" aria-live="assertive">Loading</p>
 <button id="estop-retry" type="button" hidden>Retry E-STOP</button>

@@ -2,6 +2,7 @@
 
 const CACHE = "mlc-phone-shell";
 const NETWORK_MS = 3000;
+const LOADS_KEPT = 8;
 const SHELL = [
   "/app/",
   "/app/index.html",
@@ -9,6 +10,7 @@ const SHELL = [
   "/app/phone.css",
   "/app/token.js",
   "/app/relay.js",
+  "/app/estop_guard.js",
   "/app/bar_space.js",
   "/app/fleet_feed.js",
   "/app/worker_card.js",
@@ -29,23 +31,42 @@ const SHELL = [
   "/app/shared/logs.js",
 ];
 
-async function fromNetwork(path) {
-  const reply = await fetch(path, { cache: "no-cache" });
-  if (reply.ok) await (await caches.open(CACHE)).put(path, reply.clone());
-  return reply;
+const loads = new Map();
+
+async function refresh() {
+  const cache = await caches.open(CACHE);
+  await cache.addAll(SHELL.map((path) => new Request(path, { cache: "no-cache" })));
 }
 
-async function shell(path) {
-  const network = fromNetwork(path);
+async function snapshot() {
+  const replies = await (await caches.open(CACHE)).matchAll();
+  return new Map(replies.map((reply) => [new URL(reply.url).pathname, reply]));
+}
+
+async function newestSnapshot(refreshed) {
   const late = new Promise((resolve) => { setTimeout(resolve, NETWORK_MS); });
-  const first = await Promise.race([network, late]).catch(() => null);
-  if (first && first.ok) return first;
-  return (await caches.match(path)) || network;
+  await Promise.race([refreshed, late]);
+  return snapshot();
 }
 
-self.addEventListener("install", (event) => {
-  self.skipWaiting();
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
+function startLoad(event) {
+  const refreshed = refresh().catch(() => {});
+  event.waitUntil(refreshed);
+  const files = newestSnapshot(refreshed);
+  loads.set(event.resultingClientId, files);
+  if (loads.size > LOADS_KEPT) loads.delete(loads.keys().next().value);
+  return files;
+}
+
+async function shell(path, files) {
+  const reply = (await files).get(path);
+  return reply ? reply.clone() : fetch(path, { cache: "no-cache" });
+}
+
+self.addEventListener("install", (event) => event.waitUntil(refresh()));
+
+self.addEventListener("message", (event) => {
+  if (event.data === "take-over") self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -53,7 +74,9 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (SHELL.includes(url.pathname)) event.respondWith(shell(url.pathname));
+  if (!SHELL.includes(url.pathname)) return;
+  const files = event.request.mode === "navigate" ? startLoad(event) : loads.get(event.clientId) || snapshot();
+  event.respondWith(shell(url.pathname, files));
 });
 
 function alertFrom(data) {

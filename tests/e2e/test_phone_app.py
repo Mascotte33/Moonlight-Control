@@ -428,7 +428,7 @@ def test_a_tap_with_no_estop_script_at_all_shows_failed(phone_hub, phone_page):
     held = open_with_estop_script_held(phone_page, phone_hub, ["shared/early_estop.js"])
     held[0].abort()
     expect(phone_page.locator("#card")).to_have_attribute("data-kind", "running", timeout=WAIT_MS)
-    expect(phone_page.locator("#estop-status")).to_have_text("Loading")
+    expect(phone_page.locator("#estop-status")).to_contain_text("the app did not load")
     phone_page.tap("#estop")
     expect(phone_page.locator("#estop-unsent")).to_be_visible()
 
