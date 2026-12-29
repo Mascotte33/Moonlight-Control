@@ -112,6 +112,7 @@ def agents():
         wait_for("fake bot state", (ipc_root / "good.json").exists)
         snapshot = json.loads((ipc_root / "good.json").read_text())
         snapshot["bot"]["live_mode"] = True
+        snapshot["ts"] = time.time() + 3600
         (ipc_root / "live.json").write_text(json.dumps(snapshot))
         for name, port in ports.items():
             stack.enter_context(
