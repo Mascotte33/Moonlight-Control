@@ -12,9 +12,10 @@ bot, and waits for the resolve and the RESOLVED send. `live_mode` stays false an
 - `canary-check-preflight`: `infra/observability/targets/agents.json` must list the canary's `address:port` from
   the inventory, and the `.env` file must exist.
 - `canary-check-listeners`: `ss -ltn` must show 9090, 9093 and 3000, each on 127.0.0.1 or a Tailscale IP only.
-- `canary-check-alert`: `MlcBotStale`, `MlcNoBot` or `MlcBotStopped` fires for the canary's `worker` label within
-  180 s (a clean stop of the bot raises `MlcBotStale`), and Alertmanager's
-  `alertmanager_notifications_total{integration="webhook"}` rises with no rise in
+- `canary-check-alert`: before the stop `/health` and `/state` must pass and no bot-down alert may be firing for
+  the canary, else the check fails without stopping the bot. Then `MlcBotStale`, `MlcNoBot` or `MlcBotStopped`
+  fires for the canary's `worker` label within 180 s (a clean stop of the bot raises `MlcBotStale`), and
+  Alertmanager's `alertmanager_notifications_total{integration="webhook"}` rises with no rise in
   `alertmanager_notifications_failed_total`. The resolve and the RESOLVED send follow. Each send is waited for up to
   420 s, because an earlier alert group for the same host holds it back for the 5 min group interval.
 - `canary-check-restart`: once it stopped the bot it always starts it again, also after a failure, Ctrl-C (exit
@@ -45,8 +46,8 @@ Rollback: `docker compose -f infra/observability/compose.yml down`.
 
 - `uv run pytest -q tests/test_canary_check.py` drives every step with a fake canary: full pass, live-mode refusal
   before any action, wildcard and LAN listeners, a kept state file raising `MlcBotStale`, a send held by the group
-  interval, an alert that never fires, a failed phone send, Ctrl-C
-  after the stop, failed stop and restart.
+  interval, an already stale canary or an already firing alert, an alert that never
+  fires, a failed phone send, Ctrl-C after the stop, failed stop and restart.
 
 ## Gotchas
 

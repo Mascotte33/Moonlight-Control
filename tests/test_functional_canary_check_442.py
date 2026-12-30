@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -51,9 +49,8 @@ def matching_alerts(metrics: str) -> set[str]:
     return found
 
 
-def test_clean_stop_of_a_real_fake_bot_leaves_state_and_raises_only_mlcbotstale():
-    run_dir = Path(tempfile.mkdtemp(prefix="mlc442-"))
-    state_file = run_dir / "state.json"
+def test_clean_stop_of_a_real_fake_bot_leaves_state_and_raises_only_mlcbotstale(ipc_root):
+    state_file = ipc_root / "state.json"
     bot = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
         [
             sys.executable,
@@ -62,9 +59,9 @@ def test_clean_stop_of_a_real_fake_bot_leaves_state_and_raises_only_mlcbotstale(
             "--state-file",
             str(state_file),
             "--state-endpoint",
-            f"ipc://{run_dir}/t",
+            f"ipc://{ipc_root}/t",
             "--command-endpoint",
-            f"ipc://{run_dir}/c",
+            f"ipc://{ipc_root}/c",
         ]
     )
     try:
@@ -88,7 +85,6 @@ def test_clean_stop_of_a_real_fake_bot_leaves_state_and_raises_only_mlcbotstale(
         if bot.poll() is None:
             bot.kill()
             bot.wait()
-        shutil.rmtree(run_dir, ignore_errors=True)
 
 
 def test_fire_wait_covers_stale_threshold_scrape_hold_and_evaluation():

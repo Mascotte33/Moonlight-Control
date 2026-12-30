@@ -177,7 +177,17 @@ class CanaryCheck:
             raise CheckFailed(f"alertmanager failed {now.failed - before.failed:g} phone send(s)")
         return now.total > before.total
 
+    def _require_healthy_bot(self, worker: str) -> None:
+        failure = self.m.agent_failure(self.host, self.m.token)
+        if failure:
+            raise CheckFailed(f"bot on {self.host.name} is not healthy before the stop: {failure}")
+        firing = self.m.prometheus.host_alerts(worker, "firing") & BOT_DOWN_ALERTS
+        if firing:
+            names = ", ".join(sorted(firing))
+            raise CheckFailed(f"{names} already firing for {worker} before the stop")
+
     def real_alert(self, worker: str) -> None:
+        self._require_healthy_bot(worker)
         before = self.m.sends()
         self.bot_stopped = True
         rc = self.m.ansible.stop_bot(self.host.name)

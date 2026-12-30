@@ -58,6 +58,8 @@ def test_terminated_inside_the_stop_call_still_starts_the_bot(canary, tmp_path):
 
 def test_unexpected_error_after_the_stop_still_starts_the_bot(canary, tmp_path):
     def broken(host, state):
+        if "stop canary" not in canary.calls:
+            return set()
         raise RuntimeError("prometheus returned something odd")
 
     canary.host_alerts = broken
@@ -98,7 +100,9 @@ def test_bot_not_back_on_state_is_a_fail_and_reported(canary, tmp_path):
 
 
 def test_alert_that_never_resolves_fails_with_the_bot_running(canary, tmp_path):
-    canary.host_alerts = lambda host, state: {"MlcBotStopped"}
+    canary.host_alerts = lambda host, state: (
+        {"MlcBotStopped"} if "stop canary" in canary.calls else set()
+    )
     code, report = go(canary, tmp_path, skip_fault_sim=True)
     assert code == 1
     assert any("still firing for worker-example" in line for line in report.lines)
