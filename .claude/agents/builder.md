@@ -32,9 +32,10 @@ You own one issue until its PR is merged or labelled `safety-critical`.
    PR under `## Self-review`.
    Then run step 5 (5 to 5g) of the `functional-test` skill (.claude/skills/functional-test/SKILL.md) against your
    own diff. Under `## Self-review` list each of those cases with the test that covers it, or `n/a: reason`.
-   Before the first push also: test a parser or collector with at least one real sample (a real comment, row or
-   transcript); prove a workflow change on its real trigger; test code that reads outside input with wrong types,
-   missing keys, timeouts and error answers.
+   Before marking the PR ready also: test a parser or collector with at least one real sample (a real comment, row or
+   transcript); prove a workflow change on its real trigger, or if that trigger runs only from main, do the closest
+   run possible and note in the PR that the real trigger is unproven until merge; test code that reads outside input
+   with wrong types, missing keys, timeouts and error answers.
 6. Mark the PR ready and stop; never wait for CI. When restarted, fix what CI, the functional tester and the reviewer report.
    Respond to a review finding you disagree with once, with evidence; a second disagreement on the same point
    gets the `needs-human` label.
