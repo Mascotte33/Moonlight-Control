@@ -13,8 +13,11 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   cancel each other.
 - `ci-chromium-deps` the `python-tests` and `ansible` jobs run `scripts/ci/chromium-deps.sh` as its own step
   (`timeout-minutes: 7`). It installs nothing when Chromium's system packages are present (pending upgrades do
-  not count). Otherwise it needs passwordless sudo and tries `playwright install-deps chromium` up to 3 times,
-  90 s each. If packages are still missing, or the check cannot tell, the step fails with
+  not count). Otherwise it needs passwordless sudo and waits for a `flock` on `/var/lib/dpkg`, so jobs on one
+  machine install one at a time; a job that waited checks again and passes without installing if the other job
+  did the work. It then tries `playwright install-deps chromium` up to 3 times, 90 s each, with a pause of up to
+  15 s between tries. All of it, the wait included, fits in 390 s, so the script ends before the step limit and
+  can always name what is missing. If the lock is never released, packages are still missing, or the check cannot tell, the step fails with
   `::error title=Chromium system packages::... Missing: ...` and no test runs.
 - `feature-docs-gate` `feature-docs.yml` fails a ready PR that changes user-facing paths (`src/mlc/`, ansible roles, group_vars and top-level playbooks, `contract/`, workflows, `mlc-verify`, `phase-report.py`, `phase-close.py`) without touching `verify/features/`. The `no-feature-change` label skips it; the workflow also runs on `labeled`/`unlabeled`, so adding the label re-runs only this check.
 - `ci-main-smoke` a push to main runs only the `smoke` job (`uv sync --locked`, import every console-script

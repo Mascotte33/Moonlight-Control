@@ -4,11 +4,24 @@ set -uo pipefail
 playwright=${PLAYWRIGHT:-$PWD/.venv/bin/playwright}
 attempts=3
 limit=${CHROMIUM_DEPS_TIMEOUT:-90}
+budget=${CHROMIUM_DEPS_BUDGET:-390}
+lock=${CHROMIUM_DEPS_LOCK:-/var/lib/dpkg}
+check_limit=20
+check_grace=5
+grace=10
 missing=""
+
+room() {
+  echo $((budget - SECONDS - check_limit - check_grace - $1))
+}
+
+least() {
+  echo $(($1 < $2 ? $1 : $2))
+}
 
 check() {
   local out rc names name
-  out=$(timeout --kill-after=5 60 "$playwright" install-deps --dry-run chromium 2>&1)
+  out=$(timeout --kill-after="$check_grace" "$check_limit" "$playwright" install-deps --dry-run chromium 2>&1)
   rc=$?
   if ((rc == 0)) && [[ $out == *"All system dependencies are installed."* ]]; then
     missing=""
@@ -31,10 +44,13 @@ fail() {
   exit 1
 }
 
-[[ $limit =~ ^[1-9][0-9]*$ ]] || {
-  echo "::error title=Chromium system packages::CHROMIUM_DEPS_TIMEOUT must be a positive whole number of seconds"
-  exit 1
-}
+for name in limit:CHROMIUM_DEPS_TIMEOUT budget:CHROMIUM_DEPS_BUDGET; do
+  value=${name%%:*}
+  [[ ${!value} =~ ^[1-9][0-9]{0,5}$ ]] || {
+    echo "::error title=Chromium system packages::${name#*:} must be a positive whole number of seconds"
+    exit 1
+  }
+done
 
 if check; then
   echo "Chromium system packages are already installed."
@@ -43,17 +59,36 @@ fi
 echo "Missing: $missing"
 sudo -n true 2>/dev/null || fail "Cannot install them without passwordless sudo"
 
-for ((attempt = 1; attempt <= attempts; attempt++)); do
-  echo "Install attempt $attempt of $attempts, limit ${limit}s"
-  if ((attempt > 1)); then
-    sudo -n timeout --kill-after=10 30 dpkg --configure -a
+{ exec 9<"$lock"; } 2>/dev/null || fail "Cannot open the install lock $lock"
+wait=$(room 0)
+((wait > 0)) || fail "No time left to install them"
+echo "Waiting up to ${wait}s for other installs on this machine"
+flock -w "$wait" 9 || fail "Another job still held the install lock after ${wait}s"
+if check; then
+  echo "Chromium system packages were installed by another job."
+  exit 0
+fi
+
+tried=0
+while ((tried < attempts)); do
+  if ((tried > 0)); then
+    pause=$(least "$(least "$limit" 15)" "$(room 0)")
+    ((pause > 0)) || break
+    sleep "$pause"
+    repair=$(least 30 "$(room "$grace")")
+    ((repair > 0)) || break
+    sudo -n timeout --kill-after="$grace" "$repair" dpkg --configure -a 9<&-
   fi
+  slot=$(least "$limit" "$(room "$grace")")
+  ((slot > 0)) || break
+  ((tried++))
+  echo "Install attempt $tried of $attempts, limit ${slot}s"
   sudo -n env DEBIAN_FRONTEND=noninteractive PYTHONDONTWRITEBYTECODE=1 \
-    timeout --kill-after=10 "$limit" "$playwright" install-deps chromium
-  echo "Install attempt $attempt exited $?"
+    timeout --kill-after="$grace" "$slot" "$playwright" install-deps chromium 9<&-
+  echo "Install attempt $tried exited $?"
   if check; then
     echo "Chromium system packages are installed."
     exit 0
   fi
 done
-fail "Still not installed after $attempts attempts"
+fail "Still not installed after $tried attempts in ${SECONDS}s"

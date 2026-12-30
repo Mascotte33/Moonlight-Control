@@ -1,5 +1,11 @@
+import fcntl
 import os
+import re
+import stat
 import subprocess
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -30,7 +36,13 @@ class Runner:
         sudo: str = 'shift; exec "$@"',
         limit: str = "1",
         keep_dpkg_query: bool = False,
+        budget: str = "390",
+        lock: Path | None = None,
     ):
+        self.prepare(check, install, sudo, keep_dpkg_query)
+        return self.start(limit, budget, lock)
+
+    def prepare(self, check: str, install: str, sudo: str, keep_dpkg_query: bool) -> None:
         self.tool(
             "playwright",
             f'if [[ "$*" == *--dry-run* ]]; then\n{check}\nelse\n'
@@ -40,11 +52,15 @@ class Runner:
         self.tool("dpkg", "exit 0")
         if not keep_dpkg_query:
             self.tool("dpkg-query", f"[ -e {self.path}/done ] && echo 'install ok installed'")
+
+    def start(self, limit: str, budget: str, lock: Path | None = None):
         env = {
             **os.environ,
             "PATH": f"{self.path}:{os.environ['PATH']}",
             "PLAYWRIGHT": str(self.path / "playwright"),
             "CHROMIUM_DEPS_TIMEOUT": limit,
+            "CHROMIUM_DEPS_BUDGET": budget,
+            "CHROMIUM_DEPS_LOCK": str(lock or self.path),
         }
         return subprocess.run(  # noqa: S603 - fixed argv, repo script
             ["/bin/bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60
@@ -130,6 +146,84 @@ def test_a_limit_that_would_not_limit_is_refused_before_anything_runs(runner, li
     assert runner.installs() == 0
 
 
+@pytest.mark.parametrize("budget", ["0", "-1", "nan", "inf", "1.5"])
+def test_a_budget_that_would_not_limit_is_refused_before_anything_runs(runner, budget):
+    result = runner.run(runner.check(), budget=budget)
+    assert result.returncode == 1
+    assert "CHROMIUM_DEPS_BUDGET must be a positive whole number" in result.stdout
+    assert runner.installs() == 0
+
+
+def test_jobs_that_need_packages_together_share_one_install(runner):
+    apt = (
+        f"mkdir {runner.path}/apt || exit 100\n"
+        f"sleep 4; touch {runner.path}/done; rmdir {runner.path}/apt"
+    )
+    runner.prepare(runner.check(), apt, 'shift; exec "$@"', False)
+    with ThreadPoolExecutor(3) as pool:
+        results = list(pool.map(lambda _: runner.start("30", "390"), range(3)))
+    assert [r.returncode for r in results] == [0, 0, 0], [r.stdout for r in results]
+    assert runner.installs() == 1
+    assert sum("installed by another job" in r.stdout for r in results) == 2
+
+
+def test_a_waiting_job_installs_itself_when_the_other_job_did_not(runner):
+    with open(runner.calls) as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        release = threading.Timer(2, fcntl.flock, (held, fcntl.LOCK_UN))
+        release.start()
+        started = time.monotonic()
+        result = runner.run(runner.check(), f"touch {runner.path}/done", lock=runner.calls)
+        waited = time.monotonic() - started
+        release.join()
+    assert result.returncode == 0, result.stdout
+    assert waited >= 1.5
+    assert runner.installs() == 1
+
+
+def test_a_lock_that_is_never_released_fails_in_time_and_names_the_packages(runner):
+    with open(runner.calls) as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        result = runner.run(runner.check(), budget="28", lock=runner.calls)
+    assert result.returncode == 1
+    assert "Another job still held the install lock" in result.stdout
+    assert "Missing: fonts-x" in result.stdout
+    assert runner.installs() == 0
+
+
+def test_a_lock_that_cannot_be_opened_fails_the_step(runner):
+    result = runner.run(runner.check(), lock=runner.path / "absent")
+    assert result.returncode == 1
+    assert "Cannot open the install lock" in result.stdout
+    assert "Missing: fonts-x" in result.stdout
+    assert runner.installs() == 0
+
+
+def test_slow_checks_and_installs_end_inside_the_budget_with_the_names(runner):
+    started = time.monotonic()
+    result = runner.run(f"sleep 1; {MISSING}", "sleep 50", limit="90", budget="40")
+    assert time.monotonic() - started < 40
+    assert result.returncode == 1
+    assert "Missing: fonts-x" in result.stdout
+    assert 1 <= runner.installs() < 3
+
+
+def test_a_hung_check_is_cut_off_inside_the_budget(runner):
+    started = time.monotonic()
+    result = runner.run("sleep 50", budget="30")
+    assert time.monotonic() - started < 30
+    assert result.returncode == 1
+    assert "Missing: unknown, the check exited 124" in result.stdout
+    assert runner.installs() == 0
+
+
+def test_the_default_lock_is_readable_by_every_runner_user():
+    [lock] = re.findall(r"CHROMIUM_DEPS_LOCK:-([^}]+)}", SCRIPT.read_text())
+    assert lock == "/var/lib/dpkg"
+    if Path(lock).exists():
+        assert Path(lock).stat().st_mode & stat.S_IROTH
+
+
 @pytest.mark.parametrize("job", ["python-tests", "ansible"])
 def test_both_ci_jobs_bound_the_package_step_before_the_tests(job):
     spec = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())["jobs"][job]
@@ -137,6 +231,8 @@ def test_both_ci_jobs_bound_the_package_step_before_the_tests(job):
     [index] = [i for i, run in enumerate(runs) if run == STEP]
     step = spec["steps"][index]
     assert 0 < step["timeout-minutes"] < spec["timeout-minutes"] == 15
+    [budget] = re.findall(r"CHROMIUM_DEPS_BUDGET:-(\d+)}", SCRIPT.read_text())
+    assert int(budget) + 15 <= step["timeout-minutes"] * 60
     assert not step.get("continue-on-error")
     assert step.get("working-directory", ".") == "."
     assert index < next(i for i, run in enumerate(runs) if run.startswith("uv run pytest"))
