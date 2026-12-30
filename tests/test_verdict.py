@@ -254,3 +254,51 @@ def test_reviewed_sha_ignores_untrusted_and_lookalike_markers():
 
 def test_reviewed_sha_is_null_without_a_marker():
     assert reviewed([]) is None
+
+
+BOM = b"\xef\xbb\xbf"
+
+
+def run_bytes(argv, data):
+    return subprocess.run(  # noqa: S603 - fixed script path
+        [sys.executable, str(SCRIPT), *argv],
+        input=data,
+        capture_output=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("encoding", [None, "cp1252"])
+@pytest.mark.parametrize("kind,allowed", [("review", "APPROVE"), ("test", "PASS")])
+def test_byte_order_mark_does_not_change_the_verdict(kind, allowed, encoding, monkeypatch):
+    if encoding:
+        monkeypatch.setenv("PYTHONIOENCODING", encoding)
+    raw = json.dumps([comment(kind, f"{allowed} (zażółć)")], ensure_ascii=False).encode()
+    for data in (raw, BOM + raw):
+        result = run_bytes([kind, HEAD], data)
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout) == {"value": allowed}
+
+
+def test_byte_order_mark_does_not_change_the_reviewed_sha():
+    result = run_bytes(["reviewed-sha"], BOM + json.dumps([comment("review", "APPROVE")]).encode())
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"value": HEAD}
+
+
+@pytest.mark.parametrize("data", [b"", BOM, BOM + b"\r\n"])
+def test_empty_input_with_or_without_a_byte_order_mark_holds_no_verdict(data):
+    result = run_bytes(["review", HEAD], data)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"value": None}
+
+
+@pytest.mark.parametrize(
+    "data",
+    [b"{not json", BOM + b"{not json", BOM + BOM + b"[]", b"\xff\xfe[\x00]\x00", b'["\xb3"]'],
+)
+def test_malformed_bytes_are_refused(data):
+    result = run_bytes(["review", HEAD], data)
+    assert result.returncode == 2
+    assert result.stdout == b""
+    assert result.stderr.startswith(b"verdict.py: ")
