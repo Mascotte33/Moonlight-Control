@@ -36,9 +36,10 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   below it are listed. The bracket itself is the finding when it holds a backtick or a file name with a known
   extension, such as `(a.py:1)`, or when no list follows it. `(none)` files nothing and opens no list;
   `(none this round)` files nothing, but a list below it is kept. `None at this time` and `No findings` file nothing.
-  A line is left out as a fix report only when it starts by naming an earlier finding (`NON-BLOCKING 2 (...): fixed`,
-  `NON-BLOCKING, ...: **fixed**`), every sentence after `fixed` is a known harmless one (`It now requires ...`), and
-  it names no safety term (`socket`, `bind` and `token` count only before `fixed`). Every other line is filed, also when it says `fixed`.
+  A line is left out as a fix report only when all of it has a fixed form: it names one earlier finding
+  (`NON-BLOCKING 2 (...): fixed`, `NON-BLOCKING, ...: **fixed**`) without a safety term, and after `fixed` comes
+  nothing, `with a test`, a pointer (``See `a.py:3`.``, `` `a.md:4` says so.``) or one of the two exact texts from #470.
+  Any other text after `fixed`, or on the lines below it, is not interpreted: the line is filed with it.
 - `followup-extends` a finding is added to the oldest waiting follow-up issue: open, `agent-ready`, no `in-progress`,
   `blocked`, `needs-human`, `split` or `machine` label, no open PR that closes it, the same safety class, and still at
   most 8 files, 8 findings and 20000 characters. The issue is read again just before the edit. Only

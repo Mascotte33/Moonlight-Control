@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts" / "ci"), str(ROOT / "scripts" / "agents")]
 
-from followup_safety import SAFETY_PATH, STRONG_SAFETY  # noqa: E402
+from followup_fix_report import only_reports_a_fix  # noqa: E402
 from followup_scope import NAMED  # noqa: E402
 from verdict import TRUSTED, verdict_lines  # noqa: E402
 
@@ -22,22 +22,10 @@ NONE = re.compile(
     r"|worth a fix))?(?:\W*$|\s*[.;,:]\W*(?P<rest>\w.*)$)",
     re.I,
 )
-FIXED = re.compile(r":\s*\**(?:fixed|resolved)\**\s*(?:[.,;]|$)", re.I)
 ALL_FIXED = re.compile(
-    r"(?:both|all|the)\b[^.:]*\bfindings?\b[^.:]*\b(?:is|are|were) (?:now )?(?:fixed|resolved)\W*",
-    re.I,
-)
-DOUBT = re.compile(
-    r"\b(?:but|however|still|except|although|though|yet|only|unless|not|new|remain\w*|part(?:ly|ially)"
-    r"|mostly|missing|should|could|needs?|consider|instead|regression|problem|leaks?|wrong|broken"
-    r"|never|nothing|cannot|\w+n['\u2019]t|without|no(?! longer)|skips?|lacks?|untested|fails"
-    r"|breaks?|hangs?|slow\w*|crash\w*|los(?:t|es?)|rac(?:e|es|y)|fix(?:es)?:)(?!\w)",
-    re.I,
-)
-EARLIER = re.compile(r"\s*(?:,|(?:\d+\s*)?\()")
-HARMLESS = re.compile(
-    r"\bnow (?:says|requires|covers|includes|carries)\b|\btest covers\b|\bdo keep\b|\bsays so\b"
-    r"|^see `|^with a test\b",
+    r"(?:both|all|the)(?: (?:earlier|previous|two|three))* findings?"
+    r"(?: from the (?:previous|last) (?:review|round))?"
+    r" (?:is|are|were) (?:now )?(?:fixed|resolved)\W*",
     re.I,
 )
 CARRIED = re.compile(r"^REVIEW:.*\(carried over from ([0-9a-f]{40})\b", re.M)
@@ -52,18 +40,7 @@ def is_none(text):
     if not found:
         return False
     rest = found["rest"]
-    return not rest or bool(ALL_FIXED.fullmatch(rest) and not DOUBT.search(rest))
-
-
-def only_reports_a_fix(text):
-    found = FIXED.search(text)
-    if not found or not EARLIER.match(text) or re.search(r"[.!?]\s", text[: found.start()]):
-        return False
-    if STRONG_SAFETY.search(text) or SAFETY_PATH.search(text[: found.start()]):
-        return False
-    rest = text[found.end() :].strip("* ")
-    sentences = [s for s in re.split(r"[.;!?]\s+", rest) if s]
-    return not DOUBT.search(rest) and all(HARMLESS.search(s) for s in sentences)
+    return not rest or bool(ALL_FIXED.fullmatch(rest))
 
 
 def section_header(line):
@@ -74,8 +51,16 @@ def section_header(line):
     return header
 
 
+def starts_a_block(line):
+    return any(p.match(line) for p in (INLINE, HEADER, OTHER_SECTION)) or bool(
+        verdict_lines("review", line.lstrip()) or line.startswith("<!--")
+    )
+
+
 def non_blocking_items(body):
     items = []
+    below = {}
+    attached = False
     inside = False
     remark_only = False
     blank = False
@@ -83,6 +68,12 @@ def non_blocking_items(body):
         if not line.strip():
             blank = True
             continue
+        listed = bool(ITEM.match(line))
+        indented = line[:2].isspace()
+        attached = attached and not (starts_a_block(line) or (inside and listed and not indented))
+        attached = attached and (indented or listed or not blank)
+        if attached:
+            below.setdefault(len(items) - 1, []).append(line.strip())
         if inside and line[:2].isspace():
             blank = False
             continue
@@ -92,6 +83,7 @@ def non_blocking_items(body):
         if remark_only and (is_none(line) or (inside and ITEM.match(line))):
             items.pop()
             remark_only = False
+        count = len(items)
         header = section_header(line)
         inline = None if header else INLINE.match(line)
         if inline:
@@ -106,8 +98,13 @@ def non_blocking_items(body):
             inside = False
         elif inside and ITEM.match(line):
             items.append(ITEM.match(line).group(1).strip())
+        attached = attached or len(items) > count
         remark_only = remark_only and inside
-    return [i for i in items if not is_none(i) and not only_reports_a_fix(i)]
+    return [
+        " ".join([item, *below.get(n, [])]) if only_reports_a_fix(item) else item
+        for n, item in enumerate(items)
+        if not is_none(item) and not (only_reports_a_fix(item) and n not in below)
+    ]
 
 
 def review_body(comments, head):

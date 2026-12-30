@@ -174,3 +174,69 @@ def test_a_sentence_that_says_none_files_nothing(text):
 def test_no_findings_with_more_text_is_kept():
     text = "No findings are logged when `a.py:3` fails"
     assert followup.non_blocking_items(f"NON-BLOCKING: {text}") == [text]
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        "2 (poll interval): fixed. It now requires a flag, and the caller blocks for a minute.",
+        "(lock): fixed. It now covers the writer, which needed a second lock.",
+        "(cleanup): fixed. It now covers close(), the socket stays open.",
+        "2 (default host): fixed. `HOST` now says `0.0.0.0`.",
+        "2 (retry wait): fixed. The code waits 10 s.",
+        "2 (retry wait): fixed. See `a.py:3`. The code waits 10 s.",
+        "2 (retry wait): fixed. See `a.py:3`, it waits 10 s.",
+        "2 (retry wait): fixed. See `src/mlc/agent/estop.py:3`.",
+        "2 (retry wait): fixed, with a test that sleeps 10 s.",
+        "2 (retry wait) in one caller: fixed.",
+        "2 (retry wait), 3 (docs) open, 4 (names): fixed.",
+        ", the handle leaks and docs: fixed.",
+        ", panel limit test: **fixed**. It now requires `RefreshLimitSeconds` in the output, so a"
+        " failed bind on the held port no longer satisfies it. The port stays open.",
+    ],
+)
+def test_text_that_is_not_a_known_whole_report_is_filed(item):
+    assert followup.non_blocking_items(f"**NON-BLOCKING** {item}") == [item]
+    assert followup.non_blocking_items(f"NON-BLOCKING\n1. {item}\n") == [item]
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        "3 (source-grep tests): fixed.**",
+        "1 (untrusted verdicts): fixed, with a test.",
+        "(never dispatch a `needs-human` issue): fixed. `lead.md:42` says so.",
+        "5 (`os.pathsep`, missing `timeout`): fixed.**"
+        " See `tests/test_panel_board_functional.py:67` and `:97`.",
+    ],
+)
+def test_a_real_report_with_nothing_but_a_pointer_is_left_out(item):
+    assert followup.non_blocking_items(f"**NON-BLOCKING {item}\n\nREVIEW: APPROVE\n") == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "NON-BLOCKING\n1. 2 (lock): fixed.\n   The writer has no lock.\n2. next\n",
+        "NON-BLOCKING\n1. 2 (lock): fixed.\n\n   The writer has no lock.\n2. next\n",
+        "NON-BLOCKING\n1. 2 (lock): fixed.\nThe writer has no lock.\n2. next\n",
+        "NON-BLOCKING 2 (lock): fixed.\nThe writer has no lock.\nNON-BLOCKING: next\n",
+        "NON-BLOCKING 2 (lock): fixed.\n  - The writer has no lock.\nNON-BLOCKING: next\n",
+        "NON-BLOCKING 2 (lock): fixed.\n- The writer has no lock.\nNON-BLOCKING: next\n",
+        "NON-BLOCKING 2 (lock): fixed.\n\n- The writer has no lock.\nNON-BLOCKING: next\n",
+    ],
+)
+def test_text_below_a_fix_report_is_filed_with_it(body):
+    first, second = followup.non_blocking_items(body)
+    assert first.startswith("2 (lock): fixed. ") and first.endswith("The writer has no lock.")
+    assert second == "next"
+
+
+def test_none_with_an_open_finding_beside_a_fixed_one_is_filed():
+    text = "None. Both findings stay open, the docs finding is fixed"
+    assert followup.non_blocking_items(f"NON-BLOCKING: {text}") == [text]
+
+
+def test_another_section_below_a_fix_report_does_not_file_it():
+    body = "NON-BLOCKING 2 (lock): fixed.\n\n**Checked**\n- Safety: pass\n\nREVIEW: APPROVE\n"
+    assert followup.non_blocking_items(body) == []
