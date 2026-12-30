@@ -32,8 +32,10 @@ under `/run/secrets/`.
   container; the python job runs the test.
 - `obs-ci-real-up`: when a PR changes `infra/observability/`, `verify/scripts/mlc-verify` or
   `src/mlc/observability/`, the same job also runs `mlc-verify observability ci` (throwaway secrets, project
-  `mlc-obs-verify-<run id>-<attempt>`, free 127.0.0.1 ports, no hub socket so no alert leaves the stack) and
-  removes the project in an `always()` step. Other PRs only get `config -q`. On failure the last 100 log lines
+  `mlc-obs-verify-<run id>-<attempt>`, free 127.0.0.1 ports, no hub socket so no alert leaves the stack), then
+  the real-Docker tests in `tests/test_observability_stack_verify.py` with `MLC_DOCKER_TESTS=1` (a change to that
+  file starts them too), and removes every project in an `always()` step. Other PRs only get `config -q`; a plain
+  pytest run skips the real-Docker tests. On failure the last 100 log lines
   per container are printed in the job log, with the generated secrets replaced by `[redacted]`.
 
 ## How to get to it (user POV)

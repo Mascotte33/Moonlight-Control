@@ -49,12 +49,14 @@ def load_driver():
     return module
 
 
-def docker_ready() -> bool:
-    exe = shutil.which("docker")
-    return bool(exe) and subprocess.run([exe, "info"], capture_output=True).returncode == 0  # noqa: S603
+needs_docker = pytest.mark.skipif(
+    os.environ.get("MLC_DOCKER_TESTS") != "1" or shutil.which("docker") is None,
+    reason="starts the real stack; set MLC_DOCKER_TESTS=1 where Docker is available",
+)
 
 
-needs_docker = pytest.mark.skipif(not docker_ready(), reason="docker is not available")
+def real_run_id(case: str) -> str:
+    return f"{os.environ.get('MLC_VERIFY_RUN_ID') or os.getpid()}-{case}"
 
 
 def stack_job() -> dict:
@@ -97,6 +99,7 @@ def path_filter(tmp_path: Path, changed: str, base: str | None = None) -> str:
         "infra/observability/rules/mlc.yml",
         "verify/scripts/mlc-verify",
         "src/mlc/observability/teardown.py",
+        "tests/test_observability_stack_verify.py",
     ],
 )
 def test_path_filter_starts_the_stack_for_a_stack_change(tmp_path: Path, changed: str) -> None:
@@ -127,6 +130,18 @@ def test_ci_runs_the_stack_only_when_changed_and_always_removes_it() -> None:
     assert '"mlc-obs-verify-$MLC_VERIFY_RUN_ID"' in cleanup["run"]
     assert run["env"] == cleanup["env"]
     assert run["timeout-minutes"] <= 5
+
+
+def test_ci_runs_the_real_docker_tests_only_when_the_stack_changed() -> None:
+    steps = stack_job()["steps"]
+    tests = next(s for s in steps if "pytest" in s.get("run", ""))
+    assert "tests/test_observability_stack_verify.py" in tests["run"]
+    assert tests["if"] == "steps.stack.outputs.changed == 'true'"
+    assert tests["env"]["MLC_DOCKER_TESTS"] == "1"
+    cleanup = steps[-1]
+    assert tests["env"]["MLC_VERIFY_RUN_ID"] == cleanup["env"]["MLC_VERIFY_RUN_ID"]
+    for case in ("crash", "unset", "cancel"):
+        assert f"-{case}" in cleanup["run"]
 
 
 def test_override_moves_published_ports_to_free_loopback_ports() -> None:
@@ -261,7 +276,7 @@ def test_crash_loop_and_unreachable_alertmanager_fail_with_redacted_logs(tmp_pat
     edit_compose(repo, add_crash_loop)
     prometheus = repo / "infra" / "observability" / "prometheus.yml"
     prometheus.write_text(prometheus.read_text().replace("alertmanager:9093", "alertmanager:9999"))
-    run_id = f"test-crash-{os.getpid()}"
+    run_id = real_run_id("crash")
     done = subprocess.run(  # noqa: S603
         command(repo),
         env=os.environ | {"MLC_VERIFY_RUN_ID": run_id},
@@ -288,7 +303,7 @@ def test_a_required_variable_mlc_verify_does_not_set_fails_before_up(tmp_path: P
 
     edit_compose(repo, require)
     (repo / "infra" / "observability" / ".env").write_text("MLC_OBS_NEW=from-dot-env\n")
-    run_id = f"test-unset-{os.getpid()}"
+    run_id = real_run_id("unset")
     done = subprocess.run(  # noqa: S603
         command(repo),
         env=os.environ | {"MLC_VERIFY_RUN_ID": run_id, "MLC_OBS_NEW": "inherited"},
@@ -306,7 +321,7 @@ def test_a_required_variable_mlc_verify_does_not_set_fails_before_up(tmp_path: P
 @needs_docker
 def test_a_cancelled_run_still_removes_its_containers_and_volumes(tmp_path: Path) -> None:
     repo = copy_repo(tmp_path)
-    run_id = f"test-cancel-{os.getpid()}"
+    run_id = real_run_id("cancel")
     process = subprocess.Popen(  # noqa: S603
         command(repo),
         env=os.environ | {"MLC_VERIFY_RUN_ID": run_id},

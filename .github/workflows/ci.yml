@@ -63,7 +63,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ -z "$BASE" ] || ! git diff --quiet "$BASE" HEAD -- infra/observability verify/scripts/mlc-verify src/mlc/observability; then
+          if [ -z "$BASE" ] || ! git diff --quiet "$BASE" HEAD -- infra/observability verify/scripts/mlc-verify src/mlc/observability tests/test_observability_stack_verify.py; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.stack.outputs.changed == 'true'
@@ -73,8 +73,20 @@ jobs:
         timeout-minutes: 5
         env:
           MLC_VERIFY_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      - if: steps.stack.outputs.changed == 'true'
+        run: uv run playwright install chromium
+        timeout-minutes: 3
+      - if: steps.stack.outputs.changed == 'true'
+        run: uv run pytest -q -rs tests/test_observability_stack_verify.py
+        timeout-minutes: 5
+        env:
+          MLC_DOCKER_TESTS: "1"
+          MLC_VERIFY_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
       - if: always() && steps.stack.outputs.changed == 'true'
-        run: docker compose -p "mlc-obs-verify-$MLC_VERIFY_RUN_ID" down -v --remove-orphans
+        run: |
+          for case in "" -crash -unset -cancel; do
+            docker compose -p "mlc-obs-verify-$MLC_VERIFY_RUN_ID"$case down -v --remove-orphans
+          done
         env:
           MLC_VERIFY_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
   ansible:
