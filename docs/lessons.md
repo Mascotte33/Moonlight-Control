@@ -11,6 +11,96 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-30 — A lesson was recorded without its prevention (PR #310)
+- What happened: the lesson for #308 applied no prevention: the deploy feature map still missed two outcomes and stayed stale. The reviewer raised it as BLOCKING.
+- Root cause: writing the lesson was treated as the fix; nothing checked that the prevention it named existed.
+- Prevention: test: tests/test_deploy_feature_map.py pins the missing deploy outcomes; tests/test_check_feature_docs.py covers the general feature-doc check from #323. test_recorded_lessons_name_a_check now requires an existing test file, a skill step, a rule added or proposed, or "open for the auditor" in every lesson.
+
+## 2026-12-30 — Compose check missed two forms of a flag and a password (PR #332)
+- What happened: the compose check missed the admin flag when `command` was one string instead of a list, and missed a password inside a URL (`http://user:password@host`), because it only matched `password=` and `token:` style keys. This repeats #159 and #230.
+- Root cause: each check was written for the form in front of the builder, not for every form the value can take.
+- Prevention: tests: tests/test_functional_observability_compose_313.py::test_check_fails_on_admin_flag_in_string_form_command and test_check_fails_on_literal_password_in_a_url.
+
+## 2026-12-30 — Feature map said ok while the feature was changed (PR #355)
+- What happened: the feature doc was not updated with the change, a repeat of #308. The Telegram part of the finding is obsolete since #419 removed Telegram.
+- Root cause: no check ties a changed user-facing variable to its feature doc.
+- Prevention: open for the auditor. A test that every *_FILE variable appears in a feature doc would fail today on MLC_STATE_FILE, so none was added here.
+
+## 2026-12-30 — Direct key reads on parsed input had no missing-key test (PRs #334, #353)
+- What happened: scripts read required keys directly, so a missing key raised a KeyError or silently dropped a canary worker. The pending missing-key item from #262 was never done.
+- Root cause: the functional-test skill asked for a bad-row test, not one per key read.
+- Prevention: skill step 5d now requires a missing-key test per direct key read. Test: tests/test_functional_canary_check_352.py::test_scrape_list_without_a_usable_canary_worker_fails_before_the_bot (PR #353). The #334 KeyError path was later removed in #419.
+
+## 2026-12-30 — A resolved alert was sent as FIRING (PR #334)
+- What happened: the functional tester failed the Alertmanager Telegram route twice because a resolved alert of a host was reported as FIRING.
+- Root cause: the template looped over `.Alerts` instead of `.Alerts.Firing` and `.Alerts.Resolved`.
+- Prevention: test: tests/test_functional_observability_hub_webhook.py::test_resolving_one_alert_of_a_host_never_reports_it_as_firing. The Telegram route was removed in #419; this test covers its successor, the hub webhook.
+
+## 2026-12-30 — Fixtures were written from the builder's shape, not real producer output (PRs #337, #339, #344)
+- What happened: test samples matched what the builder expected, not what the real writer emits, so a reader could pass its test and fail on real data. #344 also failed later rounds: a `credentials_file` that was not mounted, no Alertmanager wiring, and a verify driver without a required variable.
+- Root cause: fixtures came from memory of the format, and the config was not checked against the container that reads it.
+- Prevention: skill step 5e now requires verbatim samples from a real run or the producer source. Tests: tests/test_functional_issue326_followup.py (#339), tests/test_token_export.py (#337), and for #344 tests/test_functional_observability_rules_315.py::test_every_file_prometheus_yml_reads_exists_in_the_compose_container and test_compose_prometheus_sends_alerts_to_the_compose_alertmanager.
+
+## 2026-12-30 — CI gate tested with a substring trigger and local refs (PRs #338, #340)
+- What happened: the feature-docs workflow test checked the text "labeled, unlabeled", which passes for any text containing it, and the rebase gate relied on local refs that a force push can change.
+- Root cause: tests checked text, not the parsed workflow, and assumed the local ref was current.
+- Prevention: test: tests/test_check_feature_docs.py now parses the workflow YAML and requires the labeled and unlabeled trigger types (#338). Test: tests/test_pr_gate_rebase.py::test_rebase_force_pushed_over_old_head_is_fetched_from_origin (#340).
+
+## 2026-12-30 — One hung or bad item hid the others in a loop (PRs #364, #384)
+- What happened: one item that hung or raised stopped the loop, so the items after it were never reported.
+- Root cause: the loop had no per-item guard and the blocking read had no deadline.
+- Prevention: test: tests/test_functional_heartbeat_queue_383.py::test_heartbeat_fires_when_the_queue_read_hangs. Skill steps 5h and 5s already require a hung-call and last-item case.
+
+## 2026-12-30 — Phone status words and pictures were not tested per state (PRs #382, #408, #441, #450)
+- What happened: the phone list showed a bright picture or a status word for a worker that was not running, and no test covered each state the data could take.
+- Root cause: tests checked one state, not every state the word or picture can show.
+- Prevention: skill step 5t now requires one test per state and that the word matches it. Test: tests/e2e/test_functional_phone_list_393.py::test_a_new_picture_of_a_worker_that_is_not_running_is_never_bright.
+
+## 2026-12-30 — Redirect leaked the hub secret on 301, 302, 303, 307 and 308 (PR #419)
+- What happened: a redirect to another host carried the secret, a repeat of #159.
+- Root cause: the sender followed redirects with its headers.
+- Prevention: test: tests/test_functional_phone_only_360.py parametrizes the redirect codes 301, 302, 303, 307 and 308 and checks the secret is never sent.
+
+## 2026-12-30 — PowerShell `[datetime]` cast compared instants as local time (PR #422)
+- What happened: `[datetime]` turned a `Z` time into local time, so in the repeated autumn hour in Warsaw a newer cancelled run was dropped and the merge gate read green.
+- Root cause: the script cast with `[datetime]`, whose compare ignores the offset.
+- Prevention: scripts/agents/ci-colour.ps1 casts both sides with `[datetimeoffset]`. Test: tests/test_functional_ci_colour_string_times.py::test_string_start_times_are_compared_as_instants. Skill step 5f now requires `[datetimeoffset]` and says `[datetime]` is not enough.
+
+## 2026-12-30 — Assertions checked only a non-zero exit or a FAIL word (PRs #445, #470)
+- What happened: tests proved that something failed, not which check failed. In #470 the refusal tests passed only because the port was already taken, not because the guard refused.
+- Root cause: the assertions did not name the cause, so any other failure satisfied them.
+- Prevention: skill step 5u now requires the specific check or reason. #445: tests/test_conformance_snapshot_ts.py and tests/test_functional_conformance_bot_clock_413.py assert the exact clock reason. #470: servers get port 0, and tests/test_functional_own_port_refusals_456.py proves each refusal test catches a guard that carries on.
+
+## 2026-12-30 — PowerShell limit parameter accepted 0 and -1 (PR #446)
+- What happened: a PowerShell refresh limit accepted 0 and -1, a repeat of the numeric-input case in 5q.
+- Root cause: the numeric gate was not tested for every bad value.
+- Prevention: test: tests/test_panel_refresh_limit_functional.py parametrizes nan, inf, 0, -1, 0.4 and 86401 and checks the server stops before it serves.
+
+## 2026-12-30 — CI and AI-run states were not all handled (PRs #451, #465)
+- What happened: AI jobs on an old commit could be rerun (#465); the cancelled-run gate and a time claim in #451 were not proven at first review.
+- Root cause: state handling was tested for the common case only.
+- Prevention: tests: tests/test_escalation_policy.py::test_running_ai_jobs_on_an_old_commit_are_never_rerun (#465) and tests/test_ci_test_shards.py::test_required_python_check_passes_only_when_every_shard_succeeded, which runs the gate for `cancelled` (#451). The measured times are in the #451 description.
+
+## 2026-12-30 — INFRA result could hide a FAIL from the tester (PR #453)
+- What happened: the functional tester could report INFRA where a real FAIL existed, so the FAIL was hidden. It was fixed in the same PR.
+- Root cause: the tester prompt did not say that INFRA never overrides a FAIL.
+- Prevention: test: tests/test_ci_token_fallback.py::test_tester_with_partial_evidence_never_passes_an_unchecked_criterion.
+
+## 2026-12-30 — Fault-simulation report missing when the agent call timed out (PR #348)
+- What happened: the first functional test of the fault simulation (issue #318) was a FAIL. The report was not always written: a 504 or a urllib timeout from the agent escaped as an unhandled error.
+- Root cause: the report writer did not cover the agent-call failure path, so the error ended the run before the report was written.
+- Prevention: tests: tests/test_functional_fault_sim_318.py::test_an_agent_timeout_on_a_fault_command_still_writes_the_report and test_an_agent_that_never_gives_a_usable_reply_still_writes_the_report.
+
+## 2026-12-30 — Needs-retro set only by screenshots posted as evidence (PR #428)
+- What happened: the row had needs_retro true with fix_rounds 0, blocking 0, functional_fail 0. The only trigger was one human comment (2026-12-29T14:12:45Z) posting 375x812 screenshots as evidence, not a correction. The functional tester's final verdict was PASS and the reviewer raised no BLOCKING finding.
+- Root cause: the needs_retro rule counts any human comment, including evidence.
+- Prevention: open for the auditor: decide whether evidence-only comments should count in scripts/ci/pr-metrics.py. No defect was found.
+
+## 2026-12-30 — Reviewer found three gaps in the task status labels (PR #443)
+- What happened: the independent reviewer found that the branch match was too strict and missed suffixed branches (claude/issue-6-fix), that in-progress and blocked labels could be swapped without a failure, and that labels were read only from the first 100 issues.
+- Root cause: the label test covered one label, one branch name and one page.
+- Prevention: tests: tests/test_functional_panel_task_state_443.py::test_blocked_wins_closed_wins_and_only_the_exact_branch_counts, test_suffixed_branch_counts_without_matching_another_number and test_labels_of_a_task_missing_from_the_open_page_reach_the_page.
+
 ## 2026-12-19 — Deploy check relaxed for no_bot, but the feature map still said status: ok (PR #308)
 - What happened: The reviewer approved, but the functional tester FAILed the "CLAUDE.md feature map" criterion: `verify/features/deploy.md` was not updated. `deploy-check` still said every host must report `status: ok`, and `deploy-stop-on-failure` did not describe the new "rollback exited N, so the new release stays installed" outcome. The code and tests were correct; the fix was documentation only (applied in this PR).
 - Root cause: The reviewer treated the missing feature-map update as non-blocking, and the builder did not honour its existing "Feature map updated" checklist item for each user-facing string or rule it changed. Nothing in CI reads the feature map against the code, so the gap only showed at the functional test.
@@ -47,9 +137,9 @@ Format:
 - Prevention: check added to skill functional-test (step 5o: wait on the stream event before asserting streamed state); pinned in tests/test_self_improvement_docs.py: test_functional_skill_covers_parity_and_socket_waits.
 
 ## 2026-12-10 — Percent-encoded token with lowercase hex leaked into the log (PR #230)
-- What happened: The tester FAILed the alert sender because `_redact` only matched the uppercase output of `quote`. A server that echoed `%3a` put the whole Telegram token into the log. The fix round made redaction match both hex cases. The regression test `test_lowercase_hex_encoded_real_format_token_is_redacted` now covers it.
+- What happened: The tester FAILed the alert sender because `_redact` only matched the uppercase output of `quote`. A server that echoed `%3a` put the whole Telegram token into the log. The fix round made redaction match both hex cases. The regression test `test_lowercase_hex_encoded_real_format_token_is_redacted` covered it until #419.
 - Root cause: Step 5m asked for "percent-encoded form" without naming the hex case, so the tests checked only the form that `quote` produces.
-- Prevention: test added (tests/test_functional_alert_redirects_224.py: test_lowercase_hex_encoded_real_format_token_is_redacted); check added to skill functional-test (step 5m now requires both hex cases); pinned in tests/test_self_improvement_docs.py: test_functional_skill_covers_parity_and_socket_waits.
+- Prevention: the test added then was removed with the Telegram sender in #419; check added to skill functional-test (step 5m now requires both hex cases); pinned in tests/test_self_improvement_docs.py: test_functional_skill_covers_parity_and_socket_waits.
 
 ## 2026-12-10 — Rebase onto main silently broke two E-STOP test premises (PR #233)
 - What happened: After the rebase onto main, the stream-down E-STOP test still closed the WS and expected a stale board, but main now retries `/state` on WS close, so the board stayed live. The "no controls" check also forbade the new E-STOP buttons. Both were fixed in a fix round (3b52a6d) after the rebased head had already been reviewed.
@@ -99,7 +189,7 @@ Format:
 ## 2026-12-08 — Review fallback counted as a blocking finding while agents could not run (PR #182)
 - What happened: Both the tester and the reviewer ended with no verdict (agent errors, under 1 s, $0), so the PR got a FUNCTIONAL-TEST INFRA and a REVIEW CHANGES-REQUESTED with no real finding. The metrics row counted it as one blocking finding. CI was green and two fix rounds were not needed (the builder made none).
 - Root cause: The no-verdict fallback was posted as CHANGES-REQUESTED, so a missing verdict looked like a defect in the metrics and the gate.
-- Prevention: check already in place from PR #201 (no-verdict is INFRA with one rerun, tested in test_merge_pr); the metrics collector should not count INFRA as a blocking finding, passed to the auditor as a follow-up.
+- Prevention: check already in place from PR #201 (no-verdict is INFRA with one rerun, tested in tests/test_merge_pr.py); the metrics collector should not count INFRA as a blocking finding, passed to the auditor as a follow-up.
 
 ## 2026-12-08 — Agent end-to-end test read state one tick late, so it needed a wait (PR #186)
 - What happened: `/state` read right after a command could return the previous tick's snapshot, so the verify reads needed a 0.5 s wait. The PR had one human comment and no blocking finding.

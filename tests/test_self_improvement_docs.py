@@ -162,9 +162,24 @@ def test_recorded_lessons_follow_format() -> None:
     for block in re.split(r"\n(?=## )", text):
         if not block.startswith("## "):
             continue
-        assert re.match(r"## \d{4}-\d{2}-\d{2} — .+\(PR #\d+\)", block), block
+        assert re.match(r"## \d{4}-\d{2}-\d{2} — .+\(PRs? #\d+(, #\d+)*\)", block), block
         for field in ("What happened:", "Root cause:", "Prevention:"):
             assert field in block, f"lesson missing {field}: {block[:60]}"
+
+
+def test_recorded_lessons_name_a_check() -> None:
+    text = LESSONS.read_text(encoding="utf-8").split("```", 2)[-1]
+    for block in re.split(r"\n(?=## )", text):
+        if not block.startswith("## "):
+            continue
+        prevention = next(line for line in block.splitlines() if line.startswith("- Prevention:"))
+        named = (
+            r"\btests/[\w/]+\.py\b|\bstep \d[a-z]?\b"
+            r"|\brule (?:added|proposed)\b|open for the auditor"
+        )
+        assert re.search(named, prevention, re.I), block[:60]
+        for path in re.findall(r"\btests/[\w/]+\.py\b", prevention):
+            assert (ROOT / path).is_file(), f"{path} does not exist: {block[:60]}"
 
 
 # --- Metrics -------------------------------------------------------------------
@@ -245,11 +260,19 @@ def test_every_signal_handler_has_a_sigterm_test() -> None:
 def _skill_step(label: str) -> str:
     text = _skill_text("functional-test")
     assert f"\n{label}." in text, f"functional-test skill lost step {label}"
-    return text.split(f"\n{label}.")[1].split("\n6.")[0]
+    return re.split(r"\n(?:5[a-z]|6)\.", text.split(f"\n{label}.")[1])[0]
+
+
+def test_functional_skill_pins_missing_key_verbatim_and_powershell_time_rules() -> None:
+    assert "missing-key test" in _skill_step("5d")
+    assert "verbatim" in _skill_step("5e")
+    step_5f = " ".join(_skill_step("5f").split())
+    assert "cast both sides with `[datetimeoffset]`" in step_5f
+    assert "`[datetime]` is not enough" in step_5f
 
 
 def test_functional_skill_step_anchors_fail_readably() -> None:
-    for label in ("5g", "5h", "5k", "5l", "5m", "5n", "5o", "5p"):
+    for label in ("5g", "5h", "5k", "5l", "5m", "5n", "5o", "5p", "5t", "5u"):
         assert _skill_step(label).strip(), f"step {label} is empty"
 
 
@@ -287,22 +310,27 @@ def test_functional_skill_covers_numeric_inputs_and_retry_state() -> None:
 
 
 def test_functional_skill_covers_any_item_in_a_set() -> None:
-    step = _skill_text("functional-test").split("\n5s.")[1].split("\n6.")[0]
+    step = _skill_step("5s")
     for need in ("any", "every", "last item", "before each action", "FAIL"):
         assert need in step, f"step 5s lost {need!r}"
 
 
 def test_functional_skill_covers_control_layer_stop_holes() -> None:
-    step = _skill_text("functional-test").split("\n5g.")[1].split("\n6.")[0]
+    step = _skill_step("5g")
     for need in ("raise", "`X`", "mid-tick", "new process", "held", "FAIL"):
         assert need in step
 
 
 def test_functional_skill_covers_hanging_io_state_reads_and_model_choice() -> None:
-    step = _skill_text("functional-test").split("\n5h.")[1].split("\n6.")[0]
-    needs = ("hang", "estop", "fixed sleep", "deadline", "safety-critical", "firmware", "downgrade")
-    for need in needs:
-        assert need in step
+    needs = {
+        "5h": ("hang", "estop"),
+        "5i": ("fixed sleep", "deadline"),
+        "5j": ("safety-critical", "firmware", "downgrade"),
+    }
+    for label, words in needs.items():
+        step = _skill_step(label)
+        for need in words:
+            assert need in step, f"step {label} lost {need!r}"
 
 
 def _tester_prompts() -> list[str]:
