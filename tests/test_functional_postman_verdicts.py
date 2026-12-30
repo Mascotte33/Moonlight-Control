@@ -291,7 +291,7 @@ def test_ai_runs_done_without_a_verdict_stall_at_once(stack):
     p["commits"] = [
         human("r1", at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 600)))
     ]
-    (data / "ai-runs.json").write_text('[{"status": "completed"}]')
+    (data / "ai-runs.json").write_text('[{"status": "completed", "displayTitle": "Run r1"}]')
     run([p])
     assert (data / "rerun.txt").read_text().split() == ["7"]
     assert [m.split(" | ")[2] for m in inbox()] == ["STALLED"]

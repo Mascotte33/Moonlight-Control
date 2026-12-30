@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -370,7 +371,7 @@ def test_ai_runs_done_without_verdict_rerun_ci_and_stall():
         pr(head_at=YOUNG), facts={"aiRuns": [{"status": "completed"}, {"status": "completed"}]}
     )
     assert dos(actions) == ["rerun-ci", "message"]
-    assert actions[1]["reason"] == "CI green but no verdict 30 min after the head, CI rerun"
+    assert actions[1]["reason"] == "CI green but no verdict, CI rerun"
     assert changes == {"rerunHead": "h1"}
 
 
@@ -381,9 +382,43 @@ def test_ai_runs_still_going_wait():
 
 
 def test_old_head_without_verdict_stalls_once_per_head():
-    _, actions, _ = decide(pr())
-    assert dos(actions) == ["rerun-ci", "message"]
+    changes, actions, _ = decide(pr(), facts={"aiRuns": []})
+    assert dos(actions) == ["rerun-ci", "message"] and changes == {"rerunHead": "h1"}
     assert decide(pr(), state={"rung": 0, "rerunHead": "h1"}) == ({}, [], None)
+
+
+def green_at(seconds_ago, head_at=OLD, **kwargs):
+    view = pr(head_at=head_at, **kwargs)
+    done = datetime.fromtimestamp(NOW - seconds_ago, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    view["checks"][0]["completedAt"] = done
+    return view
+
+
+@pytest.mark.parametrize("status", ["queued", "in_progress", "waiting", "pending", "unknown"])
+@pytest.mark.parametrize("green_for", [30, 3600])
+def test_running_ai_jobs_on_an_old_commit_are_never_rerun(status, green_for):
+    view = green_at(green_for, head_at=NOW - 7200)
+    assert decide(view) == ({}, [], "aiRuns")
+    facts = {"aiRuns": [{"status": "completed"}, {"status": status}]}
+    stalls = status == "unknown" and green_for > 1800
+    changes, actions, need = decide(view, facts=facts)
+    assert need is None and dos(actions) == (["message"] if stalls else [])
+    assert changes == ({"unknownHead": "h1"} if stalls else {})
+
+
+@pytest.mark.parametrize("runs", [[], [{"status": "completed"}]], ids=["none", "one-done"])
+def test_wait_for_a_missing_verdict_counts_from_ci_green(runs):
+    facts = {"aiRuns": runs}
+    assert decide(green_at(1700, head_at=NOW - 7200), facts=facts) == ({}, [], None)
+    changes, actions, _ = decide(green_at(1900, head_at=NOW - 7200), facts=facts)
+    assert dos(actions) == ["rerun-ci", "message"] and changes == {"rerunHead": "h1"}
+
+
+def test_ci_green_time_is_the_newest_ci_job():
+    view = green_at(3600)
+    view["checks"].append(green_at(60)["checks"][0])
+    view["checks"].append({**green_at(3600)["checks"][0], "workflowName": "Feature docs"})
+    assert decide(view, facts={"aiRuns": []}) == ({}, [], None)
 
 
 def test_no_ci_on_an_old_head_stalls_once():
@@ -427,7 +462,7 @@ def test_infra_verdict_reruns_the_tester_then_stalls_after_30_min():
 )
 def test_review_infra_reruns_once_then_stalls_without_a_builder(test, rerun, who):
     view = pr(review="INFRA", test=test)
-    changes, actions, _ = decide(view, facts={"behind": "0"})
+    changes, actions, _ = decide(view, facts={"behind": "0", "aiRuns": []})
     assert dos(actions) == [rerun] and changes == {"infraHead": "h1", "infraAt": NOW}
     state = {"rung": 0, "infraHead": "h1", "infraAt": NOW - 1700}
     assert decide(view, state=state, facts={"behind": "0"}) == ({}, [], None)
@@ -437,6 +472,35 @@ def test_review_infra_reruns_once_then_stalls_without_a_builder(test, rerun, who
     assert actions[0]["reason"] == f"{who} rerun gave no verdict 30 min later"
     state["rerunHead"] = "h1"
     assert decide(view, state=state, facts={"behind": "0"}) == ({}, [], None)
+
+
+@pytest.mark.parametrize(
+    "review,test,rerun",
+    [("INFRA", None, "rerun-ci"), (None, "INFRA", "rerun-tester")],
+    ids=["tester-running", "reviewer-running"],
+)
+def test_infra_rerun_waits_for_the_other_ai_job(review, test, rerun):
+    view = pr(review=review, test=test)
+    assert decide(view) == ({}, [], "aiRuns")
+    for status in ("queued", "in_progress", "unknown"):
+        runs = [{"status": "completed"}, {"status": status}]
+        changes, actions, need = decide(view, facts={"aiRuns": runs})
+        assert "infraAt" not in changes and "rerun-ci" not in dos(actions) and need is None
+        assert "rerun-tester" not in dos(actions)
+    done = {"aiRuns": [{"status": "completed"}, {"status": "completed"}]}
+    changes, actions, _ = decide(view, facts=done)
+    assert dos(actions) == [rerun] and changes == {"infraHead": "h1", "infraAt": NOW}
+
+
+@pytest.mark.parametrize("review", [None, "INFRA"], ids=["no-verdict", "infra"])
+def test_unlisted_ai_runs_stall_once_30_min_after_ci_green(review):
+    view = green_at(1900, review=review)
+    facts = {"aiRuns": [{"status": "unknown"}, {"status": "unknown"}]}
+    changes, actions, _ = decide(view, facts=facts)
+    assert dos(actions) == ["message"] and changes == {"unknownHead": "h1"}
+    assert actions[0]["result"] == "STALLED"
+    assert decide(view, state={"rung": 0, "unknownHead": "h1"}, facts=facts) == ({}, [], None)
+    assert decide(green_at(1700, review=review), facts=facts) == ({}, [], None)
 
 
 def test_review_infra_beside_a_failed_test_still_climbs_for_the_failure():
