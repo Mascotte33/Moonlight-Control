@@ -28,7 +28,6 @@ Preconditions:
 - **Ping and release.** Run `mlc-verify serial firmware P "D shift+w" X Q`. Replies in order:
   `PONG`, `OK`, `OK`, `ERR`.
 - **Bad mouse range.** Run `mlc-verify serial firmware-range "M 4001 0" "A -1 0"`. Both `ERR`.
-
 - **Confirmed stop is in the log.** Run `mlc-verify cmd stop stop-log`, then at once
   `grep -c "X -> OK" /tmp/mlc-verify/<run_id>/firmware.log`. At least 1. The slow-log case is in
   `tests/test_fake_arduino.py`.
