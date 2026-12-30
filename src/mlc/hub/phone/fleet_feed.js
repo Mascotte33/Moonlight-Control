@@ -4,11 +4,12 @@ function fleetFeed({ render, refused }) {
   const TIMEOUT_MS = 8000;
   const PAUSE_MS = 2000;
   let generation = 0;
-  let view = { rows: [], receivedAt: null, problem: null };
+  let view = { rows: [], askedAt: null, receivedAt: null, problem: null };
 
   const show = () => render(view, Date.now());
 
   async function poll(mine) {
+    const askedAt = performance.now();
     const reply = await agentRequest("/api/fleet", {
       timeoutMs: TIMEOUT_MS,
       read: (r) => r.json().catch(() => null),
@@ -16,12 +17,12 @@ function fleetFeed({ render, refused }) {
     if (mine !== generation) return;
     if (reply.status === 401) {
       generation += 1;
-      view = { rows: [], receivedAt: null, problem: null };
+      view = { rows: [], askedAt: null, receivedAt: null, problem: null };
       refused();
       return;
     }
     const rows = reply.status === 200 && reply.body && reply.body.workers;
-    if (Array.isArray(rows)) view = { rows, receivedAt: Date.now(), problem: null };
+    if (Array.isArray(rows)) view = { rows, askedAt, receivedAt: Date.now(), problem: null };
     else if (reply.error === "timeout") view = { ...view, problem: "the hub does not answer" };
     else if (reply.error) view = { ...view, problem: "the hub is unreachable" };
     else view = { ...view, problem: `bad reply from the hub (${reply.status})` };
@@ -36,12 +37,12 @@ function fleetFeed({ render, refused }) {
 
   return {
     start() {
-      view = { rows: [], receivedAt: null, problem: null };
+      view = { rows: [], askedAt: null, receivedAt: null, problem: null };
       poll(++generation);
     },
     stop() {
       generation += 1;
-      view = { rows: [], receivedAt: null, problem: null };
+      view = { rows: [], askedAt: null, receivedAt: null, problem: null };
     },
   };
 }

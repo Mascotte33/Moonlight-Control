@@ -5,6 +5,7 @@ import signal
 import time
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from itertools import pairwise
 
 import httpx
@@ -15,6 +16,7 @@ from e2e.test_dashboard_estop import bot_state, released, wait_released
 from e2e.test_dashboard_panels import png
 from e2e.tls_proxy import https_front
 from own_port import closed_port, start_on_own_port
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect, sync_playwright
 
 WAIT_MS = 15_000
@@ -519,6 +521,22 @@ def tick(page, seconds):
     for _ in range(seconds):
         page.clock.run_for(1000)
         page.wait_for_timeout(30)
+
+
+def freeze_clock(page):
+    now = page.evaluate("Date.now()")
+    page.clock.pause_at(datetime.fromtimestamp(now / 1000 + 5, UTC))
+
+
+def tick_until_shown(page, line, seconds):
+    for _ in range(seconds):
+        page.clock.run_for(1000)
+        try:
+            line.wait_for(timeout=1000)
+            return
+        except PlaywrightTimeoutError:
+            continue
+    expect(line).to_be_visible()
 
 
 def asked(page, name=None):

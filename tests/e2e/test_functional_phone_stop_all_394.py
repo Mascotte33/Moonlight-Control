@@ -82,7 +82,7 @@ def test_a_hub_killed_after_the_list_loaded_fails_every_worker(bots, tmp_path, p
 
 @WITHOUT_SW
 def test_a_retry_that_fails_again_for_the_last_worker_stays_failed(phone_hub, phone_page):  # noqa: F811
-    open_list(phone_page, phone_hub, [worker_row(name) for name in "abc"])
+    open_list(phone_page, phone_hub, [worker_row(name, bot_state="stopped") for name in "abc"])
     broken = {"b", "c"}
     answer_commands(
         phone_page, lambda route: route.fulfill(json={"ok": worker_in(route) not in broken})
@@ -102,7 +102,7 @@ def test_a_retry_that_fails_again_for_the_last_worker_stays_failed(phone_hub, ph
 
 @WITHOUT_SW
 def test_the_next_tap_follows_the_newest_worker_list(phone_hub, phone_page):  # noqa: F811
-    rows = [worker_row("a"), worker_row("removed")]
+    rows = [worker_row("a", bot_state="stopped"), worker_row("removed", bot_state="stopped")]
     open_list(phone_page, phone_hub, rows)
     answer_commands(phone_page, lambda route: route.fulfill(json={"ok": True}))
     phone_page.tap("#stop-all")
