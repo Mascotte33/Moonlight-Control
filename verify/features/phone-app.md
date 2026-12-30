@@ -24,7 +24,10 @@ never sends game input and has no `live_mode` switch and no resume.
 - `phone-stop-all`: a round red "Stop all" button beside that menu. One tap, with no question, sends `estop` to
   every configured worker in parallel, also stale and unreachable ones; each bot releases all inputs (firmware `X`).
   A panel above the menu lists each worker as waiting, stopped, or FAILED with the reason. "Retry failed" sends
-  only to the failed ones. "All stopped" appears only when every worker confirmed. A tap before the list has
+  only to the failed ones. "All stopped" appears only when every worker confirmed. When a later fleet answer shows
+  a stopped worker starting or running again, or lists a worker that was sent no stop, the panel turns red, says
+  "NOT ALL STOPPED" and names it until the next "Stop all" tap; a state from before the stop changes nothing,
+  failed and waiting results stay, and nothing is sent without a tap. A tap before the list has
   loaded says "not sent yet" and is sent once the list arrives; if the hub does not answer it says FAILED and is
   still sent when the hub answers, while the page stays open. When the token is refused or forgotten, the token
   screen says what was not sent or not confirmed. If the script did not load, the button is off and the panel says so.
@@ -68,7 +71,7 @@ Preconditions:
   below; the run directory has no X display, so `mlc-verify phone` shows "No picture" on its cards.
 - **Look A: every state in words, contrast, touch targets, dimmed picture, safe area, last log line.**
   `uv run pytest -q tests/e2e/test_phone_worker_look_a.py`.
-- **Stop all: two bots, one worker down, eight hanging, early tap, refused token, retry.**
+- **Stop all: two bots, one worker down, eight hanging, early tap, refused token, retry, a worker running again or newly listed.**
   `uv run pytest -q tests/e2e/test_phone_stop_all.py`.
 - **HTTPS, stop, pause, stale, hub gone, early E-STOP tap, each E-STOP script missing.** `uv run pytest -q tests/e2e/test_phone_app.py`.
 

@@ -276,7 +276,7 @@ def test_forgetting_the_token_names_the_workers_not_confirmed(phone_hub, phone_p
     ids=["refused", "empty", "not-json", "504", "401"],
 )
 def test_one_unconfirmed_last_worker_is_never_all_stopped(phone_hub, phone_page, reply, text):  # noqa: F811
-    open_list(phone_page, phone_hub, [worker_row(name) for name in "abc"])
+    open_list(phone_page, phone_hub, [worker_row(name, bot_state="stopped") for name in "abc"])
     answer_commands(
         phone_page,
         lambda route: route.fulfill(
@@ -300,7 +300,7 @@ def test_stale_and_unreachable_workers_are_sent_too_after_the_answering_ones(
         worker_row("dead", status="unreachable", error="gone"),
         worker_row("silent", status="stale", error="no answer"),
         worker_row("old", state_age_s=900),
-        worker_row("fine"),
+        worker_row("fine", bot_state="stopped"),
     ]
     open_list(phone_page, phone_hub, rows)
     sent = []
@@ -394,3 +394,139 @@ def test_twenty_results_fit_and_leave_the_button_in_reach(phone_hub, phone_page)
     assert button["y"] == pill["y"]
     assert button["y"] + button["height"] <= 812
     assert phone_page.locator("#stop-retry").bounding_box()["y"] >= 0
+
+
+def resume(bot):
+    reply = httpx.post(
+        f"{bot.url}/command",
+        json={"cmd": "resume"},
+        headers={"Authorization": f"Bearer {bot.token}"},
+    )
+    assert reply.json()["ok"] is True
+
+
+def stop_all_confirmed(page):
+    answer_commands(page, lambda route: route.fulfill(json={"ok": True}))
+    page.tap("#stop-all")
+    expect_outcome(page, "confirmed")
+    expect(status(page)).to_contain_text("All stopped")
+
+
+def expect_not_all_stopped(page, stopped):
+    expect_outcome(page, "failed")
+    expect(status(page)).to_contain_text(f"NOT ALL STOPPED: {stopped} stopped")
+    expect(status(page)).not_to_contain_text("All stopped")
+    expect(page.locator("#stop-retry")).to_be_hidden()
+
+
+def test_a_real_bot_that_runs_again_ends_all_stopped(bots, tmp_path, phone_page):  # noqa: F811
+    with fleet(bots, {}, tmp_path) as phone:
+        connect(phone_page, phone, 2)
+        posts = count_posts(phone_page)
+        phone_page.tap("#stop-all")
+        expect_outcome(phone_page, "confirmed")
+        for index in range(2):
+            expect(card(phone_page, index)).to_have_attribute(
+                "data-kind", "stopped", timeout=WAIT_MS
+            )
+        expect_outcome(phone_page, "confirmed")
+        resume(bots[1])
+        expect(lines(phone_page, "active")).to_contain_text(
+            f"{NAMES[1]}: running again", timeout=WAIT_MS
+        )
+        expect_not_all_stopped(phone_page, "1 of 2")
+        expect(lines(phone_page, "stopped")).to_have_text([f"{NAMES[0]}: stopped"])
+        assert ordered(posts) == sorted(NAMES)
+        assert_fits(phone_page)
+        before = len(released(bots[1]))
+        phone_page.tap("#stop-all")
+        expect_outcome(phone_page, "confirmed")
+        wait_released(bots[1], before + 1)
+        assert ordered(posts) == sorted(NAMES * 2)
+
+
+@WITHOUT_SW
+@pytest.mark.parametrize("state", ["running", "starting"])
+def test_running_again_stays_named_until_the_next_tap(phone_hub, phone_page, state):  # noqa: F811
+    rows = [worker_row(name, bot_state="stopped") for name in "abc"]
+    open_list(phone_page, phone_hub, rows)
+    posts = count_posts(phone_page)
+    stop_all_confirmed(phone_page)
+    tick(phone_page, 5)
+    expect_outcome(phone_page, "confirmed")
+    rows[2] = worker_row("c", bot_state=state)
+    tick(phone_page, 5)
+    expect(lines(phone_page, "active")).to_contain_text(f"c: {state} again")
+    expect_not_all_stopped(phone_page, "2 of 3")
+    rows[2] = worker_row("c", status="unreachable", bot_state=None, state_age_s=None)
+    tick(phone_page, 5)
+    expect(lines(phone_page, "active")).to_contain_text(f"c: {state} again")
+    assert ordered(posts) == ["a", "b", "c"]
+    phone_page.tap("#stop-all")
+    expect_outcome(phone_page, "confirmed")
+    assert ordered(posts) == ["a", "a", "b", "b", "c", "c"]
+
+
+@WITHOUT_SW
+def test_a_worker_listed_after_the_stop_is_named_as_not_sent(phone_hub, phone_page):  # noqa: F811
+    rows = [worker_row("a", bot_state="stopped")]
+    open_list(phone_page, phone_hub, rows)
+    posts = count_posts(phone_page)
+    stop_all_confirmed(phone_page)
+    rows.append(worker_row("new", status="unreachable", bot_state=None, state_age_s=None))
+    tick(phone_page, 5)
+    expect(lines(phone_page, "unsent")).to_have_text(["new: no stop was sent"])
+    expect_not_all_stopped(phone_page, "1 of 2")
+    assert ordered(posts) == ["a"]
+    phone_page.tap("#stop-all")
+    expect_outcome(phone_page, "confirmed")
+    assert ordered(posts) == ["a", "a", "new"]
+
+
+@WITHOUT_SW
+def test_an_answer_from_before_the_stop_does_not_change_the_result(phone_hub, phone_page):  # noqa: F811
+    rows = [worker_row("a"), worker_row("b")]
+    open_list(phone_page, phone_hub, rows)
+    held = []
+    phone_page.route("**/api/fleet", lambda route: held.append(route))
+    tick(phone_page, 4)
+    assert len(held) == 1
+    stop_all_confirmed(phone_page)
+    tick(phone_page, 2)
+    held[0].fulfill(json={"workers": rows})
+    tick(phone_page, 4)
+    assert len(held) == 2
+    expect_outcome(phone_page, "confirmed")
+    held[1].fulfill(json={"workers": [worker_row(name, state_age_s=60) for name in "ab"]})
+    tick(phone_page, 4)
+    assert len(held) == 3
+    expect_outcome(phone_page, "confirmed")
+    held[2].fulfill(json={"workers": rows})
+    expect(lines(phone_page, "active")).to_have_count(2)
+    expect_not_all_stopped(phone_page, "0 of 2")
+
+
+@WITHOUT_SW
+def test_failed_and_waiting_results_stay_when_the_workers_run(phone_hub, phone_page):  # noqa: F811
+    rows = [worker_row(name) for name in ["again", "waits", "fails"]]
+    open_list(phone_page, phone_hub, rows)
+
+    def answer(route):
+        if worker_in(route) != "waits":
+            route.fulfill(json={"ok": worker_in(route) == "again"})
+
+    answer_commands(phone_page, answer)
+    phone_page.tap("#stop-all")
+    expect(lines(phone_page, "failed")).to_have_count(1)
+    rows.append(worker_row("new"))
+    tick(phone_page, 3)
+    expect(lines(phone_page, "active")).to_contain_text("again: running again")
+    expect(lines(phone_page, "unsent")).to_have_text(["new: no stop was sent"])
+    expect(lines(phone_page, "sending")).to_have_text(["waits: waiting"])
+    expect(lines(phone_page, "failed")).to_have_text(["fails: FAILED, refused by the bot"])
+    expect(status(phone_page)).to_have_text("STOP ALL FAILED for 1: 0 of 4 stopped, waiting for 1")
+    tick(phone_page, 5)
+    expect(lines(phone_page, "failed")).to_have_text(
+        ["waits: FAILED, no answer in time", "fails: FAILED, refused by the bot"]
+    )
+    expect(phone_page.locator("#stop-retry")).to_have_text("Retry failed (2)")
