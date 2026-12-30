@@ -27,14 +27,36 @@ def fill_agents(row, token_rows):
         row["agent_runs"] = run_count(agents)
 
 
+def parse(line):
+    try:
+        return json.loads(line)
+    except ValueError:
+        return None
+
+
+def pr_of(row):
+    return row.get("pr") if isinstance(row, dict) and isinstance(row.get("pr"), int) else None
+
+
+def recorded(text):
+    return {pr_of(parse(line)) for line in text.splitlines()} - {None}
+
+
+def append_missing(text, new_text):
+    seen = recorded(text)
+    lines = text.splitlines()
+    for line in new_text.splitlines():
+        pr = pr_of(parse(line))
+        if pr is not None and pr not in seen:
+            seen.add(pr)
+            lines.append(line)
+    return "".join(f"{line}\n" for line in lines)
+
+
 def backfill(text, token_rows=()):
     lines = []
     for line in text.splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            lines.append(line)
-            continue
+        row = parse(line)
         if isinstance(row, dict):
             before = dict(row)
             if row.get("merged_at"):
@@ -49,6 +71,9 @@ def backfill(text, token_rows=()):
 if __name__ == "__main__":
     path = Path(sys.argv[1])
     tokens = Path(sys.argv[2]).read_text(encoding="utf-8") if len(sys.argv) > 2 else ""
-    if path.exists():
-        text = path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    for new in map(Path, sys.argv[3:]):
+        if new.exists():
+            text = append_missing(text, new.read_text(encoding="utf-8"))
+    if text:
         path.write_text(backfill(text, costs.read_token_rows(tokens)), encoding="utf-8")

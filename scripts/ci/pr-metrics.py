@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -27,6 +28,10 @@ costs = load_sibling("agent-costs")
 rounds = load_sibling("pr-fix-rounds")
 classify = load_sibling("finding-class").classify
 agent_runs = load_sibling("pr-agent-runs")
+recorded = load_sibling("metrics-backfill").recorded
+
+CATCH_UP_DAYS = 14
+GH_TIMEOUT_S = 120
 
 BLOCKING_HEADER = re.compile(r"^\s*(?:#+\s*)?\**BLOCKING\b")
 INLINE_ITEM = re.compile(
@@ -44,6 +49,7 @@ def gh(path: str) -> list:
         check=True,
         capture_output=True,
         text=True,
+        timeout=GH_TIMEOUT_S,
     )
     return json.loads(out.stdout)
 
@@ -163,19 +169,49 @@ def summarize(
     return row
 
 
-def main(pr: str, tokens_path: str | None = None) -> None:
-    repo = os.environ["GITHUB_REPOSITORY"]
+def read_tokens(path: str | None) -> list:
+    text = Path(path).read_text(encoding="utf-8") if path else ""
+    return costs.read_token_rows(text)
+
+
+def build_row(repo: str, pr: str, token_rows: list) -> dict:
     info = gh(f"repos/{repo}/pulls/{pr}")[0]
     runs = flatten(gh(f"repos/{repo}/actions/runs?branch={info['head']['ref']}"), "workflow_runs")
     runs += fetch_workflow_runs(repo, info.get("created_at"))
     comments = flatten(gh(f"repos/{repo}/issues/{pr}/comments"))
     number = link.issue_number(info)
     issue = fetch_issue(repo, number)
-    text = Path(tokens_path).read_text(encoding="utf-8") if tokens_path else ""
-    token_rows = costs.read_token_rows(text)
     commits = fetch_commits(repo, pr)
-    print(json.dumps(summarize(info, runs, comments, issue, token_rows, commits)))
+    return summarize(info, runs, comments, issue, token_rows, commits)
+
+
+def merged_since(repo: str, since: str) -> list:
+    query = f"repo:{repo}+is:pr+is:merged+merged:%3E%3D{since}"
+    found = flatten(gh(f"search/issues?q={query}&per_page=100"), "items")
+    return sorted({item["number"] for item in found if isinstance(item.get("number"), int)})
+
+
+def missing(metrics_path: str, tokens_path: str, current: str) -> None:
+    repo = os.environ["GITHUB_REPOSITORY"]
+    have = recorded(Path(metrics_path).read_text(encoding="utf-8")) | {int(current)}
+    token_rows = read_tokens(tokens_path)
+    since = (datetime.now(UTC) - timedelta(days=CATCH_UP_DAYS)).date().isoformat()
+    for pr in merged_since(repo, since):
+        if pr in have:
+            continue
+        try:
+            print(json.dumps(build_row(repo, str(pr), token_rows)), flush=True)
+        except Exception as error:  # noqa: BLE001 one unreadable PR must not hide the others
+            print(f"::warning::no metrics row for PR #{pr}: {error!r}", file=sys.stderr)
+
+
+def main(pr: str, tokens_path: str | None = None) -> None:
+    repo = os.environ["GITHUB_REPOSITORY"]
+    print(json.dumps(build_row(repo, pr, read_tokens(tokens_path))))
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    if sys.argv[1] == "--missing":
+        missing(*sys.argv[2:5])
+    else:
+        main(*sys.argv[1:3])

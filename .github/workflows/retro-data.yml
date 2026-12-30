@@ -17,17 +17,31 @@ jobs:
       - run: |
           git fetch origin agent-data || true
           git show origin/agent-data:tokens.jsonl > /tmp/tokens.jsonl 2>/dev/null || : > /tmp/tokens.jsonl
+          git show origin/agent-data:metrics.jsonl > /tmp/metrics.jsonl 2>/dev/null || : > /tmp/metrics.jsonl
       - run: python3 scripts/ci/pr-metrics.py "${{ github.event.pull_request.number }}" /tmp/tokens.jsonl > /tmp/row.json
       - run: |
+          python3 scripts/ci/pr-metrics.py --missing /tmp/metrics.jsonl /tmp/tokens.jsonl "${{ github.event.pull_request.number }}" > /tmp/missing.jsonl \
+            || echo "::warning::could not add all missing metrics rows"
+      - run: |
           cp scripts/ci/metrics-backfill.py scripts/ci/phase.py scripts/ci/agent-costs.py /tmp/
-          git fetch origin agent-data || true
-          if git show-ref --quiet refs/remotes/origin/agent-data; then
-            git checkout -B agent-data origin/agent-data
-          else
-            git checkout --orphan agent-data && git rm -rfq .
-          fi
-          python3 /tmp/metrics-backfill.py metrics.jsonl /tmp/tokens.jsonl
-          cat /tmp/row.json >> metrics.jsonl
-          git add metrics.jsonl
-          git -c user.name="retro-data" -c user.email="actions@users.noreply.github.com" commit -qm "metrics: PR #${{ github.event.pull_request.number }}"
-          git push origin agent-data
+          add_rows() {
+            git fetch -q origin agent-data || true
+            if git show-ref --quiet refs/remotes/origin/agent-data; then
+              git checkout -qfB agent-data origin/agent-data
+            else
+              git checkout -qf --detach && { git branch -qD agent-data 2>/dev/null || true; } &&
+                git checkout -q --orphan agent-data && git rm -rfq .
+            fi &&
+            python3 /tmp/metrics-backfill.py metrics.jsonl /tmp/tokens.jsonl /tmp/row.json /tmp/missing.jsonl &&
+            git add metrics.jsonl &&
+            { git diff --cached --quiet || {
+              git -c user.name="retro-data" -c user.email="actions@users.noreply.github.com" commit -qm "metrics: PR #${{ github.event.pull_request.number }}" &&
+              git push -q origin agent-data
+            }; }
+          }
+          for attempt in 1 2 3; do
+            if add_rows; then exit 0; fi
+            echo "::warning::agent-data push attempt $attempt of 3 failed"
+            sleep "$attempt"
+          done
+          exit 1
