@@ -2,6 +2,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -93,7 +94,10 @@ def test_a_failing_check_leaves_no_real_panel_server(request, tmp_path, monkeypa
     seen = []
 
     def fail(pid, port):
-        command = Path(f"/proc/{pid}/cmdline").read_bytes()
+        deadline = time.monotonic() + 5
+        while not (command := Path(f"/proc/{pid}/cmdline").read_bytes()):
+            assert time.monotonic() < deadline, "the started server has no command line"
+            time.sleep(0.01)
         assert b"serve-panel.ps1" in command
         seen.append(pid)
         raise FileNotFoundError("/proc/net/tcp")
