@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "ci" / "check-feature-docs.py"
 spec = importlib.util.spec_from_file_location("check_feature_docs", SCRIPT)
@@ -100,5 +101,7 @@ def test_cli_exit_codes(tmp_path):
 
 
 def test_feature_docs_workflow_reruns_on_label_change():
-    text = (SCRIPT.parents[2] / ".github/workflows/feature-docs.yml").read_text()
-    assert "labeled, unlabeled" in text
+    text = (SCRIPT.parents[2] / ".github/workflows/feature-docs.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+    triggers = workflow.get("on", workflow.get(True))["pull_request"]["types"]
+    assert {"labeled", "unlabeled"} <= set(triggers)

@@ -11,6 +11,91 @@ Format:
 - Prevention: <rule added to CLAUDE.md | check added to skill X | test added>
 ```
 
+## 2026-12-30 — Lesson headings with several PRs were not checked by the format test (PR #310)
+- What happened: the lesson-format test accepted only one PR number, so a lesson covering several PRs could not pass it.
+- Root cause: the test regex was written for the single-PR form only.
+- Prevention: test added: test_recorded_lessons_follow_format accepts `(PR #n)` and `(PRs #a, #b)`; test_recorded_lessons_name_a_check requires each Prevention line to name a test, check, rule, skill or the auditor.
+
+## 2026-12-30 — Secret checks matched one literal form of the credential (PRs #332)
+- What happened: secret checks covered one spelling (a plain URL or a string command), not a userinfo URL or other forms, so a credential in another form would not be caught. This repeats #159 and #230.
+- Root cause: each check was written for the case in front of the builder, not for every form the secret can take.
+- Prevention: existing tests cover the cases: tests/test_functional_observability_compose_313.py (userinfo URL) and tests/test_observability_compose.py (credential URL). Rule 5m already requires percent-encoded and redirect cases.
+
+## 2026-12-30 — Feature map said ok while the feature was changed (PR #355)
+- What happened: the feature doc was not updated with the change, a repeat of #308. The Telegram part of the finding is obsolete since #419 removed Telegram.
+- Root cause: no check ties a changed user-facing variable to its feature doc.
+- Prevention: open for the auditor. A test that every *_FILE variable appears in a feature doc would fail today on MLC_STATE_FILE, so none was added here.
+
+## 2026-12-30 — Direct key reads on parsed input had no missing-key test (PRs #334, #353)
+- What happened: scripts read required keys directly, so a missing key raised a KeyError or silently dropped a canary worker. The pending missing-key item from #262 was never done.
+- Root cause: the functional-test skill asked for a bad-row test, not one per key read.
+- Prevention: skill step 5d now requires a missing-key test per direct key read. Test: tests/test_functional_canary_check_352.py::test_scrape_list_without_a_usable_canary_worker_fails_before_the_bot (PR #353). The #334 KeyError path was later removed in #419.
+
+## 2026-12-30 — Fixtures were written from the builder's shape, not real producer output (PRs #337, #339, #344)
+- What happened: test samples matched what the builder expected, not what the real writer emits, so a reader could pass its test and fail on real data. For #344, the metric names were not cross-checked against what is exported.
+- Root cause: fixtures came from memory of the format.
+- Prevention: skill step 5e now requires verbatim samples from a real run or the producer source. Existing tests: tests/test_functional_issue326_followup.py (verbatim shape, #339) and tests/test_token_export.py (#337). #344's metric names are now exported from src/mlc/agent/metrics.py; no cross-check test was added.
+
+## 2026-12-30 — CI gate tested with a substring trigger and local refs (PRs #338, #340)
+- What happened: the feature-docs workflow test checked the text "labeled, unlabeled", which passes for any text containing it, and the rebase gate relied on local refs that a force push can change.
+- Root cause: tests checked text, not the parsed workflow, and assumed the local ref was current.
+- Prevention: test: tests/test_check_feature_docs.py now parses the workflow YAML and requires the labeled and unlabeled trigger types (#338). Test: tests/test_pr_gate_rebase.py::test_rebase_force_pushed_over_old_head_is_fetched_from_origin (#340).
+
+## 2026-12-30 — One hung or bad item hid the others in a loop (PRs #364, #384)
+- What happened: one item that hung or raised stopped the loop, so the items after it were never reported.
+- Root cause: the loop had no per-item guard and the blocking read had no deadline.
+- Prevention: test: tests/test_functional_heartbeat_queue_383.py::test_heartbeat_fires_when_the_queue_read_hangs. Skill steps 5h and 5s already require a hung-call and last-item case.
+
+## 2026-12-30 — Phone status words and pictures were not tested per state (PRs #382, #408, #441, #450)
+- What happened: the phone list showed a bright picture or a status word for a worker that was not running, and no test covered each state the data could take.
+- Root cause: tests checked one state, not every state the word or picture can show.
+- Prevention: skill step 5t now requires one test per state and that the word matches it. Test: tests/e2e/test_functional_phone_list_393.py::test_a_new_picture_of_a_worker_that_is_not_running_is_never_bright.
+
+## 2026-12-30 — Redirect leaked the hub secret on 301, 302, 303, 307 and 308 (PR #419)
+- What happened: a redirect to another host carried the secret, a repeat of #159.
+- Root cause: the sender followed redirects with its headers.
+- Prevention: test: tests/test_functional_phone_only_360.py parametrizes the redirect codes 301, 302, 303, 307 and 308 and checks the secret is never sent.
+
+## 2026-12-30 — PowerShell compared string times as local time (PR #422)
+- What happened: a time string cast by PowerShell was compared as local time under Europe/Warsaw, so the result depended on the zone.
+- Root cause: the test compared strings, not instants.
+- Prevention: test: tests/test_functional_ci_colour_string_times.py compares string start times as instants. Skill step 5f now requires the [datetime] or [datetimeoffset] cast in PowerShell.
+
+## 2026-12-30 — Assertions checked only a non-zero exit or a FAIL word (PRs #445, #470)
+- What happened: tests proved that something failed, not which check failed, and one conformance test stalled on a stub bot.
+- Root cause: the assertions were too weak to show the cause.
+- Prevention: skill step 5u now requires the specific check or reason. The tests were fixed in #470 (leave-paused conformance test) and #445 (panel refresh limit).
+
+## 2026-12-30 — PowerShell limit parameter accepted 0 and -1 (PR #446)
+- What happened: a PowerShell refresh limit accepted 0 and -1, a repeat of the numeric-input case in 5q.
+- Root cause: the numeric gate was not tested for every bad value.
+- Prevention: test: tests/test_panel_refresh_limit_functional.py parametrizes nan, inf, 0, -1, 0.4 and 86401 and checks the server stops before it serves.
+
+## 2026-12-30 — CI and AI-run states were not all handled (PRs #451, #465)
+- What happened: AI jobs on an old commit could be rerun, and the cancelled-run gate and a time claim in #451 were not checked.
+- Root cause: state handling was tested for the common case only.
+- Prevention: test: tests/test_escalation_policy.py::test_running_ai_jobs_on_an_old_commit_are_never_rerun (#465). Open for the auditor: the time claim and cancelled-run gate in #451.
+
+## 2026-12-30 — INFRA result could hide a FAIL from the tester (PR #453)
+- What happened: the functional tester could report INFRA where a real FAIL existed, so the FAIL was hidden. It was fixed in the same PR.
+- Root cause: the tester prompt did not say that INFRA never overrides a FAIL.
+- Prevention: test: tests/test_ci_token_fallback.py line 33 pins the prompt line in .github/workflows/functional-test.yml that says INFRA is never PASS.
+
+## 2026-12-30 — Fault-simulation report missing when the agent call timed out (PR #348)
+- What happened: the first functional test of the fault simulation (issue #318) was a FAIL. The report was not always written: a 504 or a urllib timeout from the agent escaped as an unhandled error.
+- Root cause: the report writer did not cover the agent-call failure path, so the error ended the run before the report was written.
+- Prevention: open for the auditor. The FAIL was found by the functional tester; no test for the timeout path is recorded in this retro, so none is claimed.
+
+## 2026-12-30 — Needs-retro set only by screenshots posted as evidence (PR #428)
+- What happened: the row had needs_retro true with fix_rounds 0, blocking 0, functional_fail 0. The only trigger was one human comment (2026-12-29T14:12:45Z) posting 375x812 screenshots as evidence, not a correction. The functional tester's final verdict was PASS and the reviewer raised no BLOCKING finding.
+- Root cause: the needs_retro rule counts any human comment, including evidence.
+- Prevention: open for the auditor: decide whether evidence-only comments should count in scripts/ci/pr-metrics.py. No defect was found.
+
+## 2026-12-30 — Owner review found three gaps in the label check (PR #443)
+- What happened: the owner review found that a branch suffix match was too loose (claude/issue-6-fix), that in-progress and blocked labels could be swapped without a failure, and that labels were read only from the first 100 issues.
+- Root cause: the label test covered one label and one branch name.
+- Prevention: test added for both labels, which fails if they are swapped. Fixed in 2183462. The more-than-100 issues case has no test yet; open for the auditor.
+
 ## 2026-12-19 — Deploy check relaxed for no_bot, but the feature map still said status: ok (PR #308)
 - What happened: The reviewer approved, but the functional tester FAILed the "CLAUDE.md feature map" criterion: `verify/features/deploy.md` was not updated. `deploy-check` still said every host must report `status: ok`, and `deploy-stop-on-failure` did not describe the new "rollback exited N, so the new release stays installed" outcome. The code and tests were correct; the fix was documentation only (applied in this PR).
 - Root cause: The reviewer treated the missing feature-map update as non-blocking, and the builder did not honour its existing "Feature map updated" checklist item for each user-facing string or rule it changed. Nothing in CI reads the feature map against the code, so the gap only showed at the functional test.
