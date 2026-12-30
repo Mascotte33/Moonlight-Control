@@ -255,6 +255,7 @@ def test_forgetting_the_token_in_one_tab_stops_the_other_tab(phone_hub, phone_pa
     open_worker(phone_page, phone_hub)
     other = phone_page.context.new_page()
     other.goto(f"{phone_hub.url}/app/")
+    expect(other.locator("#fleet .card")).to_have_count(2, timeout=WAIT_MS)
     other.tap("#forget")
     expect(phone_page.locator("#card")).to_contain_text("401", timeout=WAIT_MS)
     assert phone_page.evaluate("sessionStorage.length") == 0
@@ -262,6 +263,55 @@ def test_forgetting_the_token_in_one_tab_stops_the_other_tab(phone_hub, phone_pa
     phone_page.tap("#estop")
     expect(phone_page.locator("#estop-status")).to_contain_text("401", timeout=WAIT_MS)
     assert len(released(phone_hub.bots)) == before
+
+
+MISS_STORAGE_EVENTS = (
+    "window.addEventListener('storage', (event) => event.stopImmediatePropagation(), true)"
+)
+SAVED = "localStorage.getItem('mlc.token')"
+
+
+@pytest.mark.parametrize("missed", [False, True], ids=["event", "missed-event"])
+@pytest.mark.parametrize("where", ["fleet", "worker"])
+def test_a_late_401_for_an_old_token_keeps_the_newer_one(phone_hub, phone_page, where, missed):
+    connect(phone_page, phone_hub)
+    worker_url = f"{phone_hub.url}/app/{card(phone_page).get_attribute('href')}"
+    phone_page.goto(f"{phone_hub.url}/app/manifest.webmanifest")
+    old = "x" * 43
+    phone_page.evaluate("old => localStorage.setItem('mlc.token', old)", old)
+    held = []
+
+    def hold_old(route):
+        if route.request.headers["authorization"] == f"Bearer {old}":
+            held.append(route)
+        else:
+            route.continue_()
+
+    phone_page.route("**/api/fleet", hold_old)
+    if missed:
+        phone_page.add_init_script(MISS_STORAGE_EVENTS)
+    with phone_page.expect_request("**/api/fleet"):
+        phone_page.goto(worker_url if where == "worker" else f"{phone_hub.url}/app/")
+    other = phone_page.context.new_page()
+    other.goto(f"{phone_hub.url}/app/manifest.webmanifest")
+    other.evaluate("token => localStorage.setItem('mlc.token', token)", phone_hub.token)
+    current = old if missed else phone_hub.token
+    phone_page.wait_for_function("t => sessionStorage.getItem('mlc.token') === t", arg=current)
+    assert len(held) == 1
+    held[0].fulfill(status=401, json={})
+    expect(card(phone_page)).to_have_attribute("data-kind", "running", timeout=WAIT_MS)
+    assert phone_page.evaluate(SAVED) == phone_hub.token
+    before = len(released(phone_hub.bots))
+    if where == "worker":
+        phone_page.tap("#estop")
+        expect(phone_page.locator("#estop-bar")).to_have_attribute(
+            "data-outcome", "confirmed", timeout=WAIT_MS
+        )
+    else:
+        phone_page.tap("#stop-all")
+        stopped = phone_page.locator('#stop-results [data-state="stopped"]')
+        expect(stopped).to_contain_text(NAME, timeout=WAIT_MS)
+    wait_released(phone_hub.bots, before + 1)
 
 
 def test_the_worker_page_shows_a_hub_problem_at_once(phone_hub, phone_page):

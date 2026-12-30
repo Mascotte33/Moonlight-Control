@@ -46,11 +46,13 @@ const phonePush = (() => {
     return reply.body;
   }
 
-  async function subscribe(push, existing) {
+  async function subscribe(push, existing, mine) {
     const key = keyBytes((await hub("/api/push/key")).key);
+    if (mine !== checks) return;
     let subscription = existing;
     if (subscription && !sameKey(subscription, key)) {
-      await answer(subscription.unsubscribe());
+      await answer(pushLeave.leave());
+      if (mine !== checks) return;
       subscription = null;
     }
     subscription ||= await push.subscribe({ userVisibleOnly: true, applicationServerKey: key });
@@ -69,7 +71,7 @@ const phonePush = (() => {
       const push = await manager();
       const existing = await answer(push.getSubscription());
       if (mine !== checks) return;
-      if (existing && Notification.permission === "granted") await subscribe(push, existing);
+      if (existing && Notification.permission === "granted") await subscribe(push, existing, mine);
       else show("Alerts are off for this phone.", { active: false });
     } catch (error) {
       if (mine === checks) show(`Alerts may not arrive: ${error.message}.`, { active: false });
@@ -77,28 +79,34 @@ const phonePush = (() => {
   }
 
   async function turnOn() {
+    const mine = ++checks;
     if ((await Notification.requestPermission()) !== "granted") {
       show("Alerts are blocked. Allow notifications for this app in the phone settings.", { active: false });
       return;
     }
     const push = await manager();
-    await subscribe(push, await answer(push.getSubscription()));
+    await subscribe(push, await answer(push.getSubscription()), mine);
   }
 
   const tellHub = (subscription) => hub("/api/push/unsubscribe", { endpoint: subscription.endpoint });
 
   async function turnOff() {
-    const left = await answer(pushLeave.leave());
-    show("Alerts are off for this phone.", { active: false });
-    if (!left) return;
-    try {
-      await tellHub(left);
-    } catch (error) {
-      show(`This phone is off, but ${error.message}.`, { active: false });
-    }
+    const mine = ++checks;
+    const showOff = (text) => { if (mine === checks) show(text, { active: false }); };
+    const leaving = pushLeave.leave();
+    const told = leaving.then(async (left) => {
+      showOff("Alerts are off for this phone.");
+      if (left) await tellHub(left).catch((error) => showOff(`This phone is off, but ${error.message}.`));
+    });
+    told.catch(() => {});
+    await answer(leaving);
+    await told;
   }
 
-  const forget = ({ tell = true } = {}) => pushLeave.forget(tell ? tellHub : undefined);
+  function forget({ tell = true } = {}) {
+    checks += 1;
+    return pushLeave.forget(tell ? tellHub : undefined);
+  }
 
   node("alerts").addEventListener("click", async () => {
     const wanted = !on;
