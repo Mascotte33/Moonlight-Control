@@ -241,11 +241,11 @@ def test_a_failed_catch_up_still_reaches_the_push():
     assert "agent-data:metrics.jsonl > /tmp/metrics.jsonl" in steps[1]
 
 
-STARTS = '[[7, "2026-12-28T14:29:23Z"]]'
+STARTS = '[[8, "2027-01-05T08:00:00Z"]]'
 
 
 def test_the_push_stores_the_starts_and_corrects_old_rows(tmp_path, monkeypatch):
-    old = json.dumps({"pr": 1, "merged_at": "2026-12-29T00:00:00Z", "phase": 5})
+    old = json.dumps({"pr": 1, "merged_at": "2027-01-06T00:00:00Z", "phase": 5})
     repo = Repo(tmp_path, old + "\n")
     path = tmp_path / "runner" / "phase-starts.json"
     path.parent.mkdir()
@@ -253,5 +253,5 @@ def test_the_push_stores_the_starts_and_corrects_old_rows(tmp_path, monkeypatch)
     monkeypatch.setenv("MLC_PHASE_STARTS", str(path))
     done = repo.run_step([row(7)])
     assert done.returncode == 0, done.stderr
-    assert repo.rows()[0]["phase"] == 7
+    assert repo.rows()[0]["phase"] == 8
     assert git(repo.origin, "show", "agent-data:phase-starts.json") == STARTS

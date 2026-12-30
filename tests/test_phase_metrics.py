@@ -367,7 +367,7 @@ def test_readme_names_the_phase_5_close_out_prs_in_phase_6():
 
 
 ROOT = Path(__file__).parents[1]
-LATER = ((7, "2026-12-28T14:29:23Z"),)
+LATER = ((8, "2027-01-05T08:00:00Z"),)
 
 
 def agent_tokens():
@@ -378,14 +378,15 @@ def agent_tokens():
     return module
 
 
-def issue(number, created, title="Phase 7", **extra):
+def issue(number, created, title="Phase 8", **extra):
     return {"number": number, "created_at": created, "milestone": {"title": title}, **extra}
 
 
 ISSUES = [
-    issue(356, "2026-12-28T14:29:23Z"),
-    issue(357, "2026-12-28T14:48:26Z"),
-    issue(355, "2026-12-28T14:00:00Z", pull_request={}),
+    issue(356, "2026-12-28T14:29:23Z", title="Phase 7"),
+    issue(600, "2027-01-05T08:00:00Z"),
+    issue(601, "2027-01-05T09:00:00Z"),
+    issue(599, "2027-01-04T00:00:00Z", pull_request={}),
     issue(90, "2026-12-17T11:42:02Z", title="Project end"),
     {"number": 1, "created_at": "2026-12-29T00:00:00Z", "milestone": None},
 ]
@@ -398,6 +399,8 @@ ISSUES = [
         ("2026-12-19T09:15:42Z", 6),
         ("2026-12-28T14:29:22Z", 6),
         ("2026-12-28T14:29:23Z", 7),
+        ("2027-01-05T07:59:59Z", 7),
+        ("2027-01-05T08:00:00Z", 8),
     ],
 )
 def test_derived_starts_set_the_row_phase_at_each_boundary(stamp, number):
@@ -409,27 +412,28 @@ def test_backfill_corrects_rows_that_were_counted_as_an_earlier_phase():
     rows = [
         {"pr": 1, "merged_at": "2026-12-20T00:00:00Z", "phase": 5},
         {"pr": 2, "merged_at": "2026-12-29T00:00:00Z", "phase": 5},
+        {"pr": 3, "merged_at": "2027-01-06T00:00:00Z", "phase": 7},
     ]
     text = "".join(json.dumps(r) + "\n" for r in rows)
     out = backfill.backfill(text, later=LATER).splitlines()
-    assert [json.loads(line)["phase"] for line in out] == [6, 7]
+    assert [json.loads(line)["phase"] for line in out] == [6, 7, 8]
 
 
 def test_new_phase_comes_from_the_milestones_without_a_code_change(monkeypatch, capsys):
-    items = [*ISSUES, issue(600, "2027-01-05T08:00:00Z", title="Phase 8")]
+    items = [*ISSUES, issue(700, "2027-02-01T08:00:00Z", title="Phase 9")]
     monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
     monkeypatch.setattr(starts.phase_close, "fetch", lambda path: items)
     starts.main()
     text = capsys.readouterr().out
     assert phase.parse_starts(text) == (
-        (7, "2026-12-28T14:29:23Z"),
         (8, "2027-01-05T08:00:00Z"),
+        (9, "2027-02-01T08:00:00Z"),
     )
 
 
 def test_load_starts_reads_the_file_named_in_the_environment(monkeypatch, tmp_path):
     path = tmp_path / "s.json"
-    path.write_text('[[7, "2026-12-28T14:29:23Z"]]')
+    path.write_text('[[8, "2027-01-05T08:00:00Z"]]')
     monkeypatch.setenv("MLC_PHASE_STARTS", str(path))
     assert phase.load_starts() == LATER
 
@@ -463,7 +467,7 @@ def fake_git(monkeypatch, outcomes):
 
 
 def test_starts_are_read_from_agent_data_after_a_fetch(monkeypatch):
-    calls = fake_git(monkeypatch, {"fetch": "", "show": '[[7, "2026-12-28T14:29:23Z"]]'})
+    calls = fake_git(monkeypatch, {"fetch": "", "show": '[[8, "2027-01-05T08:00:00Z"]]'})
     assert phase.load_starts() == LATER
     assert [c[0] for c in calls] == ["fetch", "show"]
     assert all(kwargs["timeout"] for _, kwargs in calls)
@@ -471,7 +475,7 @@ def test_starts_are_read_from_agent_data_after_a_fetch(monkeypatch):
 
 def test_a_hung_fetch_uses_the_last_fetched_starts_and_says_so(monkeypatch, capsys):
     hung = subprocess.TimeoutExpired("git", 30)
-    fake_git(monkeypatch, {"fetch": hung, "show": '[[7, "2026-12-28T14:29:23Z"]]'})
+    fake_git(monkeypatch, {"fetch": hung, "show": '[[8, "2027-01-05T08:00:00Z"]]'})
     assert phase.load_starts() == LATER
     assert "may be old" in capsys.readouterr().err
 
@@ -496,21 +500,26 @@ def usage_session(*stamps):
 
 def test_token_totals_split_phase_5_into_5_6_and_7():
     tokens = agent_tokens()
-    session = usage_session("2026-12-12T00:00:00Z", "2026-12-20T00:00:00Z", "2026-12-29T00:00:00Z")
+    session = usage_session(
+        "2026-12-12T00:00:00Z",
+        "2026-12-20T00:00:00Z",
+        "2026-12-29T00:00:00Z",
+        "2027-01-06T00:00:00Z",
+    )
     old = tokens.phase_totals([session])
     new = tokens.phase_totals([session], LATER)
-    assert {k: v["tokens"] for k, v in new.items()} == {"5": 10, "6": 20, "7": 30}
+    assert {k: v["tokens"] for k, v in new.items()} == {"5": 10, "6": 20, "7": 30, "8": 40}
     assert sum(v["tokens"] for v in new.values()) == sum(v["tokens"] for v in old.values())
 
 
 def test_agent_tokens_main_uses_the_saved_starts(monkeypatch, tmp_path, capsys):
     path = tmp_path / "s.json"
-    path.write_text('[[7, "2026-12-28T14:29:23Z"]]')
+    path.write_text('[[8, "2027-01-05T08:00:00Z"]]')
     monkeypatch.setenv("MLC_PHASE_STARTS", str(path))
     log = tmp_path / "a.jsonl"
     message = {
         "type": "assistant",
-        "timestamp": "2026-12-29T00:00:00Z",
+        "timestamp": "2027-01-06T00:00:00Z",
         "message": {"id": "m1", "usage": {"input_tokens": 5}},
     }
     prompt = {"type": "user", "message": {"content": "You are the lead agent"}}
@@ -521,7 +530,7 @@ def test_agent_tokens_main_uses_the_saved_starts(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(tokens, "CACHE", str(tmp_path / "cache.json"))
     monkeypatch.setattr(tokens, "finished_runs", lambda workflow: [])
     tokens.main()
-    assert list(json.loads(capsys.readouterr().out)["lead"]["by_phase"]) == ["7"]
+    assert list(json.loads(capsys.readouterr().out)["lead"]["by_phase"]) == ["8"]
 
 
 def run_script(name, *args, starts_path):
@@ -537,25 +546,25 @@ def run_script(name, *args, starts_path):
 @pytest.mark.parametrize("name", ["phase-report.py", "quality-measures.py"])
 def test_report_scripts_group_by_the_saved_starts(tmp_path, name):
     path = tmp_path / "s.json"
-    path.write_text('[[7, "2026-12-28T14:29:23Z"]]')
+    path.write_text('[[8, "2027-01-05T08:00:00Z"]]')
     rows = tmp_path / "m.jsonl"
-    row = {**pr_row("2026-12-29", True, 0), "human_comments": 1}
+    row = {**pr_row("2027-01-06", True, 0), "human_comments": 1}
     rows.write_text(json.dumps(row) + "\n")
     out = run_script(name, str(rows), starts_path=path)
     phase_table = out.split("day |")[0]
-    assert "\n7 | " in phase_table
+    assert "\n8 | " in phase_table
 
 
 def test_phase_report_splits_token_cost_at_the_derived_start():
     tokens = [
-        {"date": "2026-12-28", "timestamp": f"2026-12-28T{time}Z", "role": role, "cost_usd": 1.0}
-        for time, role in (("14:00:00", "lead"), ("15:00:00", "lead"), ("16:00:00", "tester"))
+        {"date": "2027-01-05", "timestamp": f"2027-01-05T{time}Z", "role": role, "cost_usd": 1.0}
+        for time, role in (("07:00:00", "lead"), ("09:00:00", "lead"), ("10:00:00", "tester"))
     ]
-    rows = [pr_row("2026-12-20", True, 0), pr_row("2026-12-29", True, 0)]
+    rows = [pr_row("2026-12-29", True, 0), pr_row("2027-01-06", True, 0)]
     groups = report.aggregate(rows, tokens, "phase", LATER)
     assert [(g["group"], g["cost"]["lead"], g["cost"]["tester"]) for g in groups] == [
-        (6, 1.0, 0.0),
-        (7, 1.0, 1.0),
+        (7, 1.0, 0.0),
+        (8, 1.0, 1.0),
     ]
 
 
@@ -605,7 +614,7 @@ BROKEN_GH = [
 
 @pytest.mark.parametrize("gh_body", BROKEN_GH)
 def test_workflow_step_keeps_the_previous_starts_when_github_fails(tmp_path, gh_body):
-    target = derive(tmp_path, gh_body, '[[7, "2026-12-28T14:29:23Z"]]')
+    target = derive(tmp_path, gh_body, '[[8, "2027-01-05T08:00:00Z"]]')
     assert phase.parse_starts(target.read_text()) == LATER
 
 
@@ -621,12 +630,12 @@ def test_workflow_may_read_issues_and_names_the_starts_file():
 
 def saved_later(monkeypatch, tmp_path):
     path = tmp_path / "s.json"
-    path.write_text('[[7, "2026-12-28T14:29:23Z"]]')
+    path.write_text('[[8, "2027-01-05T08:00:00Z"]]')
     monkeypatch.setenv("MLC_PHASE_STARTS", str(path))
 
 
 def test_pr_metrics_command_and_catch_up_use_the_saved_starts(monkeypatch, tmp_path, capsys):
-    merged = dict(INFO, merged_at="2026-12-29T00:00:00Z")
+    merged = dict(INFO, merged_at="2027-01-06T00:00:00Z")
 
     def fake_gh(path):
         if "search/issues" in path:
@@ -645,7 +654,7 @@ def test_pr_metrics_command_and_catch_up_use_the_saved_starts(monkeypatch, tmp_p
     metrics.main("7")
     metrics.missing(str(empty), "", "8")
     rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert [r["phase"] for r in rows] == [7, 7]
+    assert [r["phase"] for r in rows] == [8, 8]
 
 
 def test_report_generator_command_uses_the_saved_starts(monkeypatch, tmp_path):
@@ -664,12 +673,12 @@ def test_issues_missing_keys_do_not_hide_the_phase_start():
     items = [
         {},
         {"number": 2, "milestone": {}},
-        {"number": 3, "milestone": {"title": "Phase 7"}},
-        issue(356, "2026-12-28T14:29:23Z"),
+        {"number": 3, "milestone": {"title": "Phase 8"}},
+        issue(600, "2027-01-05T08:00:00Z"),
     ]
     assert phase.derived_starts(phase.milestone_phases(items)) == [LATER[0]]
 
 
 def test_a_bad_last_entry_rejects_the_whole_file():
     with pytest.raises(ValueError, match="bad entry"):
-        phase.parse_starts('[[7, "2026-12-28T14:29:23Z"], [8]]')
+        phase.parse_starts('[[8, "2027-01-05T08:00:00Z"], [9]]')
