@@ -4,10 +4,12 @@ from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
     WAIT_MS,
     WITHOUT_SW,
     count_posts,
+    freeze_clock,
     open_list,
     phone_hub,
     phone_page,
     tick,
+    tick_until_shown,
     worker_row,
 )
 from e2e.test_phone_stop_all import (  # noqa: F401 - pytest fixtures
@@ -70,12 +72,13 @@ def test_the_token_screen_names_every_unconfirmed_worker_once(phone_hub, phone_p
             route.fulfill(json={"ok": worker_in(route) != "fails"})
 
     answer_commands(phone_page, answer)
+    freeze_clock(phone_page)
     phone_page.tap("#stop-all")
     expect(lines(phone_page, "stopped")).to_have_count(2)
     expect(lines(phone_page, "failed")).to_have_count(1)
     rows[1] = worker_row("again")
     rows.append(worker_row("new"))
-    tick(phone_page, 3)
+    tick_until_shown(phone_page, lines(phone_page, "active"), 2)
     expect(lines(phone_page, "active")).to_have_count(1)
     expect(lines(phone_page, "unsent")).to_have_count(1)
     expect(lines(phone_page, "sending")).to_have_count(1)
@@ -85,7 +88,7 @@ def test_the_token_screen_names_every_unconfirmed_worker_once(phone_hub, phone_p
     else:
         phone_page.unroute("**/api/fleet")
         phone_page.route("**/api/fleet", lambda route: route.fulfill(status=401, json={}))
-        phone_page.clock.run_for(1900)
+        tick_until_shown(phone_page, phone_page.locator("#login"), 2)
     error = phone_page.locator("#error")
     expect(error).to_contain_text("STOP ALL not confirmed for: fails, again, new, waits.")
     expect(error).not_to_contain_text("fine")

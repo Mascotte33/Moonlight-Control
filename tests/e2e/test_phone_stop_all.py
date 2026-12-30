@@ -17,12 +17,14 @@ from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
     assert_fits,
     card,
     count_posts,
+    freeze_clock,
     open_list,
     phone_hub,
     phone_page,
     picture_of,
     running_hub,
     tick,
+    tick_until_shown,
     worker_row,
 )
 from own_port import closed_port
@@ -554,10 +556,11 @@ def test_failed_and_waiting_results_stay_when_the_workers_run(phone_hub, phone_p
             route.fulfill(json={"ok": worker_in(route) == "again"})
 
     answer_commands(phone_page, answer)
+    freeze_clock(phone_page)
     phone_page.tap("#stop-all")
     expect(lines(phone_page, "failed")).to_have_count(1)
     rows.append(worker_row("new"))
-    tick(phone_page, 3)
+    tick_until_shown(phone_page, lines(phone_page, "active"), 3)
     expect(lines(phone_page, "active")).to_contain_text("again: running again")
     expect(lines(phone_page, "unsent")).to_have_text(["new: no stop was sent"])
     expect(lines(phone_page, "sending")).to_have_text(["waits: waiting"])
