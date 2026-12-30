@@ -325,3 +325,159 @@ def test_a_saved_token_the_hub_refuses_is_still_forgotten_after_a_lost_token_scr
     assert tab.evaluate("localStorage.getItem('mlc.token')") is None
     tab.wait_for_timeout(SETTLE_MS)
     assert len(asked) == 2
+
+
+def state_answers(page, down):
+    asked = []
+
+    def answer(route):
+        asked.append(route.request.headers.get("authorization"))
+        if down[0] == "dropped":
+            route.abort(DROPPED)
+        elif down[0]:
+            route.fulfill(status=down[0], json={"detail": "no"})
+        else:
+            route.continue_()
+
+    page.route("**/state", answer)
+    return asked
+
+
+def test_a_saved_token_refused_after_the_agent_is_back_is_forgotten_and_not_asked_again(
+    firmware_stack, browser_page
+):
+    page = browser_page
+    login(page, firmware_stack)
+    down = ["dropped"]
+    asked = state_answers(page, down)
+    page.reload()
+    expect(page.locator("#error")).to_contain_text("Trying again with the saved token")
+    wait_for(lambda: page.wait_for_timeout(50) or len(asked) >= 2, "the page never asked again")
+    assert page.evaluate("sessionStorage.getItem('mlc.token')") == firmware_stack.token
+    down[0] = 401
+    expect(page.locator("#error")).to_contain_text("Wrong token", timeout=LIVE_S)
+    expect(page.locator("#board")).to_be_hidden()
+    assert page.evaluate("sessionStorage.getItem('mlc.token')") is None
+    count = len(asked)
+    page.wait_for_timeout(SETTLE_MS)
+    assert len(asked) == count
+
+
+def test_a_token_typed_while_the_page_retries_ends_the_retry_and_connects(
+    firmware_stack, browser_page
+):
+    page = browser_page
+    login(page, firmware_stack)
+    old = "w" * 64
+    page.evaluate("old => sessionStorage.setItem('mlc.token', old)", old)
+    asked = []
+
+    def answer(route):
+        asked.append(route.request.headers.get("authorization"))
+        if asked[-1] == f"Bearer {old}":
+            route.fulfill(status=503, json={"detail": "no"})
+        else:
+            route.continue_()
+
+    page.route("**/state", answer)
+    page.reload()
+    expect(page.locator("#error")).to_contain_text("Trying again with the saved token")
+    page.fill("#token", firmware_stack.token)
+    page.click("button[type=submit]")
+    expect(page.locator("#bot-status")).to_have_text("ok", timeout=LIVE_S)
+    count = len(asked)
+    page.wait_for_timeout(SETTLE_MS)
+    assert asked[count - 1 :] == [f"Bearer {firmware_stack.token}"]
+    assert page.evaluate("sessionStorage.getItem('mlc.token')") == firmware_stack.token
+    page.click("#estop")
+    expect_confirmed(page)
+    wait_released(firmware_stack, 1)
+
+
+def open_worker_without_token_script(page, phone, session, stored):
+    connect_without_sw(page, phone)
+    page.goto("about:blank")
+    tab = page.context.new_page()
+    errors = []
+    tab.on("pageerror", lambda error: errors.append(str(error)))
+    tab.route("**/app/no-token", lambda route: route.fulfill(content_type="text/html", body="x"))
+    tab.goto(f"{phone.url}/app/no-token")
+    tab.evaluate(
+        """([session, stored]) => {
+            sessionStorage.setItem('mlc.token', session);
+            localStorage.setItem('mlc.token', stored);
+        }""",
+        [session, stored],
+    )
+    network = Network(tab, ["token.js"])
+    tab.goto(f"{phone.url}{WORKER}")
+    return tab, network, errors
+
+
+@WITHOUT_SW
+@pytest.mark.parametrize("newer", [True, False], ids=["newer-token-saved", "token-really-refused"])
+def test_the_card_judges_a_refusal_only_once_the_token_script_is_back(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+    newer,
+):
+    old = "w" * 64
+    tab, network, errors = open_worker_without_token_script(
+        phone_page, phone_hub, old, phone_hub.token if newer else old
+    )
+    expect(tab.locator("#hub-status")).to_contain_text(
+        "the app is still loading its token", timeout=WAIT_MS
+    )
+    expect(tab.locator("#card")).to_have_attribute("data-kind", "stale")
+    tab.wait_for_timeout(SETTLE_MS)
+    assert tab.evaluate("localStorage.getItem('mlc.token')") == (phone_hub.token if newer else old)
+    network.down = False
+    if newer:
+        expect(tab.locator("#card")).to_have_attribute("data-kind", "running", timeout=WAIT_MS)
+        expect(tab.locator("#hub-status")).to_be_hidden()
+        assert tab.evaluate("localStorage.getItem('mlc.token')") == phone_hub.token
+        before = len(released(phone_hub.bots))
+        tab.tap("#estop")
+        expect_phone_confirmed(tab)
+        wait_released(phone_hub.bots, before + 1)
+    else:
+        expect(tab.locator("#card")).to_contain_text(
+            "the hub refused the token (401)", timeout=WAIT_MS
+        )
+        assert tab.evaluate("localStorage.getItem('mlc.token')") is None
+    assert errors == []
+
+
+@WITHOUT_SW
+@pytest.mark.parametrize(
+    ("fault", "text"),
+    [("dropped", "the hub is unreachable"), (503, "bad reply from the hub (503)")],
+)
+def test_the_card_names_a_hub_fault_and_recovers_while_the_token_script_is_lost(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+    fault,
+    text,
+):
+    tab, network, errors = open_worker_without_token_script(
+        phone_page, phone_hub, phone_hub.token, phone_hub.token
+    )
+    expect(tab.locator("#card")).to_have_attribute("data-kind", "running", timeout=WAIT_MS)
+    down = [True]
+
+    def fleet(route):
+        if not down[0]:
+            route.continue_()
+        elif fault == "dropped":
+            route.abort(DROPPED)
+        else:
+            route.fulfill(status=fault, json={"detail": "no"})
+
+    tab.route("**/api/fleet", fleet)
+    expect(tab.locator("#hub-status")).to_contain_text(text, timeout=WAIT_MS)
+    down[0] = False
+    expect(tab.locator("#hub-status")).to_be_hidden(timeout=WAIT_MS)
+    expect(tab.locator("#card")).to_have_attribute("data-kind", "running")
+    assert network.dropped
+    assert tab.evaluate("typeof phoneToken") == "undefined"
+    assert errors == []
