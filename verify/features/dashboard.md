@@ -29,6 +29,9 @@ read-only and is never changeable here.
   out and strikes through the fields; with no snapshot they show `-`.
 - `dashboard-reconnect`: when the WS closes the page retries every 1 s: `/state` first (401 forgets
   the token and shows "Wrong token"), then the WS. "Forget token" stops the retries.
+  A page loaded with a saved token while the agent does not answer (network down, error answer) keeps the token,
+  says "Agent does not answer. Trying again with the saved token." and retries the same way, so E-STOP still has
+  its token when the network is back. Only a 401 or "Forget token" clears a saved token there.
 - `dashboard-estop`: a red E-STOP button in a bar fixed to the top of every page state (before
   login, logged in, after "Forget token") and every screen size. One click, no confirm dialog, sends
   `POST /command {"cmd":"estop"}` with the token. It does not use the WebSocket or the shown state, so

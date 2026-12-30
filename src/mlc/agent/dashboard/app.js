@@ -68,6 +68,7 @@ function reset() {
 }
 
 function later(token, mine) {
+  if (el("board").hidden) showError("Agent does not answer. Trying again with the saved token.");
   retry = setTimeout(() => connect(token, mine, true), RETRY_MS);
 }
 
@@ -136,4 +137,4 @@ el("logout").addEventListener("click", () => forget(""));
 setInterval(tick, TICK_MS);
 
 const saved = sessionStorage.getItem(TOKEN_KEY);
-if (saved) connect(saved, reset(), false);
+if (saved) connect(saved, reset(), true);

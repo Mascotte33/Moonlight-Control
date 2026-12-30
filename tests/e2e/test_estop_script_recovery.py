@@ -277,3 +277,53 @@ def test_a_tap_in_the_unsent_warning_is_taken_over_by_the_second_early_script(
     wait_released(phone_hub.bots, before + 1)
     assert len(sent) == 1
     phone_page.problems[:] = [p for p in phone_page.problems if "workerName" not in p]
+
+
+@WITHOUT_SW
+def test_a_refusal_before_the_token_script_is_back_does_not_stop_the_card(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+):
+    connect_without_sw(phone_page, phone_hub)
+    tab = phone_page.context.new_page()
+    errors = []
+    tab.on("pageerror", lambda error: errors.append(str(error)))
+    refused = []
+    tab.on("response", lambda r: refused.append(r.url) if r.status == 401 else None)
+    network = Network(tab, ["token.js"])
+    tab.goto(f"{phone_hub.url}{WORKER}")
+    expect_failed_not_sent(tab)
+    tab.wait_for_timeout(SETTLE_MS)
+    assert len([url for url in refused if url.endswith("/api/fleet")]) >= 2
+    network.down = False
+    expect(tab.locator("#card")).to_have_attribute("data-kind", "running", timeout=WAIT_MS)
+    assert tab.evaluate("localStorage.getItem('mlc.token')") == phone_hub.token
+    assert errors == []
+
+
+@pytest.mark.parametrize("answer", ["dropped", "503"])
+def test_a_dashboard_loaded_while_the_agent_is_away_keeps_the_saved_token(
+    firmware_stack, browser_page, answer
+):
+    page = browser_page
+    login(page, firmware_stack)
+    down = [True]
+
+    def state(route):
+        if not down[0]:
+            route.continue_()
+        elif answer == "dropped":
+            route.abort(DROPPED)
+        else:
+            route.fulfill(status=503, json={"detail": "no"})
+
+    page.route("**/state", state)
+    page.reload()
+    expect(page.locator("#error")).to_contain_text("Trying again with the saved token")
+    page.wait_for_timeout(SETTLE_MS)
+    page.click("#estop")
+    expect_confirmed(page)
+    wait_released(firmware_stack, 1)
+    down[0] = False
+    expect(page.locator("#board")).to_be_visible(timeout=LIVE_S)
+    expect(page.locator("#error")).to_be_hidden()

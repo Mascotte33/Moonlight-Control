@@ -2,6 +2,7 @@
 
 (() => {
   const REFUSED = "the hub refused the token (401), go back to the fleet and enter it again";
+  const TOKEN_SCRIPT_RETRY_MS = 1000;
   const node = (id) => document.getElementById(id);
   node("worker-name").textContent = workerName || "No worker chosen";
   document.title = workerName || "Moonlight Control";
@@ -26,6 +27,10 @@
   const feed = fleetFeed({
     render,
     async refused() {
+      if (typeof phoneToken === "undefined") {
+        setTimeout(feed.start, TOKEN_SCRIPT_RETRY_MS);
+        return;
+      }
       if (!askedWithToken && phoneToken.present()) {
         askedWithToken = true;
         feed.start();
