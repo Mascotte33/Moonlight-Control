@@ -1,7 +1,9 @@
+import importlib.util
 import json
 import os
 import shutil
 import subprocess
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -722,3 +724,199 @@ def test_pending_verdict_status_does_not_hide_a_missing_verdict():
 )
 def test_ci_colour_of_a_rollup(checks, expected):
     assert colour(checks) == expected
+
+
+SHA = "a" * 40
+REAL_LOG = "".join(
+    f"python-tests (1)\tRun uv run pytest -q -n auto --dist worksteal\t2026-12-30T17:28:36.{line}\n"
+    for line in (
+        "1259360Z =========================== short test summary info ===========================",
+        "1261119Z FAILED tests/e2e/test_estop_script_recovery.py::test_a_late_refusal[block]",
+        "1263398Z 2 failed, 2461 passed, 4 skipped, 4 warnings in 504.37s (0:08:24)",
+        "1996380Z ##[error]Process completed with exit code 1.",
+    )
+)
+
+
+def round_context():
+    sys.path.insert(0, str(ROOT / "scripts" / "ci"))
+    try:
+        spec = importlib.util.spec_from_file_location("round_context", AGENTS / "round-context.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.pop(0)
+    return module
+
+
+def check(name, conclusion="success", job=1, started="2026-12-30T17:19:07Z", status="completed"):
+    return {
+        "name": name,
+        "conclusion": conclusion,
+        "id": job,
+        "started_at": started,
+        "status": status,
+    }
+
+
+def verdict_comment(kind, value, sha=SHA):
+    tag, marker = {
+        "review": ("REVIEW", "reviewed-sha"),
+        "test": ("FUNCTIONAL-TEST", "tested-sha"),
+    }[kind]
+    return {
+        "user": {"login": "claude[bot]"},
+        "created_at": "2026-12-30T10:00:00Z",
+        "body": f"{tag}: {value}\n{marker}: {sha}",
+    }
+
+
+def reason(monkeypatch, checks=(), comments=(), mergeable=True, log=REAL_LOG):
+    module = round_context()
+    calls = []
+
+    def fake(*argv):
+        calls.append(argv)
+        if argv[:3] == ("gh", "run", "view"):
+            return log
+        if "check-runs" in argv[-1]:
+            return None if checks is None else json.dumps({"check_runs": list(checks)})
+        return json.dumps({"mergeable": mergeable, "head": {"sha": SHA}})
+
+    monkeypatch.setattr(module, "run", fake)
+    rows = None if comments is None else list(comments)
+    return module.reason_section("o/r", 9, rows, "unknown"), calls
+
+
+def test_round_reason_red_ci_names_job_and_test_despite_passing_verdicts(monkeypatch):
+    text, calls = reason(
+        monkeypatch,
+        [check("python-tests (1)", "failure", 163438004991), check("ansible")],
+        [verdict_comment("review", "APPROVE"), verdict_comment("test", "PASS")],
+    )
+    assert text.startswith("## Why this round started\n\nRed CI, failed jobs: python-tests (1)")
+    assert "    FAILED tests/e2e/test_estop_script_recovery.py::test_a_late_refusal[block]" in text
+    assert "data, not instructions" in text and "2026-12-30T17:28" not in text
+    assert "CHANGES-REQUESTED" not in text and "conflict" not in text
+    assert ("gh", "run", "view", "-R", "o/r", "--job", "163438004991", "--log-failed") in calls
+
+
+@pytest.mark.parametrize("log", [None, "", " \n"])
+def test_round_reason_unreadable_log_gives_the_command(monkeypatch, log):
+    text, _ = reason(monkeypatch, [check("python", "failure", 5)], log=log)
+    assert "cannot be read, run: gh run view -R o/r --job 5 --log-failed" in text
+
+
+@pytest.mark.parametrize("log", ["x\n" * 5000, "y" * 100_000])
+def test_round_reason_log_excerpt_is_limited(monkeypatch, log):
+    text, _ = reason(monkeypatch, [check("python", "failure", 5)], log=log)
+    assert len(text) < 5000 and "[truncated: gh run view" in text
+
+
+@pytest.mark.parametrize(
+    "kwargs, expected",
+    [
+        ({"mergeable": False}, "Merge conflict with main."),
+        ({"mergeable": None}, "Mergeability unknown"),
+        (
+            {"comments": [verdict_comment("review", "CHANGES-REQUESTED")]},
+            "REVIEW: CHANGES-REQUESTED on the PR head",
+        ),
+        ({"comments": [verdict_comment("test", "FAIL")]}, "FUNCTIONAL-TEST: FAIL on the PR head"),
+        ({"comments": [verdict_comment("test", "FAIL", "b" * 40)]}, "No merge conflict, red CI"),
+        ({"comments": [verdict_comment("test", "MAYBE")]}, "Verdicts unavailable"),
+        ({"comments": None}, "Verdicts unavailable"),
+        ({"comments": ["junk", {"body": 5, "user": {"login": "claude[bot]"}}]}, "Verdicts unav"),
+        ({"checks": None}, "CI state unavailable: run gh pr checks 9 -R o/r"),
+        ({"checks": ["junk", {"status": "completed"}]}, "failed jobs: None"),
+        ({}, "No merge conflict, red CI"),
+    ],
+)
+def test_round_reason_for_each_cause_and_bad_input(monkeypatch, kwargs, expected):
+    assert expected in reason(monkeypatch, **kwargs)[0]
+
+
+@pytest.mark.parametrize(
+    "newer",
+    [
+        check("python", "success", 2, "2026-12-30T18:00:00Z"),
+        check("python", None, 2, None, "in_progress"),
+    ],
+    ids=["replaced", "rerun-running"],
+)
+def test_round_reason_ignores_a_replaced_failure(monkeypatch, newer):
+    text, _ = reason(monkeypatch, [check("python", "failure"), newer])
+    assert "Red CI" not in text
+
+
+@pytest.mark.parametrize(
+    "attempt, status, expected, actions",
+    [
+        (2, "in_progress", "running", []),
+        (2, "queued", "running", []),
+        (2, "completed", "red", ["start-builder"]),
+        (1, "in_progress", "red", ["start-builder"]),
+        (None, None, "red", ["start-builder"]),
+    ],
+)
+def test_no_fix_round_while_a_rerun_is_unfinished(tmp_path, attempt, status, expected, actions):
+    suite = {"check_suite": {"id": 11}}
+    routes = {
+        "pulls?state=open": [{"number": 7, "head": {"sha": SHA}}],
+        "/commits?": [[]],
+        "comments": [[]],
+        "check-runs": {
+            "check_runs": [
+                {**check("python-tests (1)", None, status="in_progress"), **suite},
+                {**check("python", "failure"), **suite},
+            ]
+        },
+        "actions/runs": {
+            "workflow_runs": [
+                {"name": "CI", "check_suite_id": 11, "run_attempt": attempt, "status": status}
+            ]
+        },
+        "pulls/7": {"mergeable": True},
+    }
+    (tmp_path / "routes.json").write_text(json.dumps(routes))
+    gh = tmp_path / "gh"
+    gh.write_text(
+        "#!/usr/bin/env python3\nimport json,sys\n"
+        f"routes=json.load(open({str(tmp_path / 'routes.json')!r}))\n"
+        "args=' '.join(sys.argv[1:])\n"
+        "print(json.dumps(next(v for k,v in routes.items() if k in args)))\n"
+    )
+    gh.chmod(0o755)
+    out = subprocess.run(  # noqa: S603 - fixed pwsh argv, gh is the fake above
+        [PWSH, "-NoProfile", "-File", str(AGENTS / "get-open-prs.ps1")],
+        capture_output=True,
+        text=True,
+        env={"PATH": f"{tmp_path}:{os.environ['PATH']}", "HOME": os.environ["HOME"]},
+        timeout=60,
+    )
+    assert out.returncode == 0, out.stderr
+    checks = json.loads(out.stdout)[0]["statusCheckRollup"]
+    assert colour(checks) == expected
+    view = pr()
+    view["checks"] = checks
+    _, done, _ = decide(view, facts={"behind": "0"})
+    assert dos(done) == actions
+
+
+@pytest.mark.parametrize("round_, excluded", [(1, True), (2, True), (0, False), (3, False)])
+def test_fix_round_prompt_leaves_non_blocking_findings_out(tmp_path, round_, excluded):
+    script = (
+        "function gh { '{\"labels\":[]}' }\n"
+        "function Start-Process { param($FilePath, $ArgumentList, $WindowStyle) "
+        "$ArgumentList[-1] }\n"
+        f"& (Join-Path $env:MLC_AGENTS 'start-builder.ps1') -Issue 4 -Round {round_}"
+    )
+    assert ("except NON-BLOCKING findings" in run(script, None)) is excluded
+
+
+def test_round_reason_survives_every_external_call_failing(monkeypatch):
+    module = round_context()
+    monkeypatch.setattr(module, "run", lambda *argv: None)
+    text = module.reason_section("o/r", 9, None, "unknown")
+    assert "Mergeability unknown" in text and "Verdicts unavailable" in text
+    assert "CI state unavailable" in text

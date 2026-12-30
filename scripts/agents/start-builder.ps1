@@ -3,10 +3,11 @@ $other = $Repo -eq "Mascotte33/Moonlight"
 $ref = if ($other) { "issue Moonlight#$Issue" } else { "issue #$Issue" }
 $id = if ($other) { "ml$Issue" } else { "$Issue" }
 $newest, $every, $suite = if ($other) { "review comments", "review comment", "the tests its .github/workflows/ci.yml runs" } else { "REVIEW and FUNCTIONAL-TEST verdict comments", "verdict comment", "uv run ruff check . && uv run ruff format --check . && uv run pytest -q -n auto --dist worksteal" }
+$skip = if ($other) { "" } else { ", except NON-BLOCKING findings: they are not part of a fix round and become a follow-up issue" }
 $task = switch ($Round) {
     0 { "Implement $ref (if its PR exists and has merge conflicts, rebase it on origin/main first), open its PR, update verify/features/ and prove it with verify/scripts/mlc-verify, mark the PR ready and stop." }
-    1 { "Fix round for ${ref}: rebase its PR on origin/main if it conflicts, then read the newest $newest and the failed CI log on the PR (gh pr view --comments, gh run view --log-failed) and fix every finding in them, nothing else. Push and stop." }
-    2 { "Second fix round for ${ref}: the previous fix round did not make the PR green. Read every $every and failed CI log on the PR from the start, find why the earlier approach failed, and fix it a different way. Push and stop." }
+    1 { "Fix round for ${ref}: rebase its PR on origin/main if it conflicts, then read the newest $newest and the failed CI log on the PR (gh pr view --comments, gh run view --log-failed) and fix the reason the round started and every finding in them$skip, nothing else. Push and stop." }
+    2 { "Second fix round for ${ref}: the previous fix round did not make the PR green. Read every $every and failed CI log on the PR from the start, find why the earlier approach failed, and fix it a different way$skip. Push and stop." }
     3 { "Rebase round for ${ref}: its PR has merge conflicts with main. Rebase it on origin/main, resolve every conflict keeping the intent of both sides, run $suite, force-push with lease and stop. Change nothing else." }
 }
 $prompt = "You are the builder agent (.claude/agents/builder.md). $task Start every GitHub comment you post with [mlc:builder]. Do not wait for CI or reviews."

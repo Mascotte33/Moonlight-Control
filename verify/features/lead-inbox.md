@@ -63,8 +63,9 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   of starting a fix round), and drops a CANCELLED or FAILURE run that a later or still unfinished run of the same
   workflow and job on the same commit replaced (the `python` gate runs with `always()`, so a cancelled CI run ends it as
   FAILURE). A FAILURE in the newest run, a cancelled or failed run with no such run, and any other conclusion that is
-  not a success stays red. Limit: GitHub creates the `python` check only after `python-tests` end, so until then the
-  replaced FAILURE is still red.
+  not a success stays red. While a workflow run is being rerun (`run_attempt` above 1, not completed),
+  `get-open-prs.ps1` marks its checks `rerunning` and they count as running, including the old `python` FAILURE that
+  GitHub replaces only after `python-tests` end; no fix round starts until the rerun ends red.
 - `postman-deadline` a postman pass always ends. The decision loop of one PR runs at most 8 rounds, then sends
   `postman | PR #n | STALLED | decision loop hit 8 rounds, ...` once per head and moves on. `deadline.ps1` ends the
   pass and its children, except the `wsl.exe` builders and auditor it started, 480 s after the start (under the
@@ -149,7 +150,10 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   the issue; `round-context.py` adds on stdin the open PR, the verdict comments by trusted bots since the last builder
   push (if none, the newest earlier ones; for Moonlight also owner comments) and `git diff` of the last builder
   session's pushes (from the `update by push` reflog of `origin/claude/issue-n`; the whole branch when none is
-  recorded). Long comments and diffs are cut with the command to read the rest. A failing `gh` still starts the round
+  recorded). The context starts with why the round started: merge conflict, `REVIEW: CHANGES-REQUESTED` or
+  `FUNCTIONAL-TEST: FAIL` on the PR head, and red CI with the failed job names and the last 60 lines (at most 4000
+  characters) of up to 4 failed logs, marked as data; an unreadable log gives its `gh run view` command. The round 1
+  and 2 prompts of this repo leave NON-BLOCKING findings out (they become a follow-up issue). Long comments and diffs are cut with the command to read the rest. A failing `gh` still starts the round
   and says what is missing. Round 0 restarts (crash, usage limit) still `--continue`. The prompt file stays in
   `~/mlc-builder-n.context/prompt.md`.
 - `quiet-output` `builder-status.sh` cuts each `LAST` line to 400 chars; `require-*-verdict.sh` print no comment URL on success, and gh errors still show in full.
@@ -183,6 +187,7 @@ Preconditions:
   prints the current Lead chat's total.
 - **Fallback login.** `uv run pytest -q tests/test_functional_builder_fallback_login.py` (pwsh required, fake token only).
 - **Fresh fix rounds.** `uv run pytest -q tests/test_functional_builder_continue.py` (pwsh required).
+- **Round reason and reruns.** `uv run pytest -q tests/test_escalation_policy.py -k "round or rerun"`.
 - **Moonlight builders.** `uv run pytest -q tests/test_moonlight_builder_launch.py tests/test_moonlight_builder_postman.py`.
 - **Safety.** `mlc-verify http /state lead-inbox-state`; `live_mode` is `false`.
 
