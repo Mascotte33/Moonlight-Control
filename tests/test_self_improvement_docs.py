@@ -173,8 +173,10 @@ def test_recorded_lessons_name_a_check() -> None:
         if not block.startswith("## "):
             continue
         prevention = next(line for line in block.splitlines() if line.startswith("- Prevention:"))
-        named = r"\b(test|check|rule|skill|open for the auditor)\b"
+        named = r"\btests/[\w/]+\.py\b|\bstep \d[a-z]?\b|\brule\b|open for the auditor"
         assert re.search(named, prevention, re.I), block[:60]
+        for path in re.findall(r"\btests/[\w/]+\.py\b", prevention):
+            assert (ROOT / path).is_file(), f"{path} does not exist: {block[:60]}"
 
 
 # --- Metrics -------------------------------------------------------------------
@@ -255,15 +257,15 @@ def test_every_signal_handler_has_a_sigterm_test() -> None:
 def _skill_step(label: str) -> str:
     text = _skill_text("functional-test")
     assert f"\n{label}." in text, f"functional-test skill lost step {label}"
-    return text.split(f"\n{label}.")[1].split("\n6.")[0]
+    return re.split(r"\n(?:5[a-z]|6)\.", text.split(f"\n{label}.")[1])[0]
 
 
 def test_functional_skill_pins_missing_key_verbatim_and_powershell_time_rules() -> None:
     assert "missing-key test" in _skill_step("5d")
     assert "verbatim" in _skill_step("5e")
-    step_5f = _skill_step("5f")
-    assert "[datetimeoffset]" in step_5f
-    assert "[datetime]" in step_5f
+    step_5f = " ".join(_skill_step("5f").split())
+    assert "cast both sides with `[datetimeoffset]`" in step_5f
+    assert "`[datetime]` is not enough" in step_5f
 
 
 def test_functional_skill_step_anchors_fail_readably() -> None:

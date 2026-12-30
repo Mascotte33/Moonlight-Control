@@ -30,8 +30,9 @@ You are the functional testing agent. You did not write this code; test it as a 
    a real run or the producer's source, never from the builder's own memory of the shape) into each reader's parse. For any code that moves, reads or times a batch of items
    (inbox `done/`, pauses, reset times): one test covers a mixed batch and one a time already past, or it is a FAIL.
 5f. For any test that reads a timestamp or time zone: it must parse the value and compare instants, never a local-time text
-   prefix or a string compare of values with different offsets (`Z` vs `+01:00`). In PowerShell, cast with `[datetime]` or
-   `[datetimeoffset]` before any compare: a plain string is compared as local time under `Europe/Warsaw`. The test file must pass under `TZ=UTC` and `TZ=Europe/Warsaw`, or it is a FAIL. A fix for a red test goes in its own PR.
+   prefix or a string compare of values with different offsets (`Z` vs `+01:00`). In PowerShell, cast both sides with
+   `[datetimeoffset]` before any compare; `[datetime]` is not enough: it turns `Z` into local time and its compare ignores
+   the offset, which is wrong in the repeated autumn hour. The test file must pass under `TZ=UTC` and `TZ=Europe/Warsaw`, or it is a FAIL. A fix for a red test goes in its own PR.
 5g. For any control server, input loop or supervised service: make the control thread's step and handler raise (the loop
    must stop and send `X`), send pause or stop mid-tick (no input after the reply), and start a new process after a stop
    (it must start held until `resume`). A missing case is a FAIL.
