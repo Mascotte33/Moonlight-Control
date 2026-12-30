@@ -9,6 +9,7 @@ from test_tester_push import (
     SUBJECT,
     add_test,
     agent_steps,
+    git,
     push,
     repo_at_tested_head,
     run_setup,
@@ -70,12 +71,15 @@ def test_fixed_subject_does_not_relax_the_other_gate_conditions(tmp_path, extra,
     add_test(repo, "test_first.py")
     if extra:
         (repo / extra).write_text("edited by the tester\n")
-        subprocess.run(  # noqa: S603 - fixed git argv in a temp repo
-            ["git", "-C", str(repo), "add", extra],  # noqa: S607 - git from PATH
-            check=True,
-        )
+        git(repo, "add", extra)
     done = push(repo, head, PATH=os.environ["PATH"])
-    assert done.returncode == 0, done.stderr
+    if extra:
+        assert done.returncode != 0
+        assert bare_git(bare, "rev-parse", "refs/heads/feature") == head
+        git(repo, "commit", "-q", "-m", SUBJECT)
+        git(repo, "push", "-q", "origin", "HEAD:refs/heads/feature")
+    else:
+        assert done.returncode == 0, done.stderr
     pushed = bare_git(bare, "rev-parse", "refs/heads/feature")
     assert bare_git(bare, "log", "-1", "--format=%s", pushed) == SUBJECT
     (tmp_path / "gate").mkdir()
