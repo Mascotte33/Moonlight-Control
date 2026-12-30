@@ -483,6 +483,44 @@ def test_a_worker_listed_after_the_stop_is_named_as_not_sent(phone_hub, phone_pa
     assert ordered(posts) == ["a", "a", "new"]
 
 
+def one_active_one_unsent(page, hub):
+    rows = [worker_row(name, bot_state="stopped") for name in ["fine", "again"]]
+    open_list(page, hub, rows)
+    stop_all_confirmed(page)
+    rows[1] = worker_row("again")
+    rows.append(worker_row("new", bot_state="stopped"))
+    tick(page, 5)
+    expect(lines(page, "active")).to_contain_text("again: running again")
+    expect(lines(page, "unsent")).to_have_text(["new: no stop was sent"])
+    return rows
+
+
+@WITHOUT_SW
+@pytest.mark.parametrize("leave", ["forget", "401"])
+def test_the_token_screen_names_workers_running_again_or_not_sent(phone_hub, phone_page, leave):  # noqa: F811
+    one_active_one_unsent(phone_page, phone_hub)
+    if leave == "forget":
+        phone_page.tap("#forget")
+    else:
+        phone_page.route("**/api/fleet", lambda route: route.fulfill(status=401, json={}))
+        tick(phone_page, 5)
+    expect(phone_page.locator("#login")).to_be_visible()
+    expect(phone_page.locator("#error")).to_contain_text("STOP ALL not confirmed for: again, new.")
+
+
+@WITHOUT_SW
+def test_the_next_tap_drops_marked_workers_that_left_the_list(phone_hub, phone_page):  # noqa: F811
+    rows = one_active_one_unsent(phone_page, phone_hub)
+    posts = count_posts(phone_page)
+    del rows[1:]
+    tick(phone_page, 5)
+    expect_not_all_stopped(phone_page, "1 of 3")
+    phone_page.tap("#stop-all")
+    expect_outcome(phone_page, "confirmed")
+    expect(phone_page.locator("#stop-results li")).to_have_text(["fine: stopped"])
+    assert ordered(posts) == ["fine"]
+
+
 @WITHOUT_SW
 def test_an_answer_from_before_the_stop_does_not_change_the_result(phone_hub, phone_page):  # noqa: F811
     rows = [worker_row("a"), worker_row("b")]

@@ -27,10 +27,12 @@ never sends game input and has no `live_mode` switch and no resume.
   only to the failed ones. "All stopped" appears only when every worker confirmed. When a later fleet answer shows
   a stopped worker starting or running again, or lists a worker that was sent no stop, the panel turns red, says
   "NOT ALL STOPPED" and names it until the next "Stop all" tap; a state from before the stop changes nothing,
-  failed and waiting results stay, and nothing is sent without a tap. A tap before the list has
+  failed and waiting results stay, and nothing is sent without a tap. Known limit: the age of a state mixes the
+  worker's clock with the hub's, so a worker clock that is S seconds behind hides "running again" for about S
+  seconds after the stop; its card shows the state as that much older, or STALE. A tap before the list has
   loaded says "not sent yet" and is sent once the list arrives; if the hub does not answer it says FAILED and is
   still sent when the hub answers, while the page stays open. When the token is refused or forgotten, the token
-  screen says what was not sent or not confirmed. If the script did not load, the button is off and the panel says so.
+  screen says what was not sent or not confirmed, and names workers running again or sent no stop. If the script did not load, the button is off and the panel says so.
 - `phone-worker` shows one worker in look A: back and refresh-screenshot buttons, the game picture, the name,
   the state as the largest text, `live_mode` in words, then the log lines. It fits 375x812 without sideways
   scroll and says so at once when the hub does not answer. While the worker is stale or unreachable the

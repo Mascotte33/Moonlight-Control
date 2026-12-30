@@ -129,7 +129,7 @@
   }
 
   function close() {
-    const open = [...named("failed"), ...named("sending")];
+    const open = ["failed", "active", "unsent", "sending"].flatMap(named);
     const lost = waiting ? "STOP ALL FAILED: it was not sent." : "";
     const unsure = open.length ? `STOP ALL not confirmed for: ${open.join(", ")}.` : "";
     names = null;
