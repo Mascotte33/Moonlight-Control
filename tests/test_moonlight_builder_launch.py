@@ -88,6 +88,7 @@ def launch(tmp_path, cmd, clone_fails=False):
         ["bash", "-c", cmd],  # noqa: S607 - bash from PATH
         env={
             **os.environ,
+            "PYTEST_XDIST_AUTO_NUM_WORKERS": "99",
             "PATH": f"{bindir}:{os.environ['PATH']}",
             "HOME": str(home),
             "LOG": str(tmp_path / "git.txt"),
@@ -179,6 +180,13 @@ def test_every_builder_caps_its_test_workers(tmp_path, repo, round_):
     code, _, _ = launch(tmp_path, render(tmp_path, 7, round_, repo))
     assert code == 0
     assert (tmp_path / "workers").read_text() == "5"
+
+
+def test_caps_its_test_workers_check_ignores_the_callers_setting(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", "5")
+    cmd = render(tmp_path, 7).replace("PYTEST_XDIST_AUTO_NUM_WORKERS=5 ", "")
+    launch(tmp_path, cmd)
+    assert (tmp_path / "workers").read_text() == "99"
 
 
 def test_failed_moonlight_clone_starts_nothing_and_reports_the_exit(tmp_path):
