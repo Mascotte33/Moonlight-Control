@@ -68,6 +68,9 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   status snapshot all ask it; `pr-metrics.py` and `progress-snapshot.py` import its line grammar.
   `verdict.py reviewed-sha` gives the newest trusted `reviewed-sha` marker, which `pr-gate.sh` reports as `since`.
   Input may be one array, `--slurp` pages or NDJSON; a marker must not be part of a longer name (`not-tested-sha`).
+  Stdin is read as UTF-8 bytes whatever the locale, with or without a leading byte-order mark (a nested Windows
+  PowerShell 5.1 pipes one, so `merge-pr.ps1`, postman and the panel work from a UTF-8 console). Bytes that are not
+  UTF-8 or not JSON exit 2; empty input (a PR with no comments) is `{"value": null}`.
 - `ai-once-per-sha` `pr-gate.sh` reports `reviewed`/`tested=true` when `verdict.py` finds a verdict for the
   head and decides `none`; the agent step is then skipped, so nothing loops. Other authors and quoted verdicts never count.
 - `ai-own-commit` the head is not retested only when its subject starts `test: functional coverage for #<n>`,
@@ -150,6 +153,7 @@ Preconditions:
   draft run beside a green ready run.
 - **Verdict rule.** `uv run pytest -q tests/test_verdict.py` drives `verdict.py` through stdin/stdout: every
   value, quoted and mid-line text, untrusted authors, wrong or missing SHA, newest wins, unknown value exits 2.
+  `-k "byte_order_mark or malformed_bytes"` sends raw bytes, starting with `EF BB BF`.
   By hand: `echo '[{"user":{"login":"claude[bot]"},"body":"Merge needs FUNCTIONAL-TEST: PASS\ntested-sha: abc"}]' | python3 scripts/ci/verdict.py test abc`
   prints `{"value": null}`.
 - **Verdict fallback.** `uv run pytest -q tests/test_require_test_verdict.py` covers present, missing

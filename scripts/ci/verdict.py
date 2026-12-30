@@ -86,12 +86,12 @@ def main(argv, stdin, stdout, stderr):
         stderr.write("usage: verdict.py test|review <head-sha> | reviewed-sha < comments.json\n")
         return 2
     try:
-        comments = read_comments(stdin.read())
+        comments = read_comments(stdin.read().decode("utf-8-sig"))
         if argv == ["reviewed-sha"]:
             value = latest_reviewed_sha(comments)
         else:
             value = verdict(argv[0], comments, argv[1])
-    except (VerdictError, json.JSONDecodeError, AttributeError) as err:
+    except (VerdictError, UnicodeDecodeError, json.JSONDecodeError, AttributeError) as err:
         stderr.write(f"verdict.py: {err}\n")
         return 2
     stdout.write(json.dumps({"value": value}) + "\n")
@@ -99,4 +99,4 @@ def main(argv, stdin, stdout, stderr):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:], sys.stdin, sys.stdout, sys.stderr))
+    sys.exit(main(sys.argv[1:], sys.stdin.buffer, sys.stdout, sys.stderr))
