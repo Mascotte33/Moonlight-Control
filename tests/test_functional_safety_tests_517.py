@@ -50,8 +50,9 @@ def test_an_unreadable_process_does_not_hide_the_socket_of_a_later_one(
         return real(path)
 
     monkeypatch.setattr(Path, "iterdir", refused)
-    scanned, holders = scan_route_netlink()
+    scanned, holders, unread = scan_route_netlink()
     assert unreadable not in pids(scanned)
+    assert pids(unread) == [unreadable]
     assert holder in pids(holders)
 
 
