@@ -1,0 +1,66 @@
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LESSONS = ROOT / "docs" / "lessons.md"
+SKILL = ROOT / ".claude" / "skills" / "functional-test" / "SKILL.md"
+
+
+def lessons(pr: int) -> list[str]:
+    text = LESSONS.read_text(encoding="utf-8").split("```", 2)[-1]
+    found = [
+        block
+        for block in re.split(r"\n(?=## )", text)
+        if block.startswith("## ") and re.search(rf"#{pr}\b", block.splitlines()[0])
+    ]
+    assert found, f"no lesson heading names PR #{pr}"
+    return found
+
+
+def line(block: str, field: str) -> str:
+    return next(x for x in block.splitlines() if x.startswith(f"- {field}:"))
+
+
+def test_lesson_for_pr_310_records_its_blocking_finding() -> None:
+    happened = line(lessons(310)[0], "What happened").lower()
+    assert "prevention" in happened, "#310's BLOCKING finding was: the lesson applies no prevention"
+
+
+def test_lesson_cites_the_pr_that_fixed_the_leave_paused_test() -> None:
+    block = lessons(470)[0]
+    assert "leave-paused" not in block or "#472" in block, "the leave-paused fix is PR #472"
+
+
+def test_lesson_cites_the_pr_that_changed_the_panel_refresh_limit() -> None:
+    block = lessons(445)[0]
+    assert "panel refresh" not in block or "#446" in block, "the panel refresh limit is PR #446"
+
+
+def test_lesson_for_pr_332_does_not_call_the_missed_command_form_covered() -> None:
+    happened = line(lessons(332)[0], "What happened")
+    assert not re.search(r"covered one spelling \([^)]*string command", happened), (
+        "the string-form command was the form the #332 check missed"
+    )
+
+
+def test_lesson_for_pr_334_records_the_resolved_alert_shown_as_firing() -> None:
+    assert any("resolv" in block.lower() for block in lessons(334)), (
+        "#334 failed twice because a resolved alert was sent as FIRING"
+    )
+
+
+def step(label: str, following: str) -> str:
+    text = SKILL.read_text(encoding="utf-8")
+    return text.split(f"\n{label}.")[1].split(f"\n{following}.")[0]
+
+
+def test_step_5t_requires_a_test_per_state_and_a_matching_word() -> None:
+    body = " ".join(step("5t", "5u").split())
+    for need in ("one test per state", "paused", "stale and error", "must match", "FAIL"):
+        assert need in body, f"step 5t lost {need!r}"
+
+
+def test_step_5u_requires_the_specific_failure_reason() -> None:
+    body = " ".join(step("5u", "6").split())
+    for need in ("specific check or reason", "not only a non-zero exit", "FAIL"):
+        assert need in body, f"step 5u lost {need!r}"
