@@ -14,7 +14,7 @@ Format:
 ## 2026-12-30 — A lesson was recorded without its prevention (PR #310)
 - What happened: the lesson for #308 applied no prevention: the deploy feature map still missed two outcomes and stayed stale. The reviewer raised it as BLOCKING.
 - Root cause: writing the lesson was treated as the fix; nothing checked that the prevention it named existed.
-- Prevention: test: tests/test_deploy_feature_map.py pins the missing deploy outcomes; tests/test_check_feature_docs.py covers the general feature-doc check from #323. test_recorded_lessons_name_a_check now requires a real test path, skill step or rule in every lesson.
+- Prevention: test: tests/test_deploy_feature_map.py pins the missing deploy outcomes; tests/test_check_feature_docs.py covers the general feature-doc check from #323. test_recorded_lessons_name_a_check now requires an existing test file, a skill step, a rule added or proposed, or "open for the auditor" in every lesson.
 
 ## 2026-12-30 — Compose check missed two forms of a flag and a password (PR #332)
 - What happened: the compose check missed the admin flag when `command` was one string instead of a list, and missed a password inside a URL (`http://user:password@host`), because it only matched `password=` and `token:` style keys. This repeats #159 and #230.
@@ -32,9 +32,9 @@ Format:
 - Prevention: skill step 5d now requires a missing-key test per direct key read. Test: tests/test_functional_canary_check_352.py::test_scrape_list_without_a_usable_canary_worker_fails_before_the_bot (PR #353). The #334 KeyError path was later removed in #419.
 
 ## 2026-12-30 — A resolved alert was sent as FIRING (PR #334)
-- What happened: the functional tester failed the alert webhook twice because a resolved alert of a host was reported as FIRING.
+- What happened: the functional tester failed the Alertmanager Telegram route twice because a resolved alert of a host was reported as FIRING.
 - Root cause: the template looped over `.Alerts` instead of `.Alerts.Firing` and `.Alerts.Resolved`.
-- Prevention: test: tests/test_functional_observability_hub_webhook.py::test_resolving_one_alert_of_a_host_never_reports_it_as_firing. The Telegram part was removed in #419.
+- Prevention: test: tests/test_functional_observability_hub_webhook.py::test_resolving_one_alert_of_a_host_never_reports_it_as_firing. The Telegram route was removed in #419; this test covers its successor, the hub webhook.
 
 ## 2026-12-30 — Fixtures were written from the builder's shape, not real producer output (PRs #337, #339, #344)
 - What happened: test samples matched what the builder expected, not what the real writer emits, so a reader could pass its test and fail on real data. #344 also failed later rounds: a `credentials_file` that was not mounted, no Alertmanager wiring, and a verify driver without a required variable.
@@ -97,9 +97,9 @@ Format:
 - Prevention: open for the auditor: decide whether evidence-only comments should count in scripts/ci/pr-metrics.py. No defect was found.
 
 ## 2026-12-30 — Reviewer found three gaps in the task status labels (PR #443)
-- What happened: the independent reviewer found that a branch suffix match was too loose (claude/issue-6-fix), that in-progress and blocked labels could be swapped without a failure, and that labels were read only from the first 100 issues.
+- What happened: the independent reviewer found that the branch match was too strict and missed suffixed branches (claude/issue-6-fix), that in-progress and blocked labels could be swapped without a failure, and that labels were read only from the first 100 issues.
 - Root cause: the label test covered one label, one branch name and one page.
-- Prevention: tests: tests/test_functional_panel_task_state_443.py::test_blocked_wins_closed_wins_and_only_the_exact_branch_counts and test_labels_of_a_task_missing_from_the_open_page_reach_the_page.
+- Prevention: tests: tests/test_functional_panel_task_state_443.py::test_blocked_wins_closed_wins_and_only_the_exact_branch_counts, test_suffixed_branch_counts_without_matching_another_number and test_labels_of_a_task_missing_from_the_open_page_reach_the_page.
 
 ## 2026-12-19 — Deploy check relaxed for no_bot, but the feature map still said status: ok (PR #308)
 - What happened: The reviewer approved, but the functional tester FAILed the "CLAUDE.md feature map" criterion: `verify/features/deploy.md` was not updated. `deploy-check` still said every host must report `status: ok`, and `deploy-stop-on-failure` did not describe the new "rollback exited N, so the new release stays installed" outcome. The code and tests were correct; the fix was documentation only (applied in this PR).
@@ -137,7 +137,7 @@ Format:
 - Prevention: check added to skill functional-test (step 5o: wait on the stream event before asserting streamed state); pinned in tests/test_self_improvement_docs.py: test_functional_skill_covers_parity_and_socket_waits.
 
 ## 2026-12-10 — Percent-encoded token with lowercase hex leaked into the log (PR #230)
-- What happened: The tester FAILed the alert sender because `_redact` only matched the uppercase output of `quote`. A server that echoed `%3a` put the whole Telegram token into the log. The fix round made redaction match both hex cases. The regression test `test_lowercase_hex_encoded_real_format_token_is_redacted` now covers it.
+- What happened: The tester FAILed the alert sender because `_redact` only matched the uppercase output of `quote`. A server that echoed `%3a` put the whole Telegram token into the log. The fix round made redaction match both hex cases. The regression test `test_lowercase_hex_encoded_real_format_token_is_redacted` covered it until #419.
 - Root cause: Step 5m asked for "percent-encoded form" without naming the hex case, so the tests checked only the form that `quote` produces.
 - Prevention: the test added then was removed with the Telegram sender in #419; check added to skill functional-test (step 5m now requires both hex cases); pinned in tests/test_self_improvement_docs.py: test_functional_skill_covers_parity_and_socket_waits.
 
