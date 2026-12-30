@@ -67,6 +67,57 @@ def test_pushed_commit_is_one_the_gate_carries(tmp_path, worded):
     assert (got["own_commit"], got["test_action"], got["carry_test"]) == ("true", "carry", "PASS")
 
 
+def stage(repo, path):
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text("edited\n")
+    git(repo, "add", path)
+
+
+@pytest.mark.parametrize(
+    "path,is_test",
+    [
+        ("tests/test_b.py", True),
+        ("pkg/tests/test_b.py", True),
+        ("src/a.py", False),
+        ("src/tests_helper.py", False),
+        ("contests/a.py", False),
+        (".github/tests/a.py", False),
+        (".tests/a.py", False),
+    ],
+)
+def test_script_refuses_exactly_what_the_gate_would_not_carry(tmp_path, path, is_test):
+    repo, bare, head = repo_at_tested_head(tmp_path)
+    add_test(repo, "test_first.py")
+    stage(repo, path)
+    git(repo, "commit", "-q", "-m", SUBJECT)
+    commit = git(repo, "rev-parse", "HEAD")
+    (tmp_path / "gate").mkdir()
+    verdict = f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {head} -->"
+    got = run_gate(tmp_path / "gate", ["src/a.py"], [verdict], made=(repo, head, commit))
+    assert got["own_commit"] == ("true" if is_test else "false")
+    done = push(repo, head)
+    assert (done.returncode == 0) == is_test, done.stderr
+    pushed = git(bare, "rev-parse", "refs/heads/feature")
+    assert (pushed != head) == is_test
+    assert is_test or path in done.stderr
+
+
+@pytest.mark.parametrize("committed", [False, True], ids=["staged", "committed"])
+def test_a_move_out_of_the_code_is_refused_and_can_be_fixed(tmp_path, committed):
+    repo, bare, head = repo_at_tested_head(tmp_path)
+    git(repo, "mv", "src/a.py", "tests/test_moved.py")
+    if committed:
+        git(repo, "commit", "-q", "-m", "test: move")
+    done = push(repo, head)
+    assert done.returncode != 0
+    assert "src/a.py" in done.stderr
+    assert git(bare, "rev-parse", "refs/heads/feature") == head
+    git(repo, "restore", "--staged", "src/a.py")
+    assert push(repo, head).returncode == 0
+    changed = git(bare, "diff", "--no-renames", "--name-only", head, "refs/heads/feature")
+    assert changed == "tests/test_moved.py"
+
+
 def test_nothing_staged_pushes_nothing(tmp_path):
     repo, bare, head = repo_at_tested_head(tmp_path)
     assert push(repo, head).returncode != 0
@@ -117,7 +168,13 @@ def test_both_tester_agents_can_only_push_through_the_script():
         args = step["with"]["claude_args"]
         prompt = step["with"]["prompt"]
         assert "Bash(bash ${{ runner.temp }}/tester-push.sh)" in args
-        for denied in ("Bash(git commit *)", "Bash(git push)", "Bash(git push *)"):
+        for denied in (
+            "Bash(git commit *)",
+            "Bash(git push)",
+            "Bash(git push *)",
+            "Bash(git -c *)",
+            "Bash(git -C *)",
+        ):
             assert denied in args.split("--disallowedTools", 1)[1]
         assert "bash ${{ runner.temp }}/tester-push.sh" in prompt
         assert "Never run `git commit` or `git push`" in prompt
@@ -174,7 +231,13 @@ def test_setup_step_hands_the_script_its_settings(tmp_path, info, issue):
     assert (tmp_path / "tester-push.sh").read_text() == SCRIPT.read_text()
 
 
-def test_setup_step_fails_when_the_pr_cannot_be_read(tmp_path):
-    done, env_file = run_setup(tmp_path, "exit 1")
-    assert done.returncode != 0
-    assert not env_file.exists()
+@pytest.mark.parametrize(
+    "gh",
+    ["exit 1", """echo '{"message": "Not Found"}'; exit 1""", "echo not-json"],
+    ids=["no-output", "error-body", "bad-json"],
+)
+def test_setup_step_falls_back_to_the_pr_number_when_the_pr_cannot_be_read(tmp_path, gh):
+    done, env_file = run_setup(tmp_path, gh)
+    assert done.returncode == 0, done.stderr
+    assert "::warning::cannot read PR #97" in done.stdout
+    assert env_file.read_text().splitlines()[-1] == "TESTER_ISSUE=97"

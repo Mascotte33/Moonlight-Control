@@ -80,7 +80,9 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   `git commit`, `git push`, `git -c` and `git -C` are denied to them. The script collapses whatever the tester
   staged or committed since the tested head into one commit titled `test: functional coverage for #<n>` and pushes
   it without force, so the model's wording never reaches the gate. `<n>` is the issue from the branch name or the
-  PR body's closing keyword, else the PR number. Nothing staged, a missing setting or a branch that moved on
+  PR body's closing keyword, else the PR number (also, with a `::warning::`, when the PR cannot be read).
+  Nothing staged, a staged path that is not a test by the gate's rule (no `tests/` directory in it, or under a
+  top-level dot directory; a move out of `src/` counts), a missing setting or a branch that moved on
   pushes nothing. The gate's other conditions are unchanged.
 - `ai-own-commit-early` when a bot pushes the tester's tests-only commit and the parent has no PASS or FAIL yet,
   the gate reports `own_commit=true` with `test_action=fallback`, and `require-test-verdict.sh` posts
@@ -172,7 +174,7 @@ Preconditions:
   they differ. Builders get `PYTEST_XDIST_AUTO_NUM_WORKERS=5`, so `-n auto` starts 5 workers there and one per core in CI;
   `uv run pytest -q tests/test_moonlight_builder_launch.py -k caps_its_test_workers` pins it, also inside a builder session. By hand: `echo '{}' | bash scripts/hooks/stop-check.sh; echo $?` prints `0` on a green tree.
 - **Tester push.** `uv run pytest -q tests/test_tester_push.py` runs `tester-push.sh` against a bare origin, also
-  after a commit worded as on PR #384, feeds the pushed commit to the real `pr-gate.sh` (`carry`), and runs the
+  after a commit worded as on PR #384, refuses the paths the gate would not count as tests (`-k refuse`), feeds the pushed commit to the real `pr-gate.sh` (`carry`), and runs the
   workflow's setup step with stubbed `git` and `gh`.
 - **Lint.** `uv run actionlint` passes.
 - **Safety.** `mlc-verify http /state ai-checks-state`; `live_mode` is `false`.
