@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -83,6 +84,14 @@ def stage(repo, path):
         ("contests/a.py", False),
         (".github/tests/a.py", False),
         (".tests/a.py", False),
+        ("tests/é.py", True),
+        (".github/tests/é.py", False),
+        ('tests/a"b.py', True),
+        ('.github/tests/a"b.py', False),
+        ("tests/a\\b.py", True),
+        (".github/tests/a\\b.py", False),
+        ("tests/a\nb.py", True),
+        (".github/tests/a\tb.py", False),
     ],
 )
 def test_script_refuses_exactly_what_the_gate_would_not_carry(tmp_path, path, is_test):
@@ -100,6 +109,37 @@ def test_script_refuses_exactly_what_the_gate_would_not_carry(tmp_path, path, is
     pushed = git(bare, "rev-parse", "refs/heads/feature")
     assert (pushed != head) == is_test
     assert is_test or path in done.stderr
+
+
+def break_git_diff(tmp_path, monkeypatch):
+    stub = tmp_path / "broken" / "git"
+    stub.parent.mkdir()
+    stub.write_text(
+        "#!/bin/sh\nif [ \"$1\" = diff ]; then printf 'tests/test_first.py\\0'; exit 128; fi\n"
+        f'exec {shutil.which("git")} "$@"\n'
+    )
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{stub.parent}{os.pathsep}{os.environ['PATH']}")
+
+
+def test_a_failed_listing_pushes_nothing(tmp_path, monkeypatch):
+    repo, bare, head = repo_at_tested_head(tmp_path)
+    add_test(repo, "test_first.py")
+    break_git_diff(tmp_path, monkeypatch)
+    assert push(repo, head).returncode == 128
+    assert git(bare, "rev-parse", "refs/heads/feature") == head
+
+
+def test_a_failed_listing_is_not_a_tests_only_head(tmp_path, monkeypatch):
+    repo, _, head = repo_at_tested_head(tmp_path)
+    add_test(repo, "test_first.py")
+    git(repo, "commit", "-q", "-m", SUBJECT)
+    commit = git(repo, "rev-parse", "HEAD")
+    (tmp_path / "gate").mkdir()
+    break_git_diff(tmp_path, monkeypatch)
+    verdict = f"FUNCTIONAL-TEST: PASS\n<!-- tested-sha: {head} -->"
+    got = run_gate(tmp_path / "gate", ["src/a.py"], [verdict], made=(repo, head, commit))
+    assert (got["own_commit"], got["carry_test"]) == ("false", "")
 
 
 @pytest.mark.parametrize("committed", [False, True], ids=["staged", "committed"])
