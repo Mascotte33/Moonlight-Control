@@ -31,15 +31,16 @@ new MutationObserver(() => {
   if (status && __bar.at(-1) !== status.textContent) __bar.push(status.textContent);
 }).observe(document, { childList: true, subtree: true, characterData: true });
 """
-NOTHING_SENT = re.compile("^E-STOP FAILED: the (page|app) did not load, nothing was sent")
+PAGE_NOT_LOADED = re.compile("^E-STOP FAILED: the page did not load, nothing was sent")
+APP_NOT_LOADED = re.compile("^E-STOP FAILED: the (page|app) did not load, nothing was sent")
 
 
 def answer(route, body):
     route.fulfill(status=200, content_type="text/javascript", body=body)
 
 
-def expect_nothing_sent(page):
-    expect(page.locator("#estop-status")).to_contain_text(NOTHING_SENT, timeout=WAIT_MS)
+def expect_nothing_sent(page, wording=PAGE_NOT_LOADED):
+    expect(page.locator("#estop-status")).to_contain_text(wording, timeout=WAIT_MS)
     expect(page.locator("#estop-bar")).to_have_attribute("data-outcome", "failed")
 
 
@@ -97,9 +98,9 @@ def test_the_phone_bar_is_failed_when_the_estop_script_does_not_run(
         phone_page.tap("#estop", no_wait_after=True)
         expect(phone_page.locator("#estop-status")).to_contain_text("not sent yet")
     answer(held[0], DOES_NOT_RUN[fault])
-    expect_nothing_sent(phone_page)
+    expect_nothing_sent(phone_page, APP_NOT_LOADED)
     phone_page.tap("#estop")
-    expect_nothing_sent(phone_page)
+    expect_nothing_sent(phone_page, APP_NOT_LOADED)
     assert sent == []
     assert len(released(phone_hub.bots)) == before
     expected_errors = 0 if fault == "empty" else 1

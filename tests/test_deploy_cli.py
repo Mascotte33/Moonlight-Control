@@ -41,10 +41,14 @@ def script(name):
     return path
 
 
+def read_health(port, timeout_s):
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=timeout_s) as reply:  # noqa: S310 - local test agent
+        return json.loads(reply.read())
+
+
 def health(port):
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1) as reply:  # noqa: S310 - local test agent
-            return json.loads(reply.read())
+        return read_health(port, 1)
     except OSError:
         return None
 
@@ -295,12 +299,18 @@ def test_failed_playbook_rolls_back_that_host_and_stops(
 
 
 def test_live_mode_on_any_host_refuses_before_any_playbook(tmp_path, agents, stubs, capsys):
+    started = time.time()
+    live_file = agents["live_file"]
     inv = inventory(tmp_path, agents, laptop4="live")
+    write_live_snapshot(live_file, json.loads(live_file.read_text()))
     assert deploy("bot", "v3", inv) == 1
     assert stubs() == []
     assert "laptop4 reports live_mode true" in capsys.readouterr().err
+    write_live_snapshot(live_file, json.loads(live_file.read_text()))
     assert run(["rollback", "bot", "--inventory", str(inv)]) == 1
     assert stubs() == []
+    served = _get(Host("laptop4", "127.0.0.1", agents["live"]), "/state", TOKEN, 30)
+    assert served["snapshot"]["ts"] >= started
 
 
 def test_live_mode_turned_on_mid_rollout_stops_before_that_host(

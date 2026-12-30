@@ -5,11 +5,12 @@ import tempfile
 import threading
 import time
 from contextlib import ExitStack
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
 from live_snapshot import write_live_snapshot
-from test_deploy_cli import TOKEN, health, start_agent, wait_for
+from test_deploy_cli import TOKEN, health, read_health, start_agent, wait_for
 
 from mlc.contract import validate
 from mlc.deploy.checks import failed_check, reported_live_mode
@@ -55,12 +56,16 @@ def test_rewriting_an_aged_live_snapshot_makes_the_check_name_live_mode_again(ip
         assert reported_live_mode(host, TOKEN, 2) is True
 
 
-def read_while_rewritten(read, rewrites, deadline_s=60.0):
-    deadline = time.monotonic() + deadline_s
+def bot_health(port, timeout_s=30):
+    return read_health(port, timeout_s)["bot"]
+
+
+def read_while_rewritten(read, rewrites, deadline_s=60.0, clock=time.monotonic):
+    deadline = clock() + deadline_s
     answers = []
     while len(answers) < 200 or len(rewrites) <= 200:
         counts = f"{len(answers)} reads and {len(rewrites)} rewrites"
-        assert time.monotonic() < deadline, f"timed out after {counts}"
+        assert clock() < deadline, f"timed out after {counts}"
         answers.append(read())
     return answers
 
@@ -78,8 +83,46 @@ def test_reading_stops_only_after_enough_reads_and_rewrites(every, added, reads)
 
 
 def test_reading_gives_up_at_the_deadline_and_names_both_counts():
-    with pytest.raises(AssertionError, match=r"timed out after [1-9]\d* reads and 7 rewrites"):
-        read_while_rewritten(lambda: time.sleep(0.01), [1] * 7, deadline_s=0.05)
+    now = [100.0]
+
+    def read():
+        now[0] += 1
+
+    with pytest.raises(AssertionError, match="timed out after 5 reads and 7 rewrites"):
+        read_while_rewritten(read, [1] * 7, deadline_s=5, clock=lambda: now[0])
+
+
+@pytest.fixture
+def slow_agent():
+    release = threading.Event()
+
+    class Slow(BaseHTTPRequestHandler):
+        def do_GET(self):
+            release.wait(10)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Slow)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield server.server_address[1]
+    release.set()
+    server.shutdown()
+    server.server_close()
+    thread.join(5)
+
+
+def test_a_reply_that_never_comes_ends_the_reading_with_a_connection_error(slow_agent):
+    calls = []
+
+    def read():
+        calls.append(1)
+        return bot_health(slow_agent, timeout_s=0.2)
+
+    with pytest.raises(OSError, match="timed out"):
+        read_while_rewritten(read, [])
+    assert calls == [1]
 
 
 @pytest.mark.parametrize("write_delay_s", [0, 0.02])
@@ -102,7 +145,7 @@ def test_agent_never_sees_a_half_written_snapshot_while_it_is_rewritten(ipc_root
         writer.start()
         try:
             wait_for("agent", lambda: (health(port) or {}).get("bot") == "ok")
-            seen = set(read_while_rewritten(lambda: health(port)["bot"], rewrites))
+            seen = set(read_while_rewritten(lambda: bot_health(port), rewrites))
         finally:
             done.set()
             writer.join(5)

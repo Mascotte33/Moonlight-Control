@@ -701,6 +701,13 @@ def test_pending_verdict_status_does_not_hide_a_missing_verdict():
             ],
             "red",
         ),
+        (
+            [
+                _run("python", "CI", "FAILURE", "2026-12-28T22:00:00Z"),
+                _run("python", "CI", "SKIPPED", "2026-12-28T22:10:00Z"),
+            ],
+            "red",
+        ),
     ],
     ids=[
         "388",
@@ -720,6 +727,7 @@ def test_pending_verdict_status_does_not_hide_a_missing_verdict():
         "failure-is-newest",
         "both-failed",
         "failure-other-workflow",
+        "failure-replaced-by-skipped",
     ],
 )
 def test_ci_colour_of_a_rollup(checks, expected):

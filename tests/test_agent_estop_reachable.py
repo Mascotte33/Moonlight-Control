@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 from contextlib import ExitStack, contextmanager
+from itertools import chain
 from pathlib import Path
 
 import httpx
@@ -129,7 +130,7 @@ def test_port_taken_by_another_agent_is_not_reused(ipc_root, monkeypatch):
     other = ipc_root / "other"
     other.mkdir()
     with hung_agent(other) as (_, taken):
-        ports = iter([taken, own_port.free_port()])
+        ports = chain([taken, taken], iter(own_port.free_port, None))
         monkeypatch.setattr(own_port, "free_port", lambda: next(ports))
         monkeypatch.setitem(globals(), "TOKEN", secrets.token_hex(32))
         with hung_agent(ipc_root) as (proc, port):
