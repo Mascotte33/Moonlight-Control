@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from e2e.test_dashboard_estop import bot_state, released, wait_released
 from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
@@ -203,3 +205,35 @@ def test_a_lost_hub_keeps_the_result_and_sends_nothing(phone_hub, phone_page):  
     expect_outcome(phone_page, "confirmed")
     expect(status(phone_page)).to_contain_text("All stopped")
     assert posts == []
+
+
+@WITHOUT_SW
+def test_a_stalled_runner_does_not_time_out_a_waiting_stop(phone_hub, phone_page):  # noqa: F811
+    rows = [worker_row(name, bot_state="stopped") for name in ["again", "waits"]]
+    open_list(phone_page, phone_hub, rows)
+
+    def answer(route):
+        if worker_in(route) != "waits":
+            route.fulfill(json={"ok": True})
+
+    answer_commands(phone_page, answer)
+    freeze_clock(phone_page)
+    phone_page.tap("#stop-all")
+    expect(lines(phone_page, "stopped")).to_have_count(1)
+    started = time.monotonic()
+    phone_page.wait_for_timeout(6000)
+    assert time.monotonic() - started > 5
+    expect(lines(phone_page, "sending")).to_have_text(["waits: waiting"])
+    rows[0] = worker_row("again")
+    rows.append(worker_row("new"))
+    tick_until_shown(phone_page, lines(phone_page, "active"), 2)
+    expect(lines(phone_page, "sending")).to_have_text(["waits: waiting"])
+    tick(phone_page, 5)
+    expect(lines(phone_page, "failed")).to_have_text(["waits: FAILED, no answer in time"])
+    expect(lines(phone_page, "active")).to_contain_text("again: running again")
+    expect(lines(phone_page, "unsent")).to_have_text(["new: no stop was sent"])
+    expect(status(phone_page)).to_contain_text("STOP ALL FAILED for 1: 0 of 3 stopped")
+    phone_page.tap("#forget")
+    expect(phone_page.locator("#error")).to_have_text(
+        "STOP ALL not confirmed for: waits, again, new."
+    )
