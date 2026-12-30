@@ -55,7 +55,35 @@ def test_rewriting_an_aged_live_snapshot_makes_the_check_name_live_mode_again(ip
         assert reported_live_mode(host, TOKEN, 2) is True
 
 
-def test_agent_never_sees_a_half_written_snapshot_while_it_is_rewritten(ipc_root):
+def read_while_rewritten(read, rewrites, deadline_s=60.0):
+    deadline = time.monotonic() + deadline_s
+    answers = []
+    while len(answers) < 200 or len(rewrites) <= 200:
+        counts = f"{len(answers)} reads and {len(rewrites)} rewrites"
+        assert time.monotonic() < deadline, f"timed out after {counts}"
+        answers.append(read())
+    return answers
+
+
+@pytest.mark.parametrize(("every", "added", "reads"), [(3, 1, 603), (1, 10, 200)])
+def test_reading_stops_only_after_enough_reads_and_rewrites(every, added, reads):
+    calls, rewrites = [], []
+
+    def read():
+        calls.append(1)
+        if len(calls) % every == 0:
+            rewrites.extend([1] * added)
+
+    assert len(read_while_rewritten(read, rewrites)) == reads
+
+
+def test_reading_gives_up_at_the_deadline_and_names_both_counts():
+    with pytest.raises(AssertionError, match=r"timed out after [1-9]\d* reads and 7 rewrites"):
+        read_while_rewritten(lambda: time.sleep(0.01), [1] * 7, deadline_s=0.05)
+
+
+@pytest.mark.parametrize("write_delay_s", [0, 0.02])
+def test_agent_never_sees_a_half_written_snapshot_while_it_is_rewritten(ipc_root, write_delay_s):
     path = ipc_root / "live.json"
     snapshot = FakeBot().step()
     write_live_snapshot(path, snapshot)
@@ -66,6 +94,7 @@ def test_agent_never_sees_a_half_written_snapshot_while_it_is_rewritten(ipc_root
         while not done.is_set():
             write_live_snapshot(path, snapshot)
             rewrites.append(1)
+            time.sleep(write_delay_s)
 
     with ExitStack() as stack:
         _, port = start_agent(stack, ipc_root, "live")
@@ -73,7 +102,7 @@ def test_agent_never_sees_a_half_written_snapshot_while_it_is_rewritten(ipc_root
         writer.start()
         try:
             wait_for("agent", lambda: (health(port) or {}).get("bot") == "ok")
-            seen = {health(port)["bot"] for _ in range(200)}
+            seen = set(read_while_rewritten(lambda: health(port)["bot"], rewrites))
         finally:
             done.set()
             writer.join(5)
