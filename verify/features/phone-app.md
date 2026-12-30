@@ -54,7 +54,8 @@ never sends game input and has no `live_mode` switch and no resume.
   after each failure, with no reload. A tap made meanwhile says "nothing was sent" and is sent once when E-STOP
   works. `worker.html` names `early_estop.js` twice, so losing it once is repaired; if both requests for it fail,
   a lost script needs a reload, and so does one that loaded but did not run. After a lost `relay.js` only the bar
-  recovers: the card stays STALE until a reload. After a lost `token.js` in a tab with no token yet, the card
+  recovers: the card stays STALE until a reload. A lost `token.js` does not stop the card: a tab that
+  already has the token keeps showing the worker, and one without it says "the app is still loading its token",
   asks the hub again every second and recovers too.
 - `phone-stop-pause` stops or pauses the bot; both release all inputs.
 

@@ -301,6 +301,34 @@ def test_a_refusal_before_the_token_script_is_back_does_not_stop_the_card(
     assert errors == []
 
 
+@WITHOUT_SW
+def test_the_card_works_without_the_token_script_and_shows_a_refusal(
+    phone_hub,  # noqa: F811
+    phone_page,  # noqa: F811
+):
+    network = open_phone(phone_page, phone_hub, ["token.js"])
+    card = phone_page.locator("#card")
+    expect(card).to_have_attribute("data-kind", "running", timeout=WAIT_MS)
+    assert network.dropped
+    refusing = [True]
+
+    def fleet(route):
+        if refusing[0]:
+            route.fulfill(status=401, json={"detail": "no"})
+        else:
+            route.continue_()
+
+    phone_page.route("**/api/fleet", fleet)
+    expect(phone_page.locator("#hub-status")).to_contain_text(
+        "still loading its token", timeout=WAIT_MS
+    )
+    refusing[0] = False
+    expect(phone_page.locator("#hub-status")).to_be_hidden(timeout=WAIT_MS)
+    expect(card).to_have_attribute("data-kind", "running")
+    assert phone_page.evaluate("localStorage.getItem('mlc.token')") == phone_hub.token
+    phone_page.problems[:] = [p for p in phone_page.problems if "phoneToken" not in p]
+
+
 @pytest.mark.parametrize("answer", ["dropped", "503"])
 def test_a_dashboard_loaded_while_the_agent_is_away_keeps_the_saved_token(
     firmware_stack, browser_page, answer
