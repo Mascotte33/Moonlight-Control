@@ -814,8 +814,11 @@ def unstable_containers(compose, services: list[str]) -> list[str]:
         if len(ids) != 1:
             found.append(f"{service}: {len(ids)} containers")
             continue
-        state = subprocess.run(["docker", "inspect", "-f", "{{.State.Status}} {{.RestartCount}}", ids[0]],  # noqa: S603, S607 - docker on PATH
-                               capture_output=True, text=True, check=False, timeout=30).stdout.split()
+        try:
+            state = subprocess.run(["docker", "inspect", "-f", "{{.State.Status}} {{.RestartCount}}", ids[0]],  # noqa: S603, S607 - docker on PATH
+                                   capture_output=True, text=True, check=False, timeout=30).stdout.split()
+        except (OSError, subprocess.TimeoutExpired):
+            state = []
         if state != ["running", "0"]:
             found.append(f"{service}: status and restart count {' '.join(state) or 'unknown'}")
     return found
@@ -916,8 +919,8 @@ def observability(name: str) -> None:
     signal.signal(signal.SIGTERM, raise_on_signal)
     finished = False
     example = {**inherited, **dict(line.split("=", 1) for line in (stack / ".env.example").read_text().split())}
-    checks["compose config with .env.example"] = compose(["config", "-q"], "config.log", example).returncode == 0
     try:
+        checks["compose config with .env.example"] = compose(["config", "-q"], "config.log", example).returncode == 0
         resolved = compose(["config", "--format", "json"])
         (out / "resolve.log").write_text(redact(f"exit={resolved.returncode}\n{resolved.stderr}"))
         checks["every compose variable is set by mlc-verify"] = (
@@ -925,13 +928,15 @@ def observability(name: str) -> None:
         )
         ports: dict[str, int] = {}
         if resolved.returncode == 0:
-            override, ports, unsafe = loopback_override(resolved.stdout)
+            try:
+                override, ports, unsafe = loopback_override(resolved.stdout)
+            except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                raise StackNotStarted(f"unreadable compose config: {exc!r}") from exc
             checks["every shipped port is published on 127.0.0.1"] = not unsafe
             problems += [f"{entry}: published without host 127.0.0.1" for entry in unsafe]
             (secret_dir / "override.yml").write_text(override)
             project += ["-f", str(secret_dir / "override.yml")]
         if not all(checks.values()) or set(ports) != set(OBS_PORTS):
-            checks["stack up and healthy"] = False
             raise StackNotStarted("stack not started")
         started = time.monotonic()
         up = compose(["up", "-d", "--wait", "--wait-timeout", "120"], "up.log").returncode == 0
@@ -985,6 +990,7 @@ def observability(name: str) -> None:
         time.sleep(max(0.0, started + OBS_STABLE_SECONDS - time.monotonic()))
         finished = True
     except StackNotStarted as exc:
+        checks["stack up and healthy"] = False
         problems.append(str(exc))
         finished = True
     finally:

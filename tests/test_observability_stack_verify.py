@@ -324,3 +324,63 @@ def test_a_cancelled_run_still_removes_its_containers_and_volumes(tmp_path: Path
         if process.poll() is None:
             process.kill()
     assert left_over(run_id) == ""
+
+
+STUB = """#!{python}
+import sys
+args = sys.argv[1:]
+open({calls!r}, "a").write(" ".join(args) + "\\n")
+if "--format" in args and "json" in args:
+    sys.stdout.write({reply!r})
+"""
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "",
+        "not json",
+        "[]",
+        "{}",
+        '{"services": []}',
+        '{"services": {"a": null}}',
+        '{"services": {"a": {"ports": [{"host_ip": "127.0.0.1"}]}}}',
+        '{"services": {"a": {"ports": [{"target": "x"}]}}}',
+        '{"services": {"a": {"ports": ["9090:9090"]}}}',
+    ],
+)
+def test_an_unreadable_compose_config_fails_without_starting_the_stack(
+    tmp_path: Path, reply: str
+) -> None:
+    repo = copy_repo(tmp_path / "repo")
+    calls = tmp_path / "calls.txt"
+    stub = tmp_path / "docker"
+    stub.write_text(STUB.format(python=sys.executable, calls=str(calls), reply=reply))
+    stub.chmod(0o755)
+    done = subprocess.run(  # noqa: S603
+        command(repo),
+        env=os.environ | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "FAIL stack up and healthy" in done.stdout
+    assert "PASS stack removed" in done.stdout
+    assert " up " not in calls.read_text()
+
+
+@pytest.mark.parametrize("error", [subprocess.TimeoutExpired("docker", 30), OSError("gone")])
+def test_a_hung_or_missing_inspect_is_reported_and_the_next_service_is_checked(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    driver = load_driver()
+
+    def inspect(*_args: object, **_kwargs: object) -> None:
+        raise error
+
+    monkeypatch.setattr(driver.subprocess, "run", inspect)
+    found = driver.unstable_containers(
+        lambda args: subprocess.CompletedProcess(args, 0, "abc", ""), ["grafana", "prometheus"]
+    )
+    assert [line.split(":")[0] for line in found] == ["grafana", "prometheus"]
