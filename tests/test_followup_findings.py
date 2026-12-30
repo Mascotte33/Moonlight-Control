@@ -88,3 +88,56 @@ def test_a_remark_followed_by_none_files_nothing(after):
 def test_a_remark_without_a_list_keeps_the_findings_around_it():
     body = "NON-BLOCKING: first\nNON-BLOCKING (second)\nNON-BLOCKING: third\n"
     assert followup.non_blocking_items(body) == ["first", "(second)", "third"]
+
+
+REAL_FIXED = [
+    "2. NON-BLOCKING, ports still picked in advance: **fixed**. `dead_url` and `run_wake` hold the"
+    " port through `closed_port()` for as long as it is used, and a second guard test covers"
+    " `bind((..., 0))`. The allowed files other than `own_port.py` do keep their sockets open.",
+    "3. NON-BLOCKING, panel limit test: **fixed**. It now requires `RefreshLimitSeconds` in the"
+    " output, so a failed bind on the held port no longer satisfies it.",
+    "**NON-BLOCKING**: none. Both findings from the previous review are fixed:\n"
+    '- `.claude/agents/builder.md:35-38` now says "Before marking the PR ready".',
+]
+
+
+@pytest.mark.parametrize("text", REAL_FIXED)
+def test_a_line_that_only_reports_a_fix_is_not_a_finding(text):
+    assert followup.non_blocking_items(text) == []
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        "the race: **fixed**, but the second caller still has it",
+        "the race: fixed. The new helper leaks its socket.",
+        "too many API calls: **fixed**. This brings a new problem.",
+        "the race: not fixed",
+        "`a.py:3`: fixed sleep makes the test slow",
+        "`a.py:3` leaks. The other one: fixed.",
+        "none of the tests covers a hung call",
+        "none, but `a.py:3` leaks",
+        "None. Both findings are fixed, but `a.py:3` leaks",
+    ],
+)
+def test_a_line_in_doubt_is_still_a_finding(item):
+    assert followup.non_blocking_items(f"NON-BLOCKING\n1. {item}\n") == [item]
+    assert followup.non_blocking_items(f"**NON-BLOCKING:** {item}") == [item]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "**NON-BLOCKING** (none this round)",
+        "**NON-BLOCKING** (none this round)\n\nREVIEW: APPROVE\n",
+        "NON-BLOCKING: None new.",
+        "NON-BLOCKING\n- **None this round.**\n",
+        "**NON-BLOCKING:** (none)",
+    ],
+)
+def test_other_ways_to_say_none_file_nothing(text):
+    assert followup.non_blocking_items(text) == []
+
+
+def test_a_list_below_none_this_round_is_kept():
+    assert followup.non_blocking_items(f"**NON-BLOCKING** (none this round){LISTED}") == FINDINGS

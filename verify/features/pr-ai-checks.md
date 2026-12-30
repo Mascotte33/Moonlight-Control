@@ -34,15 +34,25 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   `followup-of: PR #n head <sha>`). It uses only `gh api` (REST). `REVIEW: CHANGES-REQUESTED` still starts a round.
   A remark in brackets after the header, such as `**NON-BLOCKING** (all still open)`, is not a finding: the items
   below it are listed. The bracket itself is the finding when it holds a backtick or a file name with a known
-  extension, such as `(a.py:1)`, or when no list follows it. `(none)` files nothing and opens no list.
+  extension, such as `(a.py:1)`, or when no list follows it. `(none)` files nothing and opens no list;
+  `(none this round)` files nothing, but a list below it is kept. A line that only reports an earlier finding as fixed
+  (`...: **fixed**. ...`) is left out; with any sign of doubt in it (`but`, `still`, `new`, `should`) it is filed.
+- `followup-extends` a finding is added to the oldest waiting follow-up issue: open, `agent-ready`, no `in-progress`,
+  `blocked`, `needs-human`, `split` or `machine` label, no open PR that closes it, the same safety class, and still at
+  most 8 files and 20000 characters. The issue is read again just before the edit. Only findings that fit none open a
+  new issue. A safety finding never enters an issue without `safety-critical`.
+- `followup-no-chain` a PR that itself fixes a follow-up issue (branch `issue-N` or `Closes #N`) files only its safety
+  findings (safety path named, or the PR is `safety-critical`). The others stay readable in its review comment.
 - `followup-queueable` the issue has `## Acceptance criteria` (one box per finding and a regression test) and
   `## Files` (paths named in the findings and their test files, at most 8), so `board-sync.ps1` can move it to Ready.
   Findings that mix `scripts|src` with an Ansible role, or name more than 8 paths together, are split over several
-  issues (all but the last marked `followup-part-of:`). A finding that names a `.claude/` path stays in Backlog.
+  issues (all but the last marked `followup-part-of:`). A finding that names a
+  `.claude/` path is never grouped with others; its issue stays in Backlog and the others reach Ready.
 - `followup-once` never filed twice for a head; a finding with the same text already filed for that PR (open or closed
   issue) is left out on a newer head, and no issue is opened when none is new.
 - `followup-failed` when the script exits non-zero, postman reports `FAILED | follow-up issue not created`, appends
-  the script's output (with gh's error line) to `followup.log` in its state folder and still merges.
+  the script's output (with gh's error line) to `followup.log` in its state folder and still merges. A failed edit or
+  create does not stop the other findings; the head is not marked as done, so the next run files what is missing.
 - `ai-any-actor` the job condition has no actor filter; bot pushes and reruns trigger both jobs.
 - `ai-green-pr-only` both jobs still need `workflow_run.event == pull_request`, CI success and a linked PR
   (the job `if:` is pinned word for word).

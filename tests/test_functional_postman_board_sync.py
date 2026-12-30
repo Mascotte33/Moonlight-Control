@@ -319,3 +319,22 @@ def test_board_sync_promotes_a_generated_followup_issue(stack, items):
         )
         assert ("item-31", "o-Ready") in edits(data)
         (data / "edits.txt").unlink(missing_ok=True)
+
+
+def test_board_sync_promotes_the_ordinary_part_of_a_mixed_followup(stack):
+    spec = importlib.util.spec_from_file_location("followup_mixed", AGENTS / "followup-issue.py")
+    followup = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(followup)
+    items = ["scripts/a.py:1 x", ".claude/agents/lead.md:5 stale", "scripts/b.py:2 y"]
+    ordinary, claude = (followup.issue_body("Findings.", g, "m") for g in followup.split(items))
+    run, _, _, data, *_ = stack
+    run(
+        board_json=board((31, "Backlog", claude), (32, "Backlog", ordinary)),
+        issues_all_json=json.dumps(
+            [
+                issue(31, labels=("agent-ready",), body=claude),
+                issue(32, labels=("agent-ready",), body=ordinary),
+            ]
+        ),
+    )
+    assert edits(data) == [("item-32", "o-Ready")]
