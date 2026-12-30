@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][int]$Issue, [ValidateRange(0, 3)][int]$Round = 0, [ValidateSet("Mascotte33/Moonlight-Control", "Mascotte33/Moonlight")][string]$Repo = "Mascotte33/Moonlight-Control")
+param([Parameter(Mandatory)][int]$Issue, [ValidateRange(0, 3)][int]$Round = 0, [ValidateSet("Mascotte33/Moonlight-Control", "Mascotte33/Moonlight")][string]$Repo = "Mascotte33/Moonlight-Control", [ValidateSet("main", "fallback")][string]$Login = "main")
 $other = $Repo -eq "Mascotte33/Moonlight"
 $ref = if ($other) { "issue Moonlight#$Issue" } else { "issue #$Issue" }
 $id = if ($other) { "ml$Issue" } else { "$Issue" }
@@ -35,5 +35,11 @@ else {
     $resume = "{ ls ~/.claude/projects/-root-mlc-builder-$id/*.jsonl >/dev/null 2>&1 && c=--continue || true; }"
     $stdin = "/dev/null"
 }
-$cmd = "$setup && cd $tree && c= && $resume && echo START `$(date +%s) `$c >> $tree.log && PYTEST_XDIST_AUTO_NUM_WORKERS=5 claude -p '$prompt' `$c --agent builder$agents --model $model --effort medium --max-turns 60 --output-format stream-json --verbose --permission-mode acceptEdits --settings $tree.settings.json < $stdin >> $tree.log 2>&1; r=`$?; echo `$r > $tree.exit; exit `$r"
+$enter, $redact, $settle = if ($Login -eq "fallback") {
+    "export CLAUDE_CODE_OAUTH_TOKEN=`$(tr -cd 'A-Za-z0-9_-' < ~/.config/mlc/builder-fallback-token); test `$CLAUDE_CODE_OAUTH_TOKEN && "
+    "> >(sed -u -f <(printf 's/%s/[fallback-token]/g' `$CLAUDE_CODE_OAUTH_TOKEN) >> $tree.log) 2>&1"
+    "sleep 1; "
+}
+else { "", ">> $tree.log 2>&1", "" }
+$cmd = "$enter$setup && cd $tree && c= && $resume && echo START `$(date +%s) $Login `$c >> $tree.log && PYTEST_XDIST_AUTO_NUM_WORKERS=5 claude -p '$prompt' `$c --agent builder$agents --model $model --effort medium --max-turns 60 --output-format stream-json --verbose --permission-mode acceptEdits --settings $tree.settings.json < $stdin $redact; r=`$?; ${settle}echo `$r > $tree.exit; exit `$r"
 Start-Process wsl.exe -ArgumentList '-d', 'Ubuntu-24.04', '-e', 'bash', '-lc', "`"$cmd`"" -WindowStyle Hidden

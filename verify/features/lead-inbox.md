@@ -126,8 +126,8 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
 - `wsl-failed` if a WSL call (running builders, exit files) exits non-zero or takes over 30 s, the postman kills
   it, sends one `postman | wsl | FAILED | <reason>` per outage, keeps its state and exits 1; nothing is dispatched, merged or judged until WSL answers (the usage lookup
   counts as a WSL call). Exit files are moved to `.exit.taken` when read (scripts/agents/read-exits.sh, exit 0 also when there are none) and deleted only after their codes are handled and the state is saved, then builders are restarted; a failed delete counts as an outage and leaves the state unchanged.
-  Only lines matching `^\d+$` (running) or `^\d+ -?\d+( limit:\d*)?$` (exits) are used.
-- `usage-limit-pause` `read-exits.sh` marks an exit whose builder log's last `result` has `usage_limit_reached` or
+  Only lines matching `^\d+$` (running) or `^(ml)?\d+ -?\d+( limit:\d*( fallback)?| refused:\d+)?$` (exits) are used.
+- `usage-limit-pause` (no usable fallback token) `read-exits.sh` marks an exit whose builder log's last `result` has `usage_limit_reached` or
   `api_error_status` 429 as `<n> <code> limit:<resetsAt>` (reset from the last `rejected` `rate_limit_event` since the
   log's last `START`, empty when there is none). The postman counts no crash for it. A future or empty reset sets
   `pausedUntil` (empty: one hour), keeps the issues in `limited` and sends one `postman | usage | PAUSED`; until then
@@ -135,6 +135,16 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   once when the reset is already past, it restarts each limited issue at its current rung. Other exits in the same batch
   keep their ladder decision: only their builder start waits, their messages are sent. A failed `.taken` removal keeps
   no pause and sends no PAUSED until a later run succeeds.
+- `builder-fallback-login` with a token (`claude setup-token`) in WSL at `/root/.config/mlc/builder-fallback-token`
+  (mode 600), a main-login limit no longer pauses the postman: limited builders resume and new ones start on the
+  fallback login, merges, verdicts and messages go on, and one `postman | usage | FALLBACK` is sent. Main is used again
+  after its reset. Just before the first launch of a run, `probe-fallback.sh` makes one minimal request on the fallback;
+  at 80% or more of its five-hour or weekly window nothing starts there until that window resets (an unreadable answer:
+  15 min). Both limited: pause until the earlier reset, one `PAUSED`. A refused token (401 or 403, in the probe or in a
+  running builder: `<n> <code> refused:<start>`) sends one `FAILED`, counts no crash and is not tried again until the
+  file changes. No, empty or unreadable file: `usage-limit-pause` as above. `postman.json` `logins` keeps the reset
+  times; the log's START line names `main` or `fallback`, `read-usage.sh` skips fallback events, and fallback logs
+  show `[fallback-token]` in place of the value. The weekly auditor waits while main is limited.
 - `fresh-fix-round` `start-builder.ps1 -Round 1`, `2` or `3` starts a new session (no `--continue`). The prompt names
   the issue; `round-context.py` adds on stdin the open PR, the verdict comments by trusted bots since the last builder
   push (if none, the newest earlier ones; for Moonlight also owner comments) and `git diff` of the last builder
@@ -171,6 +181,7 @@ Preconditions:
 - **Lead rotation.** `uv run pytest -q tests/test_functional_postman_lead_rotate.py`: 7.9M sends nothing, 8.1M sends
   one `ROTATE`, the next run none. On the PC, `wsl -d Ubuntu-24.04 python3 scripts/agents/lead-session-tokens.py`
   prints the current Lead chat's total.
+- **Fallback login.** `uv run pytest -q tests/test_functional_builder_fallback_login.py` (pwsh required, fake token only).
 - **Fresh fix rounds.** `uv run pytest -q tests/test_functional_builder_continue.py` (pwsh required).
 - **Moonlight builders.** `uv run pytest -q tests/test_moonlight_builder_launch.py tests/test_moonlight_builder_postman.py`.
 - **Safety.** `mlc-verify http /state lead-inbox-state`; `live_mode` is `false`.

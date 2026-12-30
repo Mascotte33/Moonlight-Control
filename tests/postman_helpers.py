@@ -145,10 +145,15 @@ def build_stack(tmp_path):
         "lead-rotate",
         "tokens-stale",
         "deadline",
+        "launch-login",
+        "fallback-token",
+        "fallback-limit",
+        "refuse-token",
     )
     for name in (f"{a}.ps1" for a in agents):
         shutil.copy(AGENTS / name, scripts / name)
-    shutil.copy(AGENTS / "read-exits.sh", scripts / "read-exits.sh")
+    for name in ("read-exits.sh", "read-usage.sh", "fallback-token.sh", "probe-fallback.sh"):
+        shutil.copy(AGENTS / name, scripts / name)
     (scripts / "followup-issue.py").write_text(
         f'open("{data}/followup.txt", "a").write("run\\n")\n'
     )
@@ -156,7 +161,8 @@ def build_stack(tmp_path):
     for name in ("verdict.py", "merge-pr.ps1"):
         shutil.copy(ROOT / "scripts" / "ci" / name, tmp_path / "ci" / name)
     (scripts / "start-builder.ps1").write_text(
-        "param($Issue, $Round = 0, $Repo)\n"
+        "param($Issue, $Round = 0, $Repo, $Login)\n"
+        f'Add-Content "{data}/logins.txt" "$Issue $Login"\n'
         f'Add-Content "{data}/started.txt" ("$Issue $Round $Repo".TrimEnd())\n'
         f'if (Test-Path "{data}/restart-crashes") {{ Add-Content "{data}/exits.txt" "$Issue 1" }}\n'
     )
@@ -251,6 +257,8 @@ def build_stack(tmp_path):
         f'  *lead-session-tokens*) [ -e "{data}/lead-down" ] && exit 1; '
         f'[ -e "{data}/lead-glob.txt" ] && exec "{sys.executable}" '
         f'"{AGENTS}/lead-session-tokens.py" --glob "$(cat "{data}/lead-glob.txt")";;\n'
+        f'  *"echo token"*) cat "{data}/token.txt";;\n'
+        f'  *"claude -p ok"*) echo x >> "{data}/probes.txt"; cat "{data}/probe.txt";;\n'
         f'  *rate_limit_event*) cat "{data}/usage.txt";;\n'
         f'  *pgrep*) cat "{data}/running.txt";;\n'
         f'  *"rm -f"*) [ -e "{data}/rm-fail" ] && exit 1; '
@@ -260,7 +268,14 @@ def build_stack(tmp_path):
     )
     for f in bin_dir.iterdir():
         f.chmod(0o755)
-    for name in ("usage.txt", "running.txt", "exits.txt", "annotations.txt"):
+    for name in (
+        "usage.txt",
+        "running.txt",
+        "exits.txt",
+        "annotations.txt",
+        "token.txt",
+        "probe.txt",
+    ):
         (data / name).write_text("")
     (data / "prs.json").write_text("[]")
     (data / "other-labels.txt").write_text("bug\nsafety-critical\n")

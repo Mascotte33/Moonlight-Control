@@ -6,7 +6,7 @@ New-Item -ItemType Directory -Force $inbox | Out-Null
 & (Join-Path $PSScriptRoot "deadline.ps1") -Seconds $DeadlineSec -Inbox $inbox
 $dbFile = Join-Path $StateDir "postman.json"
 $db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-foreach ($key in "issues", "openPrs", "pausedUntil", "limited", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown", "boardSig", "answered", "rotated") {
+foreach ($key in "issues", "openPrs", "pausedUntil", "limited", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown", "boardSig", "answered", "rotated", "logins") {
     if (-not ($db.PSObject.Properties.Name -contains $key)) { $db | Add-Member $key $null }
 }
 if (-not $db.issues) { $db.issues = [pscustomobject]@{} }
@@ -46,6 +46,8 @@ function Invoke-Action($a, $n, $pr, $facts) {
         "start-builder" {
             $target = @{ Issue = $n -replace '^ml'; Round = $a.round }
             if ("$n" -match '^ml') { $target.Repo = "Mascotte33/Moonlight" }
+            $target.Login = Get-LaunchLogin
+            if (-not $target.Login) { $db.limited = @(@($db.limited) + "$n" | Where-Object { $_ } | Select-Object -Unique); return }
             & (Join-Path $PSScriptRoot "start-builder.ps1") @target
         }
         "followup" { $py = @(Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue)[0].Source; $out = & $py (Join-Path $PSScriptRoot "followup-issue.py") $pr.number $pr.headRefOid 2>&1; if ($LASTEXITCODE -ne 0) { $out | ForEach-Object { Add-Content (Join-Path $StateDir "followup.log") "$(Get-Date -Format o) PR #$($pr.number) $_" }; Send-Message "postman" "PR #$($pr.number)" "FAILED" "follow-up issue not created" $pr.url } }
@@ -54,6 +56,23 @@ function Invoke-Action($a, $n, $pr, $facts) {
         "rerun-tester" { Invoke-Rerun $pr "ci.yml" }
         "rerun-ci" { Invoke-Rerun $pr "ci.yml" }
     }
+}
+
+$gate = @{ mainUntil = 0; token = $null; asked = $false; answer = $null }
+
+function Get-LaunchLogin { & (Join-Path $PSScriptRoot "launch-login.ps1") -State $db -Gate $gate -Now $now -Send ${function:Send-Message} -TimeoutSec $WslTimeoutSec }
+
+function Get-Token { & (Join-Path $PSScriptRoot "fallback-token.ps1") -State $db -Gate $gate -TimeoutSec $WslTimeoutSec }
+
+function Suspend-Starts {
+    $both = (Get-Token) -and $db.logins.fallback -gt $now
+    $end = if ($both) { [Math]::Min([long]$gate.mainUntil, [long]$db.logins.fallback) } else { [long]$gate.mainUntil }
+    $known = $db.pausedUntil -gt $now -or ($both -and $db.logins.quiet)
+    $db.pausedUntil = $end
+    if ($known) { return }
+    $until = [DateTimeOffset]::FromUnixTimeSeconds($end).LocalDateTime
+    $why = if ($both) { "both logins are limited" } else { "builder hit the usage limit" }
+    Send-Message "postman" "usage" "PAUSED" "$why, nothing starts until $until" ""
 }
 
 function Save-Db { $db | ConvertTo-Json -Depth 6 | Set-Content $dbFile }
@@ -73,10 +92,18 @@ function Stop-WslDown($call) {
 }
 
 $wsl = Join-Path $PSScriptRoot "invoke-wsl.ps1"
-$usageCall = & $wsl "grep -h '`"type`":`"rate_limit_event`"' ~/mlc-*.log 2>/dev/null | tail -1" $WslTimeoutSec
+$usageCall = & $wsl ((Get-Content (Join-Path $PSScriptRoot "read-usage.sh") -Raw).Trim()) $WslTimeoutSec
 if (-not $usageCall.ok) { Stop-WslDown $usageCall }
 $usage = & (Join-Path $PSScriptRoot "usage.ps1") -Lines $usageCall.lines
-if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
+$rejected = $usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now
+$gate.mainUntil = (@($(if ($rejected) { $usage.resetsAt }), $db.logins.main, $db.pausedUntil, 0) | Where-Object { $null -ne $_ } | Measure-Object -Maximum).Maximum
+$mainLimited = $gate.mainUntil -gt $now
+if ($mainLimited -and (Get-Token)) {
+    $db.logins.main = [long]$gate.mainUntil
+    if ($db.logins.fallback -gt $now) { Suspend-Starts; Save-Db; exit 0 }
+    $db.pausedUntil = $null
+}
+elseif ($rejected) {
     if ($db.pausedUntil -ne $usage.resetsAt) {
         $db.pausedUntil = $usage.resetsAt
         $until = [DateTimeOffset]::FromUnixTimeSeconds($usage.resetsAt).LocalDateTime
@@ -85,14 +112,14 @@ if ($usage -and $usage.status -eq "rejected" -and $usage.resetsAt -gt $now) {
     Save-Db
     exit 0
 }
-
-if ($db.pausedUntil -gt $now) { Save-Db; exit 0 }
+elseif ($mainLimited) { Suspend-Starts; Save-Db; exit 0 }
+elseif ($db.logins) { $db.logins.main = 0; $db.logins.told = $false }
 
 $runningCall = & $wsl "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue \(Moonlight\)\?#[0-9]\+' | sed 's/issue Moonlight#/ml/; s/issue #//' | sort -u" $WslTimeoutSec
 if (-not $runningCall.ok) { Stop-WslDown $runningCall }
 $exitsCall = & $wsl ((Get-Content (Join-Path $PSScriptRoot "read-exits.sh") -Raw).Trim()) $WslTimeoutSec
 if (-not $exitsCall.ok) { Stop-WslDown $exitsCall }
-$exits = @($exitsCall.lines | Where-Object { $_ -match '^(ml)?\d+ -?\d+( limit:\d*)?$' })
+$exits = @($exitsCall.lines | Where-Object { $_ -match '^(ml)?\d+ -?\d+( limit:\d*( fallback)?| refused:\d+)?$' })
 $db.wslDown = $false
 & (Join-Path $PSScriptRoot "lead-rotate.ps1") -State $db -Send ${function:Send-Message} -TimeoutSec $WslTimeoutSec
 $running = @($runningCall.lines | Where-Object { $_ -match '^(ml)?\d+$' })
@@ -100,13 +127,14 @@ $finished = @()
 $before = @{ issues = ($db.issues | ConvertTo-Json -Depth 6 | ConvertFrom-Json); finished = @($db.finished); limited = $db.limited; pausedUntil = $db.pausedUntil }
 $restarts = @()
 $limited = @()
-$pauseUntil = 0
+$until = @{ main = 0; fallback = 0; refused = 0 }
 foreach ($e in $exits | Where-Object { $_ }) {
-    $n, $code, $limit = $e -split " "
+    $n, $code, $limit, $login = $e -split " "
     if ($limit) {
         $limited += $n
         $at = $limit -replace '\D'
-        $pauseUntil = [Math]::Max($pauseUntil, $(if ($at) { [long]$at } else { $now + 3600 }))
+        $key = if ($limit -match '^refused') { "refused" } elseif ($login) { $login } else { "main" }
+        $until[$key] = [Math]::Max($until[$key], $(if ($at) { [long]$at } else { $now + 3600 }))
         continue
     }
     $s = Get-IssueState $n
@@ -117,9 +145,15 @@ foreach ($e in $exits | Where-Object { $_ }) {
     $running += "$n"
 }
 $db.limited = @(@($db.limited) + $limited | Where-Object { $_ } | Select-Object -Unique)
-$paused = $pauseUntil -gt $now
+$gate.mainUntil = [Math]::Max([long]$gate.mainUntil, $until.main)
+if ($until.fallback -gt $now -or $until.refused) {
+    $token = Get-Token
+    if ($token -and $until.fallback -gt $db.logins.fallback) { $db.logins.fallback = $until.fallback; $db.logins.quiet = $false }
+    if ($token -and $token -le $until.refused) { & (Join-Path $PSScriptRoot "refuse-token.ps1") -State $db -Token $token -Send ${function:Send-Message} }
+}
+$waiting = @($db.limited).Count -or @($restarts | Where-Object { $_.actions.do -contains "start-builder" }).Count
+$paused = $waiting -and -not (Get-LaunchLogin)
 if ($paused) {
-    $db.pausedUntil = $pauseUntil
     foreach ($r in $restarts) {
         if ($r.actions.do -contains "start-builder") { $db.limited = @(@($db.limited) + $r.n | Select-Object -Unique) }
         $r.actions = @($r.actions | Where-Object { $_.do -ne "start-builder" })
@@ -140,12 +174,11 @@ if ($exits.Count) {
 }
 foreach ($r in $restarts) { foreach ($a in $r.actions) { Invoke-Action $a $r.n $null @{} } }
 if ($paused) {
-    $until = [DateTimeOffset]::FromUnixTimeSeconds($pauseUntil).LocalDateTime
-    Send-Message "postman" "usage" "PAUSED" "builder hit the usage limit, nothing starts until $until" ""
+    Suspend-Starts
     Save-Db
     exit 0
 }
-& (Join-Path $PSScriptRoot "dispatch.ps1") -Running $running -Send ${function:Send-Message}
+& (Join-Path $PSScriptRoot "dispatch.ps1") -Running $running -Send ${function:Send-Message} -GetLogin ${function:Get-LaunchLogin}
 
 $prsJson = & (Join-Path $PSScriptRoot "get-open-prs.ps1") -Limit $PrListLimit
 if ($LASTEXITCODE -ne 0) { Save-Db; exit 1 }
@@ -259,7 +292,7 @@ if ($LASTEXITCODE -eq 0) {
 
 & (Join-Path $PSScriptRoot "tokens-stale.ps1") -State $db -Send ${function:Send-Message} -Now $now
 
-if ($usage -and $usage.unifiedWindows.seven_day) {
+if ($usage -and $usage.unifiedWindows.seven_day -and $gate.mainUntil -le $now) {
     $week = $usage.unifiedWindows.seven_day
     $left = $week.resetsAt - $now
     if ($left -gt 0 -and $left -lt 86400 -and $db.auditedWindow -ne $week.resetsAt) {
