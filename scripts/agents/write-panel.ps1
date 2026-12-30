@@ -117,10 +117,14 @@ function Get-OpenPrs {
         $detail = Get-Rest "repos/{owner}/{repo}/pulls/$($p.number)"
         $runs = @(Get-Rest "repos/{owner}/{repo}/commits/$($p.head.sha)/check-runs?per_page=100" | ForEach-Object { $_.check_runs } | ForEach-Object { $_ })
         $workflows = @{}
-        if (@($runs | Where-Object { $_.conclusion -eq "cancelled" }).Count) {
-            foreach ($w in @(Get-Rest "repos/{owner}/{repo}/actions/runs?head_sha=$($p.head.sha)&per_page=100" | ForEach-Object { $_.workflow_runs })) { $workflows["$($w.check_suite_id)"] = $w.name }
+        $reruns = @{}
+        if (@($runs | Where-Object { $_.conclusion -and $_.conclusion -notin "success", "skipped", "neutral" }).Count) {
+            foreach ($w in @(Get-Rest "repos/{owner}/{repo}/actions/runs?head_sha=$($p.head.sha)&per_page=100" | ForEach-Object { $_.workflow_runs })) {
+                $workflows["$($w.check_suite_id)"] = $w.name
+                if ([int]$w.run_attempt -gt 1 -and $w.status -ne "completed") { $reruns["$($w.check_suite_id)"] = $true }
+            }
         }
-        $rollup = @($runs | ForEach-Object { [pscustomobject]@{ name = $_.name; workflowName = "$($workflows["$($_.check_suite.id)"])"; status = ([string]$_.status).ToUpper(); conclusion = ([string]$_.conclusion).ToUpper(); startedAt = $_.started_at } })
+        $rollup = @($runs | ForEach-Object { [pscustomobject]@{ name = $_.name; workflowName = "$($workflows["$($_.check_suite.id)"])"; status = ([string]$_.status).ToUpper(); conclusion = ([string]$_.conclusion).ToUpper(); startedAt = $_.started_at; rerunning = [bool]$reruns["$($_.check_suite.id)"] } })
         [pscustomobject]@{
             number            = $p.number
             title             = $p.title
@@ -291,7 +295,11 @@ $board = & (Join-Path $PSScriptRoot "get-board.ps1")
 if ($board.error -and -not $board.columns) {
     try {
         $last = (Get-Content (Join-Path $state "status.json") -Raw -Encoding utf8 -ErrorAction Stop | ConvertFrom-Json).board
-        if ($last.columns) { $board = [pscustomobject]@{ columns = @($last.columns); error = "$($board.error), showing the last good board" } }
+        if ($last.columns) {
+            $age = ""
+            if ($last.read_at) { try { $age = " from " + ([DateTimeOffset]$last.read_at).ToLocalTime().ToString("HH':'mm") } catch { Write-Verbose "bad read_at: $_" } }
+            $board = [pscustomobject]@{ columns = @($last.columns); error = "$($board.error), showing the last good board$age"; read_at = $last.read_at }
+        }
     }
     catch { Write-Verbose "no earlier board: $_" }
 }

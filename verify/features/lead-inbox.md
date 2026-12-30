@@ -65,7 +65,8 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   FAILURE). A FAILURE in the newest run, a cancelled or failed run with no such run, and any other conclusion that is
   not a success stays red. While a workflow run is being rerun (`run_attempt` above 1, not completed),
   `get-open-prs.ps1` marks its checks `rerunning` and they count as running, including the old `python` FAILURE that
-  GitHub replaces only after `python-tests` end; no fix round starts until the rerun ends red.
+  GitHub replaces only after `python-tests` end; no fix round starts until the rerun ends red. The panel PR cards follow the
+  same rule: `write-panel.ps1` marks `rerunning` too, so a failed check being rerun shows CI running, not red.
 - `postman-deadline` a postman pass always ends. The decision loop of one PR runs at most 8 rounds, then sends
   `postman | PR #n | STALLED | decision loop hit 8 rounds, ...` once per head and moves on. `deadline.ps1` ends the
   pass and its children, except the `wsl.exe` builders and auditor it started, 480 s after the start (under the

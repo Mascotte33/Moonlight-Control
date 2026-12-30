@@ -130,7 +130,7 @@ def test_more_than_one_page_sets_truncation_error_and_keeps_columns():
     payload = project([{"name": "Todo"}], [item("Todo", 1)])
     payload["data"]["node"]["items"]["pageInfo"] = {"hasNextPage": True}
     board = board_from(payload)
-    assert board["error"] == "showing first 100 items"
+    assert board["error"] == "board is incomplete, more pages exist"
     assert board["columns"]
 
 
@@ -175,3 +175,35 @@ def test_get_board_query_has_no_double_quotes_for_windows_powershell(tmp_path):
     query = next(a for a in args if a.startswith("query="))
     assert '"' not in query
     assert "id=PVT_kwHOBhKdj84BtT28" in args and "status=Status" in args
+    assert "--paginate" in args and "--slurp" in args
+    assert "after: $endCursor" in query
+    assert "pageInfo { hasNextPage endCursor }" in query
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+@pytest.mark.parametrize(
+    ("board", "text"),
+    [
+        (
+            '{ columns: [{ name: "T", items: [] }], error: "boom" }',
+            "Board not refreshed: boom",
+        ),
+        ('{ columns: [], error: "boom" }', "Board unavailable: boom"),
+        ('{ columns: [{ name: "T", items: [] }], error: "" }', ""),
+    ],
+)
+def test_board_error_prefix_depends_on_a_visible_board(board, text):
+    html = (AGENTS / "panel.html").read_text()
+    start = html.index("function renderBoard")
+    end = html.index("const TABS")
+    script = (
+        STUB
+        + html[start:end]
+        + f"renderBoard({board});\n"
+        + 'console.log(JSON.stringify(nodes["bd-error"].textContent));\n'
+    )
+    res = subprocess.run(  # noqa: S603
+        [NODE, "-e", script], capture_output=True, text=True, timeout=60
+    )
+    assert res.returncode == 0, res.stderr
+    assert json.loads(res.stdout) == text
