@@ -50,6 +50,13 @@ never sends game input and has no `live_mode` switch and no resume.
   page open, because `estop.js` sends it once when it runs. It asks to reload at once when `estop.js` did not run, and if
   the message stays for 10 seconds. When no script loads at all (the hub died after the page was sent, without
   the service worker), the bar stays "Loading", nothing is sent, and that second advice is the way out.
+  When `early_estop.js` runs and `estop.js`, `relay.js` or `token.js` cannot load, the page asks for it again 1 s
+  after each failure, with no reload. A tap made meanwhile says "nothing was sent" and is sent once when E-STOP
+  works. `worker.html` names `early_estop.js` twice, so losing it once is repaired; if both requests for it fail,
+  a lost script needs a reload, and so does one that loaded but did not run. After a lost `relay.js` only the bar
+  recovers: the card stays STALE until a reload. A lost `token.js` does not stop the card: a tab that
+  already has the token keeps showing the worker, and one without it says "the app is still loading its token",
+  asks the hub again every second and recovers too.
 - `phone-stop-pause` stops or pauses the bot; both release all inputs.
 
 ## How to get to it (user POV)
@@ -80,6 +87,7 @@ Preconditions:
 
 - **One app version per page load, with a slow or failing file and an update.**
   `uv run pytest -q tests/e2e/test_phone_sw_snapshot.py`.
+- **E-STOP comes back after a dropped script, taps sent once.** `uv run pytest -q tests/e2e/test_estop_script_recovery.py`.
 - **The bar and the warning when `estop.js` never runs.** `uv run pytest -q tests/e2e/test_phone_estop_guard.py`.
 
 ## Gotchas

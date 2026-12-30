@@ -4,7 +4,6 @@ const phoneToken = {
   KEY: "mlc.token",
   usable: (token) => /^[\x21-\x7e]+$/.test(token),
   stored: () => localStorage.getItem(phoneToken.KEY) || "",
-  current: () => sessionStorage.getItem(phoneToken.KEY) || "",
   present: () => Boolean(phoneToken.stored()),
   load() {
     const token = localStorage.getItem(phoneToken.KEY);

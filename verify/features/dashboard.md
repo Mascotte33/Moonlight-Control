@@ -29,6 +29,9 @@ read-only and is never changeable here.
   out and strikes through the fields; with no snapshot they show `-`.
 - `dashboard-reconnect`: when the WS closes the page retries every 1 s: `/state` first (401 forgets
   the token and shows "Wrong token"), then the WS. "Forget token" stops the retries.
+  A page loaded with a saved token while the agent does not answer (network down, error answer) keeps the token,
+  says "Agent does not answer. Trying again with the saved token." and retries the same way, so E-STOP still has
+  its token when the network is back. Only a 401 or "Forget token" clears a saved token there.
 - `dashboard-estop`: a red E-STOP button in a bar fixed to the top of every page state (before
   login, logged in, after "Forget token") and every screen size. One click, no confirm dialog, sends
   `POST /command {"cmd":"estop"}` with the token. It does not use the WebSocket or the shown state, so
@@ -43,7 +46,13 @@ read-only and is never changeable here.
   used by the phone app). If
   `estop.js` cannot load, or loads but stops before its click handler is attached (syntax error, exception,
   empty file), the bar says "E-STOP FAILED: the page did not load, nothing was sent", never "Ready".
+  If `estop.js` cannot load (a network change, an error answer), the page asks for it again 1 s after each
+  failure, with no reload. A tap made meanwhile stays "nothing was sent" and is sent once when the script runs. A
+  script that loaded but did not run is not run again (it could send twice); that needs a reload. `index.html`
+  names `early_estop.js` twice, so losing it once is repaired; if both requests for it fail and `estop.js` is lost
+  too, no script is left to recover the page and only a reload helps.
   Tests: `tests/e2e/test_early_estop.py` (loads but does not run),
+  `tests/e2e/test_estop_script_recovery.py` (dropped script, recovery, one send),
   `tests/e2e/test_dashboard_estop.py::test_an_early_tap_is_kept_and_sent_once` and
   `::test_the_bar_says_failed_when_the_estop_script_cannot_load`.
 - `dashboard-controls`: Pause, Resume and Stop buttons on the board send `POST /command` with

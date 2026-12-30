@@ -3,20 +3,29 @@
 function fleetFeed({ render, refused }) {
   const TIMEOUT_MS = 8000;
   const PAUSE_MS = 2000;
+  const TOKEN_SCRIPT_RETRY_MS = 1000;
   let generation = 0;
   let view = { rows: [], askedAt: null, receivedAt: null, problem: null };
 
   const show = () => render(view, Date.now());
+  const tokenScriptLost = () => typeof phoneToken === "undefined";
+  const again = (mine, ms) => setTimeout(() => { if (mine === generation) poll(mine); }, ms);
 
   async function poll(mine) {
-    phoneToken.load();
-    const sent = phoneToken.current();
+    if (!tokenScriptLost()) phoneToken.load();
+    const sent = sessionStorage.getItem("mlc.token") || "";
     const askedAt = performance.now();
     const reply = await agentRequest("/api/fleet", {
       timeoutMs: TIMEOUT_MS,
       read: (r) => r.json().catch(() => null),
     });
     if (mine !== generation) return;
+    if (reply.status === 401 && tokenScriptLost()) {
+      view = { ...view, problem: "the app is still loading its token" };
+      show();
+      again(mine, TOKEN_SCRIPT_RETRY_MS);
+      return;
+    }
     if (reply.status === 401 && phoneToken.present() && phoneToken.stored() !== sent) {
       poll(mine);
       return;
@@ -33,7 +42,7 @@ function fleetFeed({ render, refused }) {
     else if (reply.error) view = { ...view, problem: "the hub is unreachable" };
     else view = { ...view, problem: `bad reply from the hub (${reply.status})` };
     show();
-    setTimeout(() => { if (mine === generation) poll(mine); }, PAUSE_MS);
+    again(mine, PAUSE_MS);
   }
 
   setInterval(() => { if (view.receivedAt !== null) show(); }, 1000);
