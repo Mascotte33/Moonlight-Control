@@ -13,6 +13,7 @@ import pytest
 from hub_fake_agent import fake_agent
 from hub_push_kit import start_hub
 from test_agent_end_to_end import start_agent
+from test_panel_refresh_functional import panel, refresh_limit  # noqa: F401 - fixtures
 
 from mlc.observability.fake_push import FakePush
 from mlc.observability.hub_process import HubProcess
@@ -102,6 +103,59 @@ def test_an_error_raised_by_the_launcher_is_not_retried(tmp_path):
     with pytest.raises(RuntimeError, match="no such binary"):
         own_port.start_on_own_port(launch, tmp_path / "server.log")
     assert len(started) == 1
+
+
+@pytest.mark.parametrize("error", [RuntimeError, FileNotFoundError, KeyboardInterrupt])
+def test_a_failing_ownership_check_stops_the_started_server(tmp_path, monkeypatch, error):
+    started = []
+
+    def fail(pid, port):
+        raise error("check failed")
+
+    monkeypatch.setattr(own_port, "listens", fail)
+    with ExitStack() as stack:
+
+        def launch(port):
+            proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])  # noqa: S603 - fixed argv
+            stack.callback(proc.wait, 5)
+            stack.callback(proc.kill)
+            started.append(proc)
+            return proc
+
+        with pytest.raises(error, match="check failed"):
+            own_port.start_on_own_port(launch, tmp_path / "server.log")
+        assert len(started) == 1
+        assert started[0].returncode is not None
+
+
+def test_a_server_that_never_listens_is_stopped(tmp_path, monkeypatch):
+    started = []
+    monkeypatch.setattr(own_port, "START_S", 0.2)
+    monkeypatch.setattr(own_port, "listens", lambda pid, port: False)
+    with ExitStack() as stack:
+
+        def launch(port):
+            proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])  # noqa: S603 - fixed argv
+            stack.callback(proc.wait, 5)
+            stack.callback(proc.kill)
+            started.append(proc)
+            return proc
+
+        with pytest.raises(AssertionError, match="never listened"):
+            own_port.start_on_own_port(launch, tmp_path / "server.log")
+        assert started[0].returncode is not None
+
+
+def test_panel_tests_skip_before_starting_a_server_without_owner_proof(
+    request, tmp_path, monkeypatch
+):
+    started = []
+    monkeypatch.setattr("test_panel_refresh_functional.SHELL", "powershell")
+    monkeypatch.setattr(own_port, "TABLES", (str(tmp_path / "no-proc"),))
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: started.append(a))
+    with pytest.raises(pytest.skip.Exception, match="cannot prove who owns the port"):
+        request.getfixturevalue("panel")
+    assert started == []
 
 
 def test_a_port_that_stays_taken_gives_up_after_the_attempts(tmp_path):

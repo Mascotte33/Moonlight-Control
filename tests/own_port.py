@@ -5,6 +5,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
 import uvicorn
 
 HOST = "127.0.0.1"
@@ -12,6 +13,8 @@ ATTEMPTS = 5
 START_S = 30.0
 TAKEN = "address already in use"
 LISTEN = "0A"
+TABLES = ("/proc/net/tcp", "/proc/net/tcp6")
+NO_PROOF = "cannot prove who owns the port: /proc/net/tcp is missing (Windows uses http.sys)"
 
 
 def free_port() -> int:
@@ -27,9 +30,14 @@ def closed_port():
         yield sock.getsockname()[1]
 
 
+def require_owner_proof():
+    if not Path(TABLES[0]).exists():
+        pytest.skip(NO_PROOF)
+
+
 def listening_sockets(port: int) -> set[str]:
     found = set()
-    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+    for table in TABLES:
         for row in Path(table).read_text().splitlines()[1:]:
             fields = row.split()
             if fields[3] == LISTEN and int(fields[1].rpartition(":")[2], 16) == port:
@@ -58,8 +66,6 @@ def owns(proc, port: int, log: Path) -> bool:
         if listens(proc.pid, port):
             return True
         if time.monotonic() > deadline:
-            proc.kill()
-            proc.wait(5)
             raise AssertionError(f"server never listened on {port}:\n{output(log)}")
         time.sleep(0.02)
     return False
@@ -71,7 +77,13 @@ def start_on_own_port(launch, log: Path):
         log.write_bytes(b"")
         try:
             proc = launch(port)
-            if owns(proc, port, log):
+            try:
+                owned = owns(proc, port, log)
+            except BaseException:
+                proc.kill()
+                proc.wait(5)
+                raise
+            if owned:
                 return proc, port
         except Exception:
             if TAKEN not in output(log).lower():
