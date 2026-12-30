@@ -68,6 +68,32 @@ def test_a_new_safety_problem_in_a_fixed_report_is_still_filed(monkeypatch, item
     assert f"- [ ] Fixed: {item}" in section(rows[0], "Acceptance criteria")
 
 
+DETAILED = [
+    "`scripts/run.py:31`: the exit path skips the cleanup.\n   Keys stay held after estop.",
+    "`scripts/run.py:31`: the exit path skips the cleanup.\n   Fix: release all keys first.",
+    "`scripts/run.py:31`: the error text is too long.\n   - It also prints the token.",
+]
+
+
+@pytest.mark.parametrize("item", DETAILED)
+def test_a_safety_term_below_the_first_line_is_filed_from_a_followup_fix(monkeypatch, item):
+    github = FakeGitHub([CODE, item], branch="claude/issue-100")
+    github.add(waiting(), "agent-ready", "in-progress")
+    rows = run(monkeypatch, github)
+    homes = [names(r) for r in rows if item.splitlines()[0] in r["body"]]
+    assert homes == [{"agent-ready", "safety-critical"}]
+
+
+@pytest.mark.parametrize("item", DETAILED)
+def test_a_safety_term_below_the_first_line_never_enters_an_ordinary_issue(monkeypatch, item):
+    github = FakeGitHub([item])
+    plain = github.add(waiting(), "agent-ready")
+    rows = run(monkeypatch, github)
+    assert item.splitlines()[0] not in plain["body"]
+    homes = [names(r) for r in rows if item.splitlines()[0] in r["body"]]
+    assert homes == [{"agent-ready", "safety-critical"}]
+
+
 def test_a_full_issue_is_skipped_and_a_failed_second_part_is_filed_later(monkeypatch):
     items = [f"remark {n} names no path" for n in range(10)]
     github = FakeGitHub(items)
