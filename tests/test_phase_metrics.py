@@ -617,3 +617,59 @@ def test_workflow_may_read_issues_and_names_the_starts_file():
     workflow = yaml.safe_load((ROOT / ".github/workflows/retro-data.yml").read_text("utf-8"))
     assert workflow["permissions"]["issues"] == "read"
     assert workflow["jobs"]["collect"]["env"]["MLC_PHASE_STARTS"] == "/tmp/phase-starts.json"  # noqa: S108
+
+
+def saved_later(monkeypatch, tmp_path):
+    path = tmp_path / "s.json"
+    path.write_text('[[7, "2026-12-28T14:29:23Z"]]')
+    monkeypatch.setenv("MLC_PHASE_STARTS", str(path))
+
+
+def test_pr_metrics_command_and_catch_up_use_the_saved_starts(monkeypatch, tmp_path, capsys):
+    merged = dict(INFO, merged_at="2026-12-29T00:00:00Z")
+
+    def fake_gh(path):
+        if "search/issues" in path:
+            return [{"items": [{"number": 7}]}]
+        if path.endswith("/pulls/7"):
+            return [merged]
+        if "/actions/runs" in path:
+            return [{"workflow_runs": []}]
+        return [[]]
+
+    saved_later(monkeypatch, tmp_path)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(metrics, "gh", fake_gh)
+    empty = tmp_path / "m.jsonl"
+    empty.write_text("")
+    metrics.main("7")
+    metrics.missing(str(empty), "", "8")
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [r["phase"] for r in rows] == [7, 7]
+
+
+def test_report_generator_command_uses_the_saved_starts(monkeypatch, tmp_path):
+    generator = load("report-generate")
+    seen = []
+    saved_later(monkeypatch, tmp_path)
+    rows = tmp_path / "m.jsonl"
+    rows.write_text("")
+    monkeypatch.setattr(generator, "generate", lambda root, text, later: seen.append(later))
+    monkeypatch.setattr(sys, "argv", ["report-generate.py", str(rows)])
+    generator.main()
+    assert seen == [LATER]
+
+
+def test_issues_missing_keys_do_not_hide_the_phase_start():
+    items = [
+        {},
+        {"number": 2, "milestone": {}},
+        {"number": 3, "milestone": {"title": "Phase 7"}},
+        issue(356, "2026-12-28T14:29:23Z"),
+    ]
+    assert phase.derived_starts(phase.milestone_phases(items)) == [LATER[0]]
+
+
+def test_a_bad_last_entry_rejects_the_whole_file():
+    with pytest.raises(ValueError, match="bad entry"):
+        phase.parse_starts('[[7, "2026-12-28T14:29:23Z"], [8]]')
