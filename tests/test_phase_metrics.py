@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -57,7 +58,9 @@ def test_phase_of_dates():
     assert phase.phase_of("2026-12-11T11:06:25Z") == 5
     assert phase.phase_of("2026-12-19T09:15:41Z") == 5
     assert phase.phase_of("2026-12-19T09:15:42Z") == 6
-    assert phase.phase_of("2026-12-30T00:00:00Z") == 6
+    assert phase.phase_of("2026-12-28T14:29:22Z") == 6
+    assert phase.phase_of("2026-12-28T14:29:23Z") == 7
+    assert phase.phase_of("2026-12-30T00:00:00Z") == 7
 
 
 def test_pr_merged_around_milestone_4_creation_is_phase_3_before_and_4_after():
@@ -315,3 +318,43 @@ def test_committed_report_and_readme_close_out_phase_6():
     assert "Phases 0 to 6 are done" in readme
     assert "### Phase 6: Observability" in readme
     assert "| Phase 6 | " in readme
+
+
+def test_report_command_splits_prs_at_the_phase_7_start(tmp_path):
+    root = Path(__file__).parents[1]
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/plan.md").write_text((root / "docs/plan.md").read_text(encoding="utf-8"))
+    (tmp_path / "README.md").write_text(
+        "<!-- phase-report:start -->\n<!-- phase-report:end -->\n", encoding="utf-8"
+    )
+    rows = [
+        {**pr_row("2026-12-28", True, 0), "pr": 1, "merged_at": "2026-12-28T14:29:22Z"},
+        {**pr_row("2026-12-28", True, 0), "pr": 2, "merged_at": "2026-12-28T14:29:23Z"},
+    ]
+    path = tmp_path / "m.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    command = [sys.executable, str(CI / "report-generate.py"), str(path), "--root", str(tmp_path)]
+    subprocess.run(command, check=True)  # noqa: S603 - this interpreter and a repo script
+    data = json.loads((tmp_path / "docs/experiment.json").read_text(encoding="utf-8"))
+    assert {number: group["prs"] for number, group in data["phases"].items()} == {"6": 1, "7": 1}
+
+
+def test_readme_phase_5_cost_equals_the_table():
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    section = readme.split("### Phase 5:")[1].split("\n### ")[0]
+    text = re.search(
+        r"\*\*Cost, about \$(\d+)\*\*: builders ([\d.]+), tester ([\d.]+), reviewer ([\d.]+)\.",
+        section,
+    )
+    total, *parts = (float(value) for value in text.groups())
+    table = re.search(r"^\| Phase 5 \|.*\| ([\d.]+) \|$", readme, re.MULTILINE)
+    data = json.loads((Path(__file__).parents[1] / "docs/experiment.json").read_text("utf-8"))
+    cost = data["phases"]["5"]["cost"]
+    assert parts == [cost["builder"], cost["tester"], cost["reviewer"]]
+    assert total == round(float(table.group(1)))
+
+
+def test_readme_names_the_phase_5_close_out_prs_in_phase_6():
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    section = readme.split("### Phase 6:")[1].split("\n### ")[0]
+    assert "#310" in section and "#311" in section

@@ -17,16 +17,17 @@ def issue(created_at):
     return {"created_at": created_at}
 
 
-def test_next_phase_start_is_derived_after_the_pinned_phase_6_start():
+def test_next_phase_start_is_derived_after_the_last_pinned_start():
     phases = {
-        6: [issue("2026-12-19T09:15:42Z")],
-        7: [issue("2026-12-28T14:29:23Z"), issue("2026-12-19T09:00:00Z")],
+        7: [issue("2026-12-28T14:29:23Z")],
+        8: [issue("2027-01-04T08:00:00Z"), issue("2026-12-28T14:00:00Z")],
     }
     later = phase_pr.derived_starts(phases)
-    assert later == [(7, "2026-12-28T14:29:23Z")]
+    assert later == [(8, "2027-01-04T08:00:00Z")]
     assert dict(PHASE_STARTS)[6] == "2026-12-19T09:15:42Z"
-    assert phase_of("2026-12-28T14:29:22Z", later) == 6
-    assert phase_of("2026-12-28T14:29:23Z", later) == 7
+    assert dict(PHASE_STARTS)[7] == "2026-12-28T14:29:23Z"
+    assert phase_of("2027-01-04T07:59:59Z", later) == 7
+    assert phase_of("2027-01-04T08:00:00Z", later) == 8
 
 
 def test_process_log_rows_count_in_the_phase_that_made_them():

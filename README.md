@@ -145,7 +145,8 @@ Telegram; phone pushes replaced it in phase 7. Open: a rollback of the bot relea
 and the canary alert check has an open bug (#442).
 
 **Quality** (22 PRs, one more has no metrics row): 19 green on the first run (86%), 16 fix rounds, 10 blocking
-findings, 9 functional FAILs.
+findings, 9 functional FAILs. These numbers include #310 (the lesson for #308) and #311 (the Phase 5 close-out), both
+merged just after Phase 6 started; #310 accounts for 1 of the fix rounds and 1 of the blocking findings.
 **Cost, about $50**: builders 27.31, tester 13.24, reviewer 9.41. Lead cost was not recorded.
 
 **What we learned**: lessons per PR are in [docs/lessons.md](docs/lessons.md). Fix rounds went up from 4 to 16. Two of
@@ -159,7 +160,7 @@ that refuses a ref without `uv.lock` before any change. Open: #300, Wake-on-LAN 
 the canary is Wi-Fi only.
 
 **Quality** (19 PRs): 16 green on the first run (84%), 4 fix rounds, 2 blocking findings, 5 functional FAILs.
-**Cost, about $53**: builders 40.77, tester 8.81, reviewer 3.75.
+**Cost, about $58**: builders 40.77, tester 12.59, reviewer 4.2.
 
 **What we learned**: the deploy feature map was not updated for the no-bot check (lesson #308); lessons for #262,
 #284, #286 and #291 are in [docs/lessons.md](docs/lessons.md). Functional FAILs went up from 1 to 5, so the tester

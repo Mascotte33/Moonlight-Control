@@ -44,6 +44,9 @@ Preconditions:
   next start. A new phase start applies to all rows at the next generation; `metrics-backfill.py` rewrites the
   stored `phase` on its next run. Phase 5 starts at 2026-12-11T11:06:25Z; `phase_of` of that time prints 5.
   Phase 6 starts at 2026-12-19T09:15:42Z; `phase_of` of that time prints 6.
+  Phase 7 starts at 2026-12-28T14:29:23Z; `phase_of` of that time prints 7, one second earlier prints 6.
+- **Phase 7 split.** Run the generator on a `metrics.jsonl` with one row merged at 2026-12-28T14:29:22Z and one at
+  14:29:23Z, with `--root` set to a copy of the repo; `docs/experiment.json` there has 1 PR in phase 6 and 1 in phase 7.
 - Record each with `mlc-verify http /health health-ok` as the agent baseline; the generator never touches `live_mode`.
 
 ## Gotchas
