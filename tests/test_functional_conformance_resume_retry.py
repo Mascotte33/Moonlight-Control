@@ -1,4 +1,7 @@
 import json
+import threading
+import time
+from contextlib import contextmanager
 
 import pytest
 from conformance_bot import StubBot
@@ -73,13 +76,46 @@ def test_live_mode_after_first_resume_sends_no_second_resume(ipc_root):
     assert cmds[-1] == "resume"
 
 
-def test_cli_reports_fail_and_leaves_bot_paused_when_second_resume_is_acked(capsys, ipc_root):
+@contextmanager
+def cli_run_with_stalled_estop_resume(capsys, ipc_root, stall):
     bot, publish, reply = lying_bot({"ok": True})
-    with StubBot(ipc_root, bot, publish=publish, reply=reply) as stub:
+    resumes = []
+
+    def stalling_reply(raw, bot):
+        if json.loads(raw)["cmd"] == "resume":
+            resumes.append(raw)
+            if len(resumes) == 3:
+                stall()
+        return reply(raw, bot)
+
+    with StubBot(ipc_root, bot, publish=publish, reply=stalling_reply) as stub:
         code = main([*stub.args, "--timeout", "0.6"])
+        out = capsys.readouterr().out
+        yield code, out
+        stub.wait_until(lambda: stub.commands()[-1] == "pause" and bot.state == "paused")
         cmds = stub.commands()
-    out = capsys.readouterr().out
-    assert code != 0, out
-    assert "FAIL  resume -> running (or refused while a rule is tripped)" in out
-    assert cmds[-1] == "pause"
-    assert bot.state == "paused"
+    assert cmds[-1] == "pause", out
+    assert bot.state == "paused", out
+
+
+@pytest.mark.parametrize("stall_s", [0.0, 1.5])
+def test_cli_reports_fail_and_leaves_bot_paused_when_second_resume_is_acked(
+    capsys, ipc_root, stall_s
+):
+    with cli_run_with_stalled_estop_resume(capsys, ipc_root, lambda: time.sleep(stall_s)) as (
+        code,
+        out,
+    ):
+        assert code != 0, out
+        assert "FAIL  resume -> running (or refused while a rule is tripped)" in out
+
+
+def test_cli_reports_failed_final_pause_when_stub_stalls_past_the_timeout(capsys, ipc_root):
+    checker_done = threading.Event()
+    with cli_run_with_stalled_estop_resume(capsys, ipc_root, lambda: checker_done.wait(10)) as (
+        code,
+        out,
+    ):
+        checker_done.set()
+        assert code != 0, out
+        assert "FAIL  final pause: no reply to 'pause' within 0.6 s" in out

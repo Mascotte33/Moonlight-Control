@@ -72,6 +72,11 @@ class StubBot:
         finally:
             ctx.destroy(linger=0)
 
+    def wait_until(self, done: Callable[[], bool], timeout_s: float = 10.0) -> None:
+        deadline = time.monotonic() + timeout_s
+        while not done() and time.monotonic() < deadline:
+            time.sleep(0.02)
+
     def commands(self) -> list[str]:
         cmds = []
         for raw in self.received:

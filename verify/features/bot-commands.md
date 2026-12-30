@@ -93,4 +93,7 @@ Preconditions:
   check's first `PASS` line, not a fixed sleep.
 - A rule tripping on the tick right after `resume` cannot be timed by hand; it is proven in
   `tests/test_conformance_resume_race.py`.
+- A bot that stalls past `--timeout` cannot be timed by hand;
+  `tests/test_functional_conformance_resume_retry.py` proves the checker then prints `FAIL  final pause`,
+  exits non-zero and the bot still reads the `pause`.
 - Without a dead-man value on `launch`, `mlc-verify contract` skips the dead-man check.
