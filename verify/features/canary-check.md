@@ -45,8 +45,8 @@ Rollback: `docker compose -f infra/observability/compose.yml down`.
 
 - `uv run pytest -q tests/test_canary_check.py` drives every step with a fake canary: full pass, live-mode refusal
   before any action, wildcard and LAN listeners, a kept state file raising `MlcBotStale`, a send held by the group
-  interval, an alert that never fires, a failed phone send, Ctrl-C after the
-  stop, failed stop and restart.
+  interval, an alert that never fires, a failed phone send, Ctrl-C
+  after the stop, failed stop and restart.
 
 ## Gotchas
 
