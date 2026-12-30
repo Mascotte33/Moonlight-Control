@@ -40,6 +40,49 @@ def test_an_open_remark_after_a_fixed_report_is_still_filed(monkeypatch, item):
     assert f"- {item}" in rows[0]["body"]
 
 
+@pytest.mark.parametrize(
+    "item",
+    [
+        "1 (poll interval): still open, 2 (docs): fixed.",
+        "1 (poll interval): not fixed; 2 (docs): fixed.",
+        ", `scripts/a.py:3` still leaks the handle; `scripts/b.py:9`: fixed.",
+        "2 (retry wait): fixed. The docstring now says 5 s, the code waits 10 s.",
+    ],
+)
+def test_an_open_remark_beside_a_fixed_report_is_still_filed(monkeypatch, item):
+    rows = run(monkeypatch, FakeGitHub([item]))
+    assert len(rows) == 1
+    assert f"- [ ] Fixed: {item}" in section(rows[0], "Acceptance criteria")
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        "2 (error text): fixed. The error now includes the token.",
+        "2 (default host): fixed. The template now says bind to every address.",
+    ],
+)
+def test_a_new_safety_problem_in_a_fixed_report_is_still_filed(monkeypatch, item):
+    rows = run(monkeypatch, FakeGitHub([item]))
+    assert [names(r) for r in rows] == [{"agent-ready", "safety-critical"}]
+    assert f"- [ ] Fixed: {item}" in section(rows[0], "Acceptance criteria")
+
+
+def test_a_full_issue_is_skipped_and_a_failed_second_part_is_filed_later(monkeypatch):
+    items = [f"remark {n} names no path" for n in range(10)]
+    github = FakeGitHub(items)
+    row = github.add(waiting([f"old {n}" for n in range(7)]), "agent-ready")
+    github.refuse = {"create"}
+    with pytest.raises(subprocess.CalledProcessError):
+        run(monkeypatch, github)
+    assert row["body"].count("] Fixed: ") == 8 and len(github.rows) == 1
+    github.refuse = set()
+    run(monkeypatch, github)
+    boxes = [line for r in github.rows for line in r["body"].splitlines() if "] Fixed: " in line]
+    assert [r["body"].count("] Fixed: ") for r in github.rows] == [8, 8, 1]
+    assert sorted(b for b in boxes if "remark" in b) == [f"- [ ] Fixed: {i}" for i in items]
+
+
 def test_a_mixed_batch_reaches_the_waiting_issue_of_each_class(monkeypatch):
     github = FakeGitHub([CODE, CLAUDE, SAFETY, LAST_CODE])
     plain = github.add(waiting(), "agent-ready")
