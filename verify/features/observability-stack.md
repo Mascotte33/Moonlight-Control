@@ -30,6 +30,13 @@ under `/run/secrets/`.
   unpinned image, a literal password or token, a secret file not taken from an env var, or an admin flag.
   CI's `observability-compose` job runs `docker compose config` with `.env.example` in a pinned `docker:cli`
   container; the python job runs the test.
+- `obs-ci-real-up`: when a PR changes `infra/observability/`, `verify/scripts/mlc-verify` or
+  `src/mlc/observability/`, the same job also runs `mlc-verify observability ci` (throwaway secrets, project
+  `mlc-obs-verify-<run id>-<attempt>`, free 127.0.0.1 ports, no hub socket so no alert leaves the stack), then
+  the real-Docker tests in `tests/test_observability_stack_verify.py` with `MLC_DOCKER_TESTS=1` (a change to that
+  file starts them too), and removes every project in an `always()` step. Other PRs only get `config -q`; a plain
+  pytest run skips the real-Docker tests. On failure the last 100 log lines
+  per container are printed in the job log, with the generated secrets replaced by `[redacted]`.
 
 ## How to get to it (user POV)
 
@@ -47,17 +54,25 @@ under `/run/secrets/`.
 
 Preconditions:
 
-- Docker with the compose plugin; ports 3000, 9090 and 9093 free on the host. No launch run is needed.
+- Docker with the compose plugin (2.24.4 or newer). No launch run is needed. The run takes free loopback ports,
+  so it works beside a running stack.
 
 - **Up, probe, down.** `verify/scripts/mlc-verify observability <name>` runs `compose config` with
-  `.env.example`, writes a random password and token to a temp dir outside the repo, brings the stack up
-  under its own project name, waits for `/api/health` and `/-/ready`, probes, then `down -v` and deletes the
-  temp dir. Evidence in `.verify-evidence/observability-<ts>/<name>/`: `config.log`, `up.log`, `ps.log`,
-  `listeners.txt` (`ss -ltn` for the three ports), `probes.json`, `down.log` and `summary.txt`, every line
-  `PASS` (the non-loopback reachability line is `SKIP` on a host with no non-loopback IPv4).
-- What it proves: each port listens on `127.0.0.1` only and is refused on every non-loopback host IP;
-  Grafana is 401 anonymous, 200 with the secret file password, 401 with `admin:admin`; Prometheus answers
-  `admin APIs disabled` and refuses `/-/reload`; both Prometheus and Alertmanager are healthy.
+  `.env.example`, writes random secrets to a temp dir outside the repo, ignores inherited `MLC_OBS_*` and
+  `COMPOSE_*` variables and any `.env` file, moves each published port to a free loopback port, brings the stack
+  up under its own project name, waits for `/api/health` and `/-/ready`, probes, waits until 20 s after `up`,
+  then `down -v` and deletes the temp dir (also on SIGINT and SIGTERM). `MLC_VERIFY_RUN_ID` replaces the
+  process id in the project name. Evidence in `.verify-evidence/observability-<ts>/<name>/`: `config.log`,
+  `resolve.log`, `up.log`, `ps.log`, `listeners.txt`, `probes.json`, `logs.log` (failures only), `down.log` and
+  `summary.txt`, every line `PASS` (the non-loopback reachability line is `SKIP` on a host with no non-loopback
+  IPv4). `DETAIL` lines name the failing port or container.
+- What it proves: every variable compose needs is set; each shipped port is published on `127.0.0.1`, listens
+  there only and is refused on every non-loopback host IP; no container exits or restarts; `promtool check
+  ready` inside the Prometheus container reaches every Alertmanager Prometheus discovered; Grafana is 401
+  anonymous, 200 with the secret file password, 401 with `admin:admin`; Prometheus answers `admin APIs
+  disabled` and refuses `/-/reload`; both Prometheus and Alertmanager are healthy.
+- If `up` cannot be tried (compose config fails or a port is not on 127.0.0.1), the run fails without starting
+  anything.
 
 ## Gotchas
 
@@ -65,4 +80,6 @@ Preconditions:
   that comes later.
 - Exposing on the Tailscale IP means changing the host part of a port to a literal `100.64.0.0/10` address;
   the policy test refuses an env var in the host part because it cannot validate it.
+- Do not probe from the Prometheus container with busybox `wget` or `ping`: under WSL with a DNS search domain
+  they can resolve a service name to a public address. `promtool` resolves it as Prometheus does.
 - `docker compose config` prints interpolated values; it never prints secret file contents.

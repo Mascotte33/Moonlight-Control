@@ -762,6 +762,70 @@ def observability_hub_webhook(evidence: str) -> None:
 
 
 OBS_PORTS = {"prometheus": 9090, "alertmanager": 9093, "grafana": 3000}
+OBS_STABLE_SECONDS = 20
+
+
+class StackNotStarted(Exception):
+    pass
+
+
+def loopback_override(rendered: str) -> tuple[str, dict[str, int], list[str]]:
+    ports, lines, unsafe = {}, ["services:"], []
+    for name, service in json.loads(rendered)["services"].items():
+        published = service.get("ports") or []
+        if not published:
+            continue
+        lines += [f"  {name}:", "    ports: !override"]
+        for entry in published:
+            if entry.get("host_ip") != "127.0.0.1":
+                unsafe.append(f"{name}:{entry.get('target')}")
+            port = free_port()
+            ports[name] = port
+            lines.append(f"      - 127.0.0.1:{port}:{int(entry['target'])}")
+    return "\n".join(lines) + "\n", ports, unsafe
+
+
+def alertmanager_urls(body: str) -> list[str]:
+    try:
+        urls = [entry["url"] for entry in json.loads(body)["data"]["activeAlertmanagers"]]
+    except (ValueError, KeyError, TypeError):
+        return []
+    return [url for url in urls if isinstance(url, str) and url.startswith("http://")]
+
+
+def prometheus_reaches_alertmanager(compose, port: int, timeout: float = 30) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        urls = alertmanager_urls(http_reply(f"http://127.0.0.1:{port}/api/v1/alertmanagers")[1])
+        if urls and all(
+            compose(["exec", "-T", "prometheus", "timeout", "10", "promtool", "check", "ready",
+                     f"--url=http://{url.split('/')[2]}"]).returncode == 0
+            for url in urls
+        ):
+            return True
+        time.sleep(2)
+    return False
+
+
+def unstable_containers(compose, services: list[str]) -> list[str]:
+    found = []
+    for service in services:
+        ids = compose(["ps", "-a", "-q", service]).stdout.split()
+        if len(ids) != 1:
+            found.append(f"{service}: {len(ids)} containers")
+            continue
+        try:
+            state = subprocess.run(["docker", "inspect", "-f", "{{.State.Status}} {{.RestartCount}}", ids[0]],  # noqa: S603, S607 - docker on PATH
+                                   capture_output=True, text=True, check=False, timeout=30).stdout.split()
+        except (OSError, subprocess.TimeoutExpired):
+            state = []
+        if state != ["running", "0"]:
+            found.append(f"{service}: status and restart count {' '.join(state) or 'unknown'}")
+    return found
+
+
+def raise_on_signal(number: int, _frame: object) -> None:
+    raise SystemExit(128 + number)
 
 
 def http_status(url: str, method: str = "GET", auth: str = "") -> int:
@@ -802,6 +866,8 @@ def observability(name: str) -> None:
     import base64
     import tempfile
 
+    from mlc.observability.teardown import signals_ignored
+
     out = EVIDENCE / time.strftime("observability-%Y%m%d-%H%M%S") / name
     out.mkdir(parents=True)
     stack = REPO / "infra" / "observability"
@@ -811,7 +877,10 @@ def observability(name: str) -> None:
     (secret_dir / "agent_token").write_text(secrets.token_urlsafe(24))
     (secret_dir / "grafana_admin_password").chmod(0o644)
     (secret_dir / "agent_token").chmod(0o600)
-    (secret_dir / "hub_alert_secret").write_text(secrets.token_urlsafe(32))
+    agent_token = (secret_dir / "agent_token").read_text()
+    hub_secret = secrets.token_urlsafe(32)
+    (secret_dir / "hub_alert_secret").write_text(hub_secret)
+    (secret_dir / "hub-socket").mkdir()
     render_env = {**os.environ, "MLC_HUB_URL": "http://hub-relay:8788"}
     rendered = subprocess.run(  # noqa: S603 - fixed argv
         [sys.executable, str(REPO / "scripts" / "observability" / "render-alertmanager.py"), "--out", str(secret_dir / "alertmanager.yml")],
@@ -820,59 +889,92 @@ def observability(name: str) -> None:
     (out / "render.log").write_text(f"exit={rendered.returncode}\n{rendered.stdout}{rendered.stderr}")
     (secret_dir / "alertmanager.yml").chmod(0o644)
     (secret_dir / "hub_alert_secret").chmod(0o644)
+    inherited = {k: v for k, v in os.environ.items() if not k.startswith(("MLC_OBS_", "COMPOSE_"))}
     env = {
-        **os.environ,
+        **inherited,
         "MLC_OBS_ALERTMANAGER_CONFIG": str(secret_dir / "alertmanager.yml"),
         "MLC_OBS_GRAFANA_PASSWORD_FILE": str(secret_dir / "grafana_admin_password"),
         "MLC_OBS_AGENT_TOKEN_FILE": str(secret_dir / "agent_token"),
         "MLC_OBS_HUB_ALERT_SECRET_FILE": str(secret_dir / "hub_alert_secret"),
         "MLC_OBS_HUB_SOCKET_DIR": str(secret_dir / "hub-socket"),
     }
-    project = ["docker", "compose", "-p", f"mlc-obs-verify-{os.getpid()}", "-f", str(stack / "compose.yml")]
+    project = ["docker", "compose", "-p", f"mlc-obs-verify-{os.environ.get('MLC_VERIFY_RUN_ID') or os.getpid()}",
+               "--env-file", os.devnull, "-f", str(stack / "compose.yml")]
+    redacted = [password, agent_token, hub_secret, base64.b64encode(f"admin:{password}".encode()).decode()]
 
-    def compose(args: list[str], log: str, environ: dict) -> int:
-        r = subprocess.run(project + args, env=environ, capture_output=True, text=True, check=False)  # noqa: S603 - fixed argv
-        (out / log).write_text(f"$ {' '.join(project + args)}\nexit={r.returncode}\n{r.stdout}{r.stderr}")
-        return r.returncode
+    def redact(text: str) -> str:
+        for value in redacted:
+            text = text.replace(value, "[redacted]")
+        return text
+
+    def compose(args: list[str], log: str = "", environ: dict | None = None) -> subprocess.CompletedProcess[str]:
+        r = subprocess.run(project + args, env=environ or env, capture_output=True, text=True, check=False)  # noqa: S603 - fixed argv
+        if log:
+            (out / log).write_text(redact(f"$ {' '.join(project + args)}\nexit={r.returncode}\n{r.stdout}{r.stderr}"))
+        return r
 
     checks: dict[str, bool] = {}
     skipped: list[str] = []
-    example = {**os.environ, **dict(line.split("=", 1) for line in (stack / ".env.example").read_text().split())}
-    checks["compose config with .env.example"] = compose(["config", "-q"], "config.log", example) == 0
+    problems: list[str] = []
+    signal.signal(signal.SIGTERM, raise_on_signal)
+    finished = False
+    example = {**inherited, **dict(line.split("=", 1) for line in (stack / ".env.example").read_text().split())}
     try:
-        checks["stack up and healthy"] = compose(["up", "-d", "--wait", "--wait-timeout", "120"], "up.log", env) == 0
-        checks["services answer ready"] = wait_ready(
-            ["http://127.0.0.1:3000/api/health", "http://127.0.0.1:9090/-/ready", "http://127.0.0.1:9093/-/ready"]
+        checks["compose config with .env.example"] = compose(["config", "-q"], "config.log", example).returncode == 0
+        resolved = compose(["config", "--format", "json"])
+        (out / "resolve.log").write_text(redact(f"exit={resolved.returncode}\n{resolved.stderr}"))
+        checks["every compose variable is set by mlc-verify"] = (
+            resolved.returncode == 0 and "variable is not set" not in resolved.stderr
         )
-        compose(["ps", "--format", "{{.Service}} {{.Publishers}}"], "ps.log", env)
+        ports: dict[str, int] = {}
+        if resolved.returncode == 0:
+            try:
+                override, ports, unsafe = loopback_override(resolved.stdout)
+            except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                raise StackNotStarted(f"unreadable compose config: {exc!r}") from exc
+            checks["every shipped port is published on 127.0.0.1"] = not unsafe
+            problems += [f"{entry}: published without host 127.0.0.1" for entry in unsafe]
+            (secret_dir / "override.yml").write_text(override)
+            project += ["-f", str(secret_dir / "override.yml")]
+        if not all(checks.values()) or set(ports) != set(OBS_PORTS):
+            raise StackNotStarted("stack not started")
+        started = time.monotonic()
+        up = compose(["up", "-d", "--wait", "--wait-timeout", "120"], "up.log").returncode == 0
+        checks["stack up and healthy"] = up
+        base = {name: f"http://127.0.0.1:{port}" for name, port in ports.items()}
+        checks["services answer ready"] = up and wait_ready(
+            [f"{base['grafana']}/api/health", f"{base['prometheus']}/-/ready", f"{base['alertmanager']}/-/ready"], 90
+        )
+        checks["Prometheus reaches Alertmanager"] = prometheus_reaches_alertmanager(compose, ports["prometheus"])
+        compose(["ps", "-a", "--format", "{{.Service}} {{.Status}} {{.Publishers}}"], "ps.log")
         ss = subprocess.run(["ss", "-ltnH"], capture_output=True, text=True, check=False).stdout  # noqa: S607 - system ss
-        listeners = [ln.split()[3] for ln in ss.splitlines() if ln.split()[3].rsplit(":", 1)[1] in {str(p) for p in OBS_PORTS.values()}]
+        listeners = [ln.split()[3] for ln in ss.splitlines() if ln.split()[3].rsplit(":", 1)[1] in {str(p) for p in ports.values()}]
         (out / "listeners.txt").write_text("\n".join(listeners) + "\n")
         checks["every stack port listens on 127.0.0.1 only"] = bool(listeners) and all(
             a.startswith("127.0.0.1:") for a in listeners
         )
         host_ips = subprocess.run(["hostname", "-I"], capture_output=True, text=True, check=False).stdout.split()  # noqa: S607 - system hostname
         lan = [ip for ip in host_ips if ":" not in ip and not ip.startswith("127.")]
-        refused = {f"{ip}:{p}": not reachable(ip, p) for ip in lan for p in OBS_PORTS.values()}
+        refused = {f"{ip}:{p}": not reachable(ip, p) for ip in lan for p in ports.values()}
         if lan:
             checks["no stack port reachable on a non-loopback host IP"] = all(refused.values())
         else:
             skipped.append("no stack port reachable on a non-loopback host IP (host has no non-loopback IPv4)")
         basic = "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
         probes = {
-            "grafana anonymous /api/search": http_status("http://127.0.0.1:3000/api/search"),
+            "grafana anonymous /api/search": http_status(f"{base['grafana']}/api/search"),
             "grafana admin with secret file password /api/search": http_status(
-                "http://127.0.0.1:3000/api/search", auth=basic
+                f"{base['grafana']}/api/search", auth=basic
             ),
             "grafana admin with wrong password": http_status(
-                "http://127.0.0.1:3000/api/search", auth="Basic " + base64.b64encode(b"admin:admin").decode()
+                f"{base['grafana']}/api/search", auth="Basic " + base64.b64encode(b"admin:admin").decode()
             ),
             "prometheus admin tsdb snapshot": http_reply(
-                "http://127.0.0.1:9090/api/v1/admin/tsdb/snapshot", method="POST"
+                f"{base['prometheus']}/api/v1/admin/tsdb/snapshot", method="POST"
             ),
-            "prometheus lifecycle reload": http_status("http://127.0.0.1:9090/-/reload", method="POST"),
-            "prometheus healthy": http_status("http://127.0.0.1:9090/-/healthy"),
-            "alertmanager healthy": http_status("http://127.0.0.1:9093/-/healthy"),
+            "prometheus lifecycle reload": http_status(f"{base['prometheus']}/-/reload", method="POST"),
+            "prometheus healthy": http_status(f"{base['prometheus']}/-/healthy"),
+            "alertmanager healthy": http_status(f"{base['alertmanager']}/-/healthy"),
         }
         checks["grafana anonymous refused (401)"] = probes["grafana anonymous /api/search"] == 401
         checks["grafana admin password comes from the secret file"] = (
@@ -884,15 +986,38 @@ def observability(name: str) -> None:
         checks["prometheus and alertmanager healthy"] = (
             probes["prometheus healthy"] == 200 and probes["alertmanager healthy"] == 200
         )
-        (out / "probes.json").write_text(json.dumps({"probes": probes, "lan": refused}, indent=2))
+        (out / "probes.json").write_text(redact(json.dumps({"probes": probes, "lan": refused}, indent=2)))
+        time.sleep(max(0.0, started + OBS_STABLE_SECONDS - time.monotonic()))
+        finished = True
+    except StackNotStarted as exc:
+        checks["stack up and healthy"] = False
+        problems.append(str(exc))
+        finished = True
     finally:
-        compose(["down", "-v"], "down.log", env)
-        shutil.rmtree(secret_dir, ignore_errors=True)
+        with signals_ignored():
+            passed = False
+            try:
+                if "stack up and healthy" in checks and (out / "up.log").exists():
+                    services = compose(["config", "--services"]).stdout.split()
+                    unstable = unstable_containers(compose, services)
+                    checks["no container exits or restarts"] = bool(services) and not unstable
+                    problems += unstable
+                passed = finished and all(checks.values()) and "no container exits or restarts" in checks
+                if not passed:
+                    logs = compose(["logs", "--no-color", "--tail", "100"], "logs.log")
+                    print(redact(f"container logs:\n{logs.stdout}{logs.stderr}"))
+                    for name in ("resolve.log", "up.log"):
+                        if (out / name).exists():
+                            print(f"{name}:\n{(out / name).read_text()}")
+            finally:
+                checks["stack removed"] = compose(["down", "-v", "--remove-orphans"], "down.log").returncode == 0
+                shutil.rmtree(secret_dir, ignore_errors=True)
     summary = "".join(f"{'PASS' if ok else 'FAIL'} {label}\n" for label, ok in checks.items())
     summary += "".join(f"SKIP {label}\n" for label in skipped)
+    summary += "".join(f"DETAIL {problem}\n" for problem in problems)
     (out / "summary.txt").write_text(summary)
     print(f"{summary}evidence: {out}")
-    sys.exit(0 if all(checks.values()) else 1)
+    sys.exit(0 if passed and all(checks.values()) else 1)
 
 
 def fault_sim(name: str, faults: list[str]) -> None:
@@ -1298,7 +1423,7 @@ mlc-verify panel <cache> <name>    screenshot the panel Progress tab built from 
 mlc-verify firmware-flash <name>   run moonlight-firmware-flash against the fake Leonardo: ok, refusals, not verified
 mlc-verify observability-hub-webhook <name> render the Alertmanager config with a loopback hub URL and run the hub webhook tests; save config, junit, summary
 mlc-verify hub-relay <name> run the Alertmanager and hub-relay containers against a real mlc-hub on 127.0.0.1 and check an alert reaches a fake phone
-mlc-verify observability <name>    compose config, bring the stack up with temp secrets; loopback-only ports, auth and admin API probes, then down
+mlc-verify observability <name>    compose config, bring the stack up with temp secrets on free loopback ports; exit/restart, Alertmanager reach, auth and admin API probes, then down
 mlc-verify fault-sim <name> [fault]... run mlc-fault-sim: each fault fires and resolves its alert, with a push to a fake phone
 mlc-verify hub <name>             start mlc-hub over this run and a second fake worker, kill one agent; save evidence
 mlc-verify phone <name>           start mlc-hub, open the phone app at 375x812, tap E-STOP and Stop all; save evidence + PNGs
