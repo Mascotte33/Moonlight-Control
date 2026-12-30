@@ -22,15 +22,22 @@
     else problem(view.problem || "the hub does not know this worker");
   }
 
-  fleetFeed({
+  let askedWithToken = Boolean(sessionStorage.getItem("mlc.token"));
+  const feed = fleetFeed({
     render,
     async refused() {
+      if (!askedWithToken && phoneToken.present()) {
+        askedWithToken = true;
+        feed.start();
+        return;
+      }
       phoneToken.forget();
       problem(REFUSED);
       const alerts = await pushLeave.forget();
       if (alerts !== "none") problem(`${REFUSED}. ${pushLeave.OUTCOME[alerts]}`);
     },
-  }).start();
+  });
+  feed.start();
   node("screenshot-refresh").click();
   node("logs-refresh").click();
 })();
