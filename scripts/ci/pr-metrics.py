@@ -9,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from phase import phase_of  # noqa: E402 - sibling script, not a package
+from phase import load_starts, phase_of  # noqa: E402 - sibling script, not a package
 from verdict import verdict_lines  # noqa: E402 - verdict.py is a sibling script, not a package
 
 
@@ -130,6 +130,7 @@ def summarize(
     issue: dict | None = None,
     token_rows: list | None = None,
     commits: list | None = None,
+    later: tuple = (),
 ) -> dict:
     ci = sorted(
         (r for r in runs if r["name"] == "CI" and r["conclusion"] not in ("skipped", "cancelled")),
@@ -141,7 +142,7 @@ def summarize(
         "issue": link.issue_number(info),
         "title": info["title"],
         "merged_at": info["merged_at"],
-        "phase": phase_of(info["merged_at"]),
+        "phase": phase_of(info["merged_at"], later),
         "risk": "high" if any(lb["name"] == "safety-critical" for lb in info["labels"]) else "low",
         "first_pass_ci": bool(ci) and ci[0]["conclusion"] == "success",
         "fix_rounds": max(0, len(ci) - 1)
@@ -174,7 +175,7 @@ def read_tokens(path: str | None) -> list:
     return costs.read_token_rows(text)
 
 
-def build_row(repo: str, pr: str, token_rows: list) -> dict:
+def build_row(repo: str, pr: str, token_rows: list, later: tuple) -> dict:
     info = gh(f"repos/{repo}/pulls/{pr}")[0]
     runs = flatten(gh(f"repos/{repo}/actions/runs?branch={info['head']['ref']}"), "workflow_runs")
     runs += fetch_workflow_runs(repo, info.get("created_at"))
@@ -182,7 +183,7 @@ def build_row(repo: str, pr: str, token_rows: list) -> dict:
     number = link.issue_number(info)
     issue = fetch_issue(repo, number)
     commits = fetch_commits(repo, pr)
-    return summarize(info, runs, comments, issue, token_rows, commits)
+    return summarize(info, runs, comments, issue, token_rows, commits, later)
 
 
 def merged_since(repo: str, since: str) -> list:
@@ -195,19 +196,20 @@ def missing(metrics_path: str, tokens_path: str, current: str) -> None:
     repo = os.environ["GITHUB_REPOSITORY"]
     have = recorded(Path(metrics_path).read_text(encoding="utf-8")) | {int(current)}
     token_rows = read_tokens(tokens_path)
+    later = load_starts()
     since = (datetime.now(UTC) - timedelta(days=CATCH_UP_DAYS)).date().isoformat()
     for pr in merged_since(repo, since):
         if pr in have:
             continue
         try:
-            print(json.dumps(build_row(repo, str(pr), token_rows)), flush=True)
+            print(json.dumps(build_row(repo, str(pr), token_rows, later)), flush=True)
         except Exception as error:  # noqa: BLE001 one unreadable PR must not hide the others
             print(f"::warning::no metrics row for PR #{pr}: {error!r}", file=sys.stderr)
 
 
 def main(pr: str, tokens_path: str | None = None) -> None:
     repo = os.environ["GITHUB_REPOSITORY"]
-    print(json.dumps(build_row(repo, pr, read_tokens(tokens_path))))
+    print(json.dumps(build_row(repo, pr, read_tokens(tokens_path), load_starts())))
 
 
 if __name__ == "__main__":

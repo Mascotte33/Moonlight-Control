@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from phase import PHASE_STARTS, phase_of
+from phase import derived_starts, phase_of
 
 IDENTITY = (
     "-c",
@@ -25,23 +25,6 @@ def load_generator():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def derived_starts(phases):
-    known, previous = PHASE_STARTS[-1]
-    starts = []
-    for number, members in sorted(phases.items()):
-        if number <= known:
-            continue
-        created = [
-            i["created_at"]
-            for i in members
-            if "pull_request" not in i and i.get("created_at", "") > previous
-        ]
-        if created:
-            previous = min(created)
-            starts.append((number, previous))
-    return starts
 
 
 def open_pr(root, repo, number, issue, phases, rows, closes, gh):

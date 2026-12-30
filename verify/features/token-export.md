@@ -7,7 +7,7 @@ Once a day the Windows PC appends one row per finished lead, builder, tester or 
 
 - `tokens-rows` each row has run_id, date, timestamp (ISO UTC to the second; session end, or CI run start), role, issue, pr (both filled from the repository's PR list when known), model, effort, turns, tokens, cache_read_tokens, input_tokens, output_tokens, cache_write_tokens, cost_usd (lead and builder: token split times model price; tester and reviewer: CI `total_cost_usd`).
 - `tokens-effort` a row's `effort` is the `--effort` of the run (CI log) for tester and reviewer, the one `start-builder.ps1` launches with for builders, and `medium` for lead rows.
-- `tokens-lead` a Lead session is any chat of the repo or its worktree folders whose title starts `[mlc:lead]` or `lead:phase`, or whose first prompt does, or says `You are the lead agent`. Messages copied into a resumed chat count once. `agent-tokens.py` reports `lead.by_phase` (`tokens` and `sessions` per phase, by message timestamp). A lead row never carries an issue.
+- `tokens-lead` a Lead session is any chat of the repo or its worktree folders whose title starts `[mlc:lead]` or `lead:phase`, or whose first prompt does, or says `You are the lead agent`. Messages copied into a resumed chat count once. `agent-tokens.py` reports `lead.by_phase` and `builder.by_phase` (`tokens` and `sessions` per phase, by message timestamp, with the derived starts of `phase-report.md` `report-starts`). A lead row never carries an issue.
 - `tokens-repo` rows of a `Mascotte33/Moonlight` builder carry `repo`, link to that repo's PRs and are left out of this repo's PR metrics; `agent-tokens.py` lists them in `builder_by_issue` as `Moonlight#n`. Rows without `repo` belong to this repo.
 - `metrics-phase` every `metrics.jsonl` row has `phase`; old rows are backfilled on the next merge.
 - `metrics-agents` a merged PR's row has `issue`, `agents` (per role: runs, token split, cost_usd, models, efforts), `agent_runs`, time (`issue_to_merge_s`, `queue_s`, `ci_wait_s`, `verdict_wait_s`), size (`files_changed`, `lines_changed`, `acceptance_criteria`) and `escalation` (`rung` 0 to 3, `outcome`).
@@ -49,7 +49,8 @@ Preconditions:
 - A new task first runs at the next 03:00, so one `TOKENS-STALE` right after the install is expected.
 - A day with no finished agent run adds no row and no commit, so it also reports `TOKENS-STALE`.
 - Escalation rung is derived: fix rounds capped at 2, 3 with the `needs-human` label.
-- A new phase starts when its date is added to `PHASE_STARTS` in `scripts/ci/phase.py`.
+- A new phase starts with the first issue of its `Phase N` milestone, with no code change. An issue filed early for the next milestone starts that phase early.
+- `agent-tokens.py` fetches `agent-data` for the starts; without git credentials it uses the last fetched copy and says so on stderr.
 - A Lead chat is exported once, after its first quiet hour: tokens it spends after that are not in `tokens.jsonl`, and its whole row falls in the phase it ended in. Use `lead.by_phase` for the Lead's cost per phase. Subagent transcripts are not counted as Lead tokens.
 - Sessions quiet for under an hour are treated as unfinished and skipped until the next run.
 - Tester and reviewer rows have `null` tokens: CI logs only report turns.

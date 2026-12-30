@@ -8,7 +8,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from phase import phase_of  # noqa: E402 - sibling script, not a package
+from phase import load_starts, phase_of  # noqa: E402 - sibling script, not a package
 
 UNKNOWN = "unknown"
 INFRA_REFS = ("wsl", "usage", "gh", "postman")
@@ -50,8 +50,8 @@ def merged_rows(rows):
     return [r for r in rows if valid_day(r.get("merged_at"))]
 
 
-def keys(day):
-    return {"phase": phase_of(day), "day": day[:10]}
+def keys(day, later=()):
+    return {"phase": phase_of(day, later), "day": day[:10]}
 
 
 def read_lessons(text):
@@ -90,12 +90,12 @@ def count_of(value):
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def interventions(rows, direct, by):
+def interventions(rows, direct, by, later=()):
     if direct is None and all(count_of(r.get("human_comments")) is None for r in rows):
         return None
     out = {}
     for row in rows:
-        bucket = out.setdefault(keys(row["merged_at"])[by], {})
+        bucket = out.setdefault(keys(row["merged_at"], later)[by], {})
         count = count_of(row.get("human_comments"))
         if count is None:
             bucket[UNKNOWN] = bucket.get(UNKNOWN, 0) + 1
@@ -106,18 +106,18 @@ def interventions(rows, direct, by):
         if not valid_day(day):
             continue
         reason = change.get("reason") or change.get("kind") or change.get("by") or "unspecified"
-        bucket = out.setdefault(keys(day)[by], {})
+        bucket = out.setdefault(keys(day, later)[by], {})
         bucket[reason] = bucket.get(reason, 0) + 1
     return out
 
 
-def infra_failures(events, by):
+def infra_failures(events, by, later=()):
     if events is None:
         return None
     out = {}
     for event in events:
         if is_infra(event):
-            name = keys(event["day"])[by]
+            name = keys(event["day"], later)[by]
             out[name] = out.get(name, 0) + 1
     return out
 
@@ -131,11 +131,11 @@ def types_of(row):
     return None
 
 
-def finding_types(rows, by):
+def finding_types(rows, by, later=()):
     out = {}
     for row in rows:
         counts = types_of(row)
-        bucket = out.setdefault(keys(row["merged_at"])[by], {})
+        bucket = out.setdefault(keys(row["merged_at"], later)[by], {})
         if counts is None:
             bucket[UNKNOWN] = bucket.get(UNKNOWN, 0) + 1
             continue
@@ -144,11 +144,11 @@ def finding_types(rows, by):
     return out
 
 
-def lesson_repeats(rows, lessons, by):
+def lesson_repeats(rows, lessons, by, later=()):
     out = {}
     for row in rows:
         counts = types_of(row)
-        name = keys(row["merged_at"])[by]
+        name = keys(row["merged_at"], later)[by]
         bucket = out.setdefault(name, {"repeats": 0})
         if counts is None:
             bucket[UNKNOWN] = bucket.get(UNKNOWN, 0) + 1
@@ -174,11 +174,11 @@ def lesson_table(rows, lessons):
     return table
 
 
-def post_merge_fixes(rows, by):
+def post_merge_fixes(rows, by, later=()):
     hit = post_merge.needing_followup(rows)
     out = {}
     for row in rows:
-        name = keys(row["merged_at"])[by]
+        name = keys(row["merged_at"], later)[by]
         out[name] = out.get(name, 0) + (row.get("pr") in hit)
     return out
 
@@ -195,13 +195,13 @@ def cell(source, name, empty=0):
     return fmt(source.get(name, empty))
 
 
-def measures(rows, lessons, direct, events, by):
+def measures(rows, lessons, direct, events, by, later=()):
     rows = merged_rows(rows)
-    human = interventions(rows, direct, by)
-    infra = infra_failures(events, by)
-    types = finding_types(rows, by)
-    repeats = lesson_repeats(rows, lessons, by)
-    fixes = post_merge_fixes(rows, by)
+    human = interventions(rows, direct, by, later)
+    infra = infra_failures(events, by, later)
+    types = finding_types(rows, by, later)
+    repeats = lesson_repeats(rows, lessons, by, later)
+    fixes = post_merge_fixes(rows, by, later)
     names = set(types) | set(human or {}) | set(infra or {})
     out = []
     for name in sorted(names):
@@ -253,8 +253,9 @@ def main():
     direct_text = read_optional(args.direct)
     direct = read_rows(direct_text) if direct_text is not None else None
     events = read_events(args.inbox)
+    later = load_starts()
     for by in ("phase", "day"):
-        print(render(by, measures(rows, lessons, direct, events, by)))
+        print(render(by, measures(rows, lessons, direct, events, by, later)))
         print()
     print(render_lessons(lesson_table(merged_rows(rows), lessons)))
 

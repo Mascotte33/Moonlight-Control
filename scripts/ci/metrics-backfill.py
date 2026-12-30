@@ -5,7 +5,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from phase import phase_of  # noqa: E402 - sibling script, not a package
+from phase import load_starts, phase_of  # noqa: E402 - sibling script, not a package
 
 spec = importlib.util.spec_from_file_location("agent_costs", HERE / "agent-costs.py")
 costs = importlib.util.module_from_spec(spec)
@@ -53,14 +53,14 @@ def append_missing(text, new_text):
     return "".join(f"{line}\n" for line in lines)
 
 
-def backfill(text, token_rows=()):
+def backfill(text, token_rows=(), later=()):
     lines = []
     for line in text.splitlines():
         row = parse(line)
         if isinstance(row, dict):
             before = dict(row)
             if row.get("merged_at"):
-                row["phase"] = phase_of(row["merged_at"])
+                row["phase"] = phase_of(row["merged_at"], later)
             fill_agents(row, token_rows)
             if row != before:
                 line = json.dumps(row)
@@ -76,4 +76,5 @@ if __name__ == "__main__":
         if new.exists():
             text = append_missing(text, new.read_text(encoding="utf-8"))
     if text:
-        path.write_text(backfill(text, costs.read_token_rows(tokens)), encoding="utf-8")
+        rows = costs.read_token_rows(tokens)
+        path.write_text(backfill(text, rows, load_starts()), encoding="utf-8")

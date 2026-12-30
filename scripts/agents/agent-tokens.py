@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
-from phase import phase_of  # noqa: E402 - sibling script, not a package
+from phase import load_starts, phase_of  # noqa: E402 - sibling script, not a package
 
 REPO = "Mascotte33/Moonlight-Control"
 LEAD_GLOB = "/mnt/c/Users/*/.claude/projects/C--Users-*-moonlight-control*/*.jsonl"
@@ -115,12 +115,12 @@ def transcript_sessions(pattern, prompt_marker):
     return sessions
 
 
-def phase_totals(sessions):
+def phase_totals(sessions, later=()):
     totals = {}
     for session in sessions:
         own = {}
         for stamp, tokens in session["messages"]:
-            phase = str(phase_of(stamp)) if isinstance(stamp, str) else "unknown"
+            phase = str(phase_of(stamp, later)) if isinstance(stamp, str) else "unknown"
             own[phase] = own.get(phase, 0) + tokens
         for phase, tokens in own.items():
             total = totals.setdefault(phase, {"tokens": 0, "sessions": 0})
@@ -129,13 +129,13 @@ def phase_totals(sessions):
     return totals
 
 
-def transcript_role(pattern, prompt_marker):
+def transcript_role(pattern, prompt_marker, later=()):
     sessions = transcript_sessions(pattern, prompt_marker)
     return {
         "tokens_last": sessions[-1]["tokens"] if sessions else None,
         "tokens_total": sum(s["tokens"] for s in sessions),
         "runs": len(sessions),
-        "by_phase": phase_totals(sessions),
+        "by_phase": phase_totals(sessions, later),
     }
 
 
@@ -221,9 +221,10 @@ def main():
             cache = json.load(f)
     except (OSError, ValueError):
         cache = {}
+    later = load_starts()
     report = {
-        "lead": transcript_role(LEAD_GLOB, LEAD_MARKER),
-        "builder": transcript_role(BUILDER_GLOB, "You are the builder agent"),
+        "lead": transcript_role(LEAD_GLOB, LEAD_MARKER, later),
+        "builder": transcript_role(BUILDER_GLOB, "You are the builder agent", later),
     }
     report["builder_by_issue"] = builder_by_issue()
     for role, workflow in CI_ROLES.items():

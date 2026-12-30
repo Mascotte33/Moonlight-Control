@@ -6,18 +6,27 @@ permissions:
   contents: write
   actions: read
   pull-requests: read
+  issues: read
 jobs:
   collect:
     if: github.event.pull_request.merged == true
     runs-on: ${{ fromJSON((github.event.pull_request.head.repo.fork != true && vars.CI_RUNNER) || '"ubuntu-24.04"') }}
     env:
       GH_TOKEN: ${{ github.token }}
+      MLC_PHASE_STARTS: /tmp/phase-starts.json
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: |
           git fetch origin agent-data || true
           git show origin/agent-data:tokens.jsonl > /tmp/tokens.jsonl 2>/dev/null || : > /tmp/tokens.jsonl
           git show origin/agent-data:metrics.jsonl > /tmp/metrics.jsonl 2>/dev/null || : > /tmp/metrics.jsonl
+      - run: |
+          git show origin/agent-data:phase-starts.json > /tmp/phase-starts.json 2>/dev/null || rm -f /tmp/phase-starts.json
+          if timeout 120 python3 scripts/ci/phase-starts.py > /tmp/phase-starts.new; then
+            mv /tmp/phase-starts.new /tmp/phase-starts.json
+          else
+            echo "::warning::could not derive the phase starts, keeping the previous ones"
+          fi
       - run: python3 scripts/ci/pr-metrics.py "${{ github.event.pull_request.number }}" /tmp/tokens.jsonl > /tmp/row.json
       - run: |
           python3 scripts/ci/pr-metrics.py --missing /tmp/metrics.jsonl /tmp/tokens.jsonl "${{ github.event.pull_request.number }}" > /tmp/missing.jsonl \
@@ -34,6 +43,7 @@ jobs:
             fi &&
             python3 /tmp/metrics-backfill.py metrics.jsonl /tmp/tokens.jsonl /tmp/row.json /tmp/missing.jsonl &&
             git add metrics.jsonl &&
+            { [ ! -s /tmp/phase-starts.json ] || { cp /tmp/phase-starts.json phase-starts.json && git add phase-starts.json; }; } &&
             { git diff --cached --quiet || {
               git -c user.name="retro-data" -c user.email="actions@users.noreply.github.com" commit -qm "metrics: PR #${{ github.event.pull_request.number }}" &&
               git push -q origin agent-data

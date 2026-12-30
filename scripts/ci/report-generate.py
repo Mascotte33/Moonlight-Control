@@ -9,6 +9,7 @@ import report_data  # noqa: E402
 import report_process  # noqa: E402
 import report_readme  # noqa: E402
 import report_review  # noqa: E402
+from phase import load_starts  # noqa: E402
 
 
 def write(path, text):
@@ -49,7 +50,7 @@ def main():
     parser.add_argument("metrics")
     parser.add_argument("--root", default=".")
     args = parser.parse_args()
-    generate(args.root, Path(args.metrics).read_text(encoding="utf-8"))
+    generate(args.root, Path(args.metrics).read_text(encoding="utf-8"), load_starts())
 
 
 if __name__ == "__main__":

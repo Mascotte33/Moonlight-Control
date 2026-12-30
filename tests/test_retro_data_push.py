@@ -239,3 +239,19 @@ def test_a_failed_catch_up_still_reaches_the_push():
     assert '|| echo "::warning::' in catch_up
     assert steps.index(catch_up) == len(steps) - 2
     assert "agent-data:metrics.jsonl > /tmp/metrics.jsonl" in steps[1]
+
+
+STARTS = '[[7, "2026-12-28T14:29:23Z"]]'
+
+
+def test_the_push_stores_the_starts_and_corrects_old_rows(tmp_path, monkeypatch):
+    old = json.dumps({"pr": 1, "merged_at": "2026-12-29T00:00:00Z", "phase": 5})
+    repo = Repo(tmp_path, old + "\n")
+    path = tmp_path / "runner" / "phase-starts.json"
+    path.parent.mkdir()
+    path.write_text(STARTS)
+    monkeypatch.setenv("MLC_PHASE_STARTS", str(path))
+    done = repo.run_step([row(7)])
+    assert done.returncode == 0, done.stderr
+    assert repo.rows()[0]["phase"] == 7
+    assert git(repo.origin, "show", "agent-data:phase-starts.json") == STARTS
