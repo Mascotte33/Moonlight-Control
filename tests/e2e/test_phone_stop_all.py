@@ -724,6 +724,55 @@ def test_a_page_kept_by_the_browser_shows_the_newest_record(phone_hub, phone_pag
     )
 
 
+def come_back(page):
+    page.evaluate("dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
+
+
+@WITHOUT_SW
+def test_coming_back_to_a_kept_page_still_sends_the_waiting_stop(phone_hub, phone_page):  # noqa: F811
+    held = []
+    phone_page.route("**/api/fleet", lambda route: held.append(route))
+    log_in(phone_page, phone_hub)
+    bodies = []
+
+    def answer(route):
+        bodies.append((worker_in(route), route.request.post_data_json))
+        route.fulfill(json={"ok": True})
+
+    answer_commands(phone_page, answer)
+    phone_page.tap("#stop-all")
+    expect(status(phone_page)).to_contain_text("not sent yet")
+    come_back(phone_page)
+    expect(status(phone_page)).to_contain_text("not sent yet")
+    assert bodies == []
+    held[-1].fulfill(json={"workers": [worker_row("a"), worker_row("b")]})
+    expect_outcome(phone_page, "confirmed")
+    assert sorted(bodies, key=lambda sent: sent[0]) == [
+        ("a", {"cmd": "estop"}),
+        ("b", {"cmd": "estop"}),
+    ]
+
+
+@WITHOUT_SW
+def test_coming_back_keeps_a_failure_the_phone_could_not_store(phone_hub, phone_page):  # noqa: F811
+    phone_page.add_init_script(
+        """const save = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (key === "mlc.stop-all") throw new DOMException("full", "QuotaExceededError");
+          save.call(this, key, value);
+        };"""
+    )
+    open_list(phone_page, phone_hub, [worker_row("a", bot_state="stopped")])
+    answer_commands(phone_page, lambda route: route.fulfill(status=502, json={}))
+    phone_page.tap("#stop-all")
+    expect(lines(phone_page, "failed")).to_have_count(1)
+    come_back(phone_page)
+    expect_outcome(phone_page, "failed")
+    expect(note(phone_page)).to_be_visible()
+    expect(lines(phone_page, "failed")).to_contain_text("a: FAILED (502)")
+    expect(phone_page.locator("#stop-retry")).to_have_text("Retry failed (1)")
+
+
 @WITHOUT_SW
 @pytest.mark.parametrize(
     "record",

@@ -13,6 +13,7 @@
   let waiting = false;
   let lost = false;
   let restored = false;
+  let unsaved = false;
   let tappedAt = null;
   let results = new Map();
 
@@ -26,8 +27,9 @@
     try {
       if (open) localStorage.setItem(KEY, JSON.stringify({ tappedAt, unsent: waiting || lost, rows }));
       else localStorage.removeItem(KEY);
+      unsaved = false;
     } catch {
-      return;
+      unsaved = true;
     }
   }
 
@@ -207,7 +209,7 @@
   node("stop-all").disabled = false;
   restore();
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) restore();
+    if (event.persisted && !waiting && !unsaved) restore();
   });
   window.stopAll = { update, close };
 })();

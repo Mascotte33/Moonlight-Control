@@ -37,7 +37,8 @@ never sends game input and has no `live_mode` switch and no resume.
   An unfinished "Stop all" is kept on the phone (`localStorage`, written after the requests are started): after a
   reload, or after opening a worker and coming back, the panel is red again, says when it was tapped, names each worker
   with no answer as "NOT CONFIRMED" and offers "Retry failed"; an early tap that was lost says "it was not sent".
-  Nothing is sent again without a tap. "All stopped" is not shown again after a reload. If the script did not load, the button is off and the panel says so.
+  Coming back to a page the browser kept shows the newest record too, but an early tap that still waits is kept and sent,
+  and results the phone could not store stay on the panel. Nothing is sent again without a tap. "All stopped" is not shown again after a reload. If the script did not load, the button is off and the panel says so.
 - `phone-worker` shows one worker in look A: back and refresh-screenshot buttons, the game picture, the name,
   the state as the largest text, `live_mode` in words, then the log lines. It fits 375x812 without sideways
   scroll and says so at once when the hub does not answer. While the worker is stale or unreachable the
