@@ -173,10 +173,10 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - thin proc
         while b"\n" in buf:
             raw, buf = buf.split(b"\n", 1)
             reply = emu.process_line(raw.decode(errors="replace").strip("\r"))
-            os.write(master, (reply + "\r\n").encode())
             if args.log:
                 with args.log.open("a") as log:
                     log.write(f"{raw.decode(errors='replace').strip()} -> {reply}\n")
+            os.write(master, (reply + "\r\n").encode())
 
 
 if __name__ == "__main__":  # pragma: no cover

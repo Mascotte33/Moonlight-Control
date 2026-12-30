@@ -1,5 +1,9 @@
+import subprocess
+import sys
+
 import pytest
 
+from mlc.hil.serial_line import SerialLine
 from mlc.sim.fake_arduino import WATCHDOG_S, FirmwareEmulator
 
 
@@ -69,3 +73,37 @@ def test_kill_switch_releases(emu):
     emu.kill_switch = True
     emu.tick()
     assert not emu.anything_held
+
+
+SLOW_LOG_FIRMWARE = """
+import sys, time
+from pathlib import Path
+
+from mlc.sim.fake_arduino import main
+
+real_open = Path.open
+
+
+def slow_open(self, *args, **kwargs):
+    if str(self) == sys.argv[1]:
+        time.sleep(0.5)
+    return real_open(self, *args, **kwargs)
+
+
+Path.open = slow_open
+main(["--log", sys.argv[1]])
+"""
+
+
+def test_a_confirmed_command_is_already_in_the_log_when_the_log_write_is_slow(tmp_path):
+    log = tmp_path / "firmware.log"
+    proc = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
+        [sys.executable, "-c", SLOW_LOG_FIRMWARE, str(log)], stdout=subprocess.PIPE, text=True
+    )
+    try:
+        with SerialLine(proc.stdout.readline().strip(), timeout_s=10) as port:
+            assert port.exchange("X") == "OK"
+            assert log.exists() and log.read_text().splitlines() == ["X -> OK"]
+    finally:
+        proc.terminate()
+        proc.wait(5)

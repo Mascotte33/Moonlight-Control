@@ -8,6 +8,8 @@ errors on malformed input. Emulated so it is testable without hardware.
 - `fw-ping` `P` replies `PONG`.
 - `fw-hold-release` `D <combo>` holds keys, `X` releases everything.
 - `fw-reject` unknown or malformed lines reply `ERR`.
+- `fw-log-before-reply` the emulator appends `<line> -> <reply>` to its `--log` file before it sends the
+  reply, so a confirmed command is always in the log.
 - `fw-release-on-stop` every bot stop, crash or watchdog kill sends `X` through `moonlight-release-inputs`
   (see [Bot service role](./infra-bot-service.md)).
 - `fw-release-before-flash` the flash script sends `X` and needs `OK` before the 1200-baud touch (see
@@ -26,6 +28,9 @@ Preconditions:
 - **Ping and release.** Run `mlc-verify serial firmware P "D shift+w" X Q`. Replies in order:
   `PONG`, `OK`, `OK`, `ERR`.
 - **Bad mouse range.** Run `mlc-verify serial firmware-range "M 4001 0" "A -1 0"`. Both `ERR`.
+- **Confirmed stop is in the log.** Run `mlc-verify cmd stop stop-log`, then at once
+  `grep -c "X -> OK" /tmp/mlc-verify/<run_id>/firmware.log`. At least 1. The slow-log case is in
+  `tests/test_fake_arduino.py`.
 
 ## Gotchas
 
