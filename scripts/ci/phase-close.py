@@ -25,12 +25,17 @@ def read_rows(text):
 
 
 def gh(*args):
-    done = subprocess.run(  # noqa: S603 - fixed gh argv
-        ["gh", *args],  # noqa: S607 - gh from PATH
-        check=True,
-        capture_output=True,
-        encoding="utf-8",
-    )
+    try:
+        done = subprocess.run(  # noqa: S603 - fixed gh argv
+            ["gh", *args],  # noqa: S607 - gh from PATH
+            check=True,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except subprocess.CalledProcessError as error:
+        print(f"gh {' '.join(args[:2])} failed: {error.stderr.strip()}", file=sys.stderr)
+        raise
     return done.stdout
 
 

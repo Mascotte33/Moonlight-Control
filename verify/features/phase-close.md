@@ -24,8 +24,10 @@ one `Phase N close-out` issue and the report PR, with no builder.
   and the status table and line. Without that section the report PR does not close the issue, so the phase stays open.
 - `close-ready` the postman's `ready-close-out.ps1` marks that draft ready under the owner's `gh` login, which
   starts CI, the tester and the reviewer (a `GITHUB_TOKEN` PR does not start them).
-- `close-fallback` if the PR step fails, the pushed branch is removed and the issue gets `agent-ready` and the
-  manual checklist, so a builder does it; the workflow run is red.
+- `close-errors` a failed `gh` call prints `gh <command> failed:` and what `gh` wrote to stderr in the job log.
+- `close-fallback` if the PR step fails, the issue gets `agent-ready` and the manual checklist, so a builder does it;
+  the workflow run is red. When only `gh pr create` fails, the pushed branch stays and the issue gets a comment with
+  the branch name and the `gh pr create` command to run by hand. A later run sees the close-out issue and does nothing.
 
 ## How to get to it (user POV)
 

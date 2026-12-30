@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import subprocess
 import sys
 
@@ -34,11 +35,15 @@ elif args[:2] == ["issue", "create"]:
 elif args[:2] == ["issue", "edit"]:
     with (data / "edited.jsonl").open("a") as out:
         out.write(json.dumps(args[2:]) + "\\n")
+elif args[:2] == ["issue", "comment"] and not (data / "no-comments").exists():
+    with (data / "comments.jsonl").open("a") as out:
+        out.write(json.dumps(args[2:]) + "\\n")
 elif args[:2] == ["pr", "create"] and not (data / "no-prs").exists():
     with (data / "prs.jsonl").open("a") as out:
         out.write(json.dumps(args[2:]) + "\\n")
     print("https://example.test/pull/77")
 else:
+    sys.stderr.buffer.write(b"GraphQL: not permitted to create pull requests \\xff\\n")
     sys.exit(1)
 """
 
@@ -469,7 +474,63 @@ def test_failed_pr_step_queues_a_builder_with_the_manual_checklist(tmp_path, fai
     [edit] = lines(tmp_path / "edited.jsonl")
     assert edit[1:3] == ["--add-label", "agent-ready"]
     assert "scripts/ci/phase.py" in edit[-1]
-    assert git(tmp_path / "origin.git", "branch", "--list", "claude/*") == ""
+    kept = git(tmp_path / "origin.git", "branch", "--list", "claude/*").split()
+    assert kept == (["claude/issue-902"] if failure == "no-prs" else [])
+    assert len(lines(tmp_path / "comments.jsonl")) == (failure == "no-prs")
+
+
+def test_failed_pr_create_shows_stderr_keeps_the_branch_and_comments_the_command(
+    tmp_path, capfd, monkeypatch
+):
+    monkeypatch.setenv("GH_TOKEN", "ghs_secretsecret")
+    (tmp_path / "no-prs").touch()
+    with pytest.raises(subprocess.CalledProcessError):
+        close_with_pr(tmp_path)
+    log = "".join(capfd.readouterr())
+    assert "gh pr create failed: GraphQL: not permitted to create pull requests" in log
+    assert "ghs_secretsecret" not in log
+    origin = tmp_path / "origin.git"
+    assert "| Phase 5 | 1 |" in git(origin, "show", "claude/issue-902:README.md")
+    [comment] = lines(tmp_path / "comments.jsonl")
+    assert comment[:3] == ["902", "--repo", REPO]
+    assert "`claude/issue-902`" in comment[-1]
+    command = shlex.split(comment[-1].split("```")[1])
+    assert command[:3] == ["gh", "pr", "create"]
+    opts = dict(zip(command[3:], command[4:], strict=False))
+    assert opts["--head"] == "claude/issue-902"
+    assert opts["--repo"] == REPO
+    assert opts["--label"] == "phase-close"
+    assert "Closes #902" in opts["--body"]
+    assert "--draft" in command
+    assert "ghs_secretsecret" not in comment[-1]
+
+
+def test_second_run_with_the_kept_branch_creates_nothing_new(tmp_path):
+    (tmp_path / "no-prs").touch()
+    with pytest.raises(subprocess.CalledProcessError):
+        close_with_pr(tmp_path)
+    (tmp_path / "no-prs").unlink()
+    items = json.loads((tmp_path / "items.json").read_text())
+    extra = ["--root", str(tmp_path / "root")]
+    created = run(tmp_path, items, rows=[merged(40, "2026-12-13")], extra=extra)
+    assert len(created) == 1
+    assert not (tmp_path / "prs.jsonl").exists()
+    assert len(lines(tmp_path / "comments.jsonl")) == 1
+    assert git(tmp_path / "origin.git", "branch", "--list", "claude/*").split() == [
+        "claude/issue-902"
+    ]
+
+
+def test_failed_comment_still_queues_a_builder_and_fails_the_run(tmp_path, capfd):
+    (tmp_path / "no-prs").touch()
+    (tmp_path / "no-comments").touch()
+    with pytest.raises(subprocess.CalledProcessError):
+        close_with_pr(tmp_path)
+    log = capfd.readouterr().err
+    assert "gh pr create failed: GraphQL" in log
+    assert "gh issue comment failed: GraphQL" in log
+    [edit] = lines(tmp_path / "edited.jsonl")
+    assert edit[1:3] == ["--add-label", "agent-ready"]
 
 
 READY = ROOT / "scripts" / "agents" / "ready-close-out.ps1"

@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import shlex
 import subprocess
 import tempfile
 from pathlib import Path
@@ -67,8 +68,14 @@ def open_pr(root, repo, number, issue, phases, rows, closes, gh):
         f"`scripts/ci/phase-close.py` without an agent.\n\n{keyword} #{issue}\n"
     )
     args = ["pr", "create", "--repo", repo, "--draft", "--head", branch, "--title", title]
+    args += ["--label", "phase-close", "--body", body]
     try:
-        return gh(*args, "--label", "phase-close", "--body", body).strip()
+        return gh(*args).strip()
     except subprocess.CalledProcessError:
-        git(root, "push", "-q", "origin", "--delete", branch)
+        note = (
+            f"`gh pr create` failed, see the workflow run log. Branch `{branch}` is pushed and "
+            "already holds the generated report files: do not regenerate or overwrite it. "
+            f"Open the PR by hand:\n\n```\n{shlex.join(['gh', *args])}\n```\n"
+        )
+        gh("issue", "comment", str(issue), "--repo", repo, "--body", note)
         raise
