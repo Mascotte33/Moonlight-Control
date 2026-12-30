@@ -167,7 +167,7 @@ Preconditions:
   `start-builder.ps1` run the `uv run` commands of CI's `python-tests` jobs; the hook only adds `-k "not udevadm_verify"`
   where `udevadm verify` is missing. `uv run pytest -q tests/test_functional_builder_hooks.py -k ci_suite` fails if
   they differ. Builders get `PYTEST_XDIST_AUTO_NUM_WORKERS=5`, so `-n auto` starts 5 workers there and one per core in CI;
-  `uv run pytest -q tests/test_moonlight_builder_launch.py -k caps_its_test_workers` pins it. By hand: `echo '{}' | bash scripts/hooks/stop-check.sh; echo $?` prints `0` on a green tree.
+  `uv run pytest -q tests/test_moonlight_builder_launch.py -k caps_its_test_workers` pins it, also inside a builder session. By hand: `echo '{}' | bash scripts/hooks/stop-check.sh; echo $?` prints `0` on a green tree.
 - **Tester push.** `uv run pytest -q tests/test_tester_push.py` runs `tester-push.sh` against a bare origin, also
   after a commit worded as on PR #384, feeds the pushed commit to the real `pr-gate.sh` (`carry`), and runs the
   workflow's setup step with stubbed `git` and `gh`.
