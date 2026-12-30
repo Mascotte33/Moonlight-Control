@@ -571,3 +571,285 @@ def test_failed_and_waiting_results_stay_when_the_workers_run(phone_hub, phone_p
         ["waits: FAILED, no answer in time", "fails: FAILED, refused by the bot"]
     )
     expect(phone_page.locator("#stop-retry")).to_have_text("Retry failed (2)")
+
+
+def reopen(page):
+    page.reload()
+    expect(page.locator("#fleet .card").first).to_be_visible(timeout=WAIT_MS)
+
+
+def test_a_reload_while_sending_shows_the_silent_worker_as_not_confirmed(
+    bots,
+    tmp_path,
+    phone_page,  # noqa: F811
+):
+    with (
+        hanging_agent() as (address, _),
+        fleet(bots, {"hang": address}, tmp_path) as phone,
+    ):
+        connect(phone_page, phone, 3)
+        before = [len(released(bot)) for bot in bots]
+        phone_page.tap("#stop-all")
+        expect(lines(phone_page, "stopped")).to_have_count(2, timeout=WAIT_MS)
+        for bot, count in zip(bots, before, strict=True):
+            wait_released(bot, count + 1)
+        assert lines(phone_page, "sending").count() == 1
+        posts = count_posts(phone_page)
+        reopen(phone_page)
+        expect_outcome(phone_page, "failed")
+        expect(lines(phone_page, "failed")).to_contain_text("hang: ")
+        expect(lines(phone_page, "stopped")).to_have_count(2)
+        expect(status(phone_page)).to_contain_text("STOP ALL FAILED for 1: 2 of 3 stopped. Tapped ")
+        expect(status(phone_page)).to_contain_text("before this page was opened")
+        assert_fits(phone_page)
+        assert posts == []
+        answer_commands(phone_page, lambda route: route.fulfill(json={"ok": True}))
+        phone_page.tap("#stop-retry")
+        expect_outcome(phone_page, "confirmed")
+        expect(status(phone_page)).not_to_contain_text("before this page")
+        assert ordered(posts) == ["hang"]
+        reopen(phone_page)
+        expect(note(phone_page)).to_be_hidden()
+
+
+@WITHOUT_SW
+def test_opening_a_worker_and_coming_back_keeps_the_unfinished_results(phone_hub, phone_page):  # noqa: F811
+    open_list(
+        phone_page,
+        phone_hub,
+        [worker_row(n, bot_state="stopped") for n in ["fine", "waits", "fails"]],
+    )
+
+    def answer(route):
+        if worker_in(route) != "waits":
+            route.fulfill(json={"ok": worker_in(route) == "fine"})
+
+    answer_commands(phone_page, answer)
+    phone_page.tap("#stop-all")
+    expect(lines(phone_page, "failed")).to_have_count(1)
+    expect(lines(phone_page, "stopped")).to_have_count(1)
+    posts = count_posts(phone_page)
+    phone_page.goto(f"{phone_hub.url}/app/worker.html?worker=fine")
+    phone_page.tap('a[aria-label="Back to the fleet"]')
+    expect(phone_page.locator("#fleet .card")).to_have_count(3, timeout=WAIT_MS)
+    expect(lines(phone_page, "failed")).to_have_count(2)
+    expect(lines(phone_page, "failed").filter(has_text="fails: ")).to_have_text(
+        "fails: FAILED, refused by the bot"
+    )
+    expect(lines(phone_page, "failed").filter(has_text="waits: ")).to_have_count(1)
+    expect(lines(phone_page, "stopped")).to_have_text(["fine: stopped"])
+    expect(phone_page.locator("#stop-retry")).to_have_text("Retry failed (2)")
+    assert posts == []
+
+
+@WITHOUT_SW
+def test_running_again_and_not_sent_are_still_named_after_a_reload(phone_hub, phone_page):  # noqa: F811
+    one_active_one_unsent(phone_page, phone_hub)
+    reopen(phone_page)
+    expect(lines(phone_page, "active")).to_contain_text("again: running again")
+    expect(lines(phone_page, "unsent")).to_have_text(["new: no stop was sent"])
+    expect_not_all_stopped(phone_page, "1 of 3")
+
+
+@WITHOUT_SW
+def test_a_restored_stopped_worker_that_runs_again_is_named(phone_hub, phone_page):  # noqa: F811
+    rows = [worker_row(name, bot_state="stopped") for name in ["fine", "fails"]]
+    open_list(phone_page, phone_hub, rows)
+    answer_commands(phone_page, lambda r: r.fulfill(json={"ok": worker_in(r) == "fine"}))
+    phone_page.tap("#stop-all")
+    expect(lines(phone_page, "failed")).to_have_count(1)
+    expect(lines(phone_page, "stopped")).to_have_count(1)
+    reopen(phone_page)
+    rows[0] = worker_row("fine", state_age_s=600)
+    tick(phone_page, 5)
+    expect(lines(phone_page, "stopped")).to_have_text(["fine: stopped"])
+    rows[0] = worker_row("fine")
+    tick(phone_page, 5)
+    expect(lines(phone_page, "active")).to_contain_text("fine: running again")
+
+
+@WITHOUT_SW
+def test_an_early_tap_lost_by_a_reload_is_said_to_be_not_sent(phone_hub, phone_page):  # noqa: F811
+    phone_page.route("**/api/fleet", lambda route: None)
+    log_in(phone_page, phone_hub)
+    phone_page.tap("#stop-all")
+    expect(status(phone_page)).to_contain_text("not sent yet")
+    posts = count_posts(phone_page)
+    phone_page.reload()
+    lost = "STOP ALL FAILED: it was not sent, the page was left too early"
+    expect(status(phone_page)).to_contain_text(lost)
+    phone_page.unroute("**/api/fleet")
+    reopen(phone_page)
+    expect(status(phone_page)).to_contain_text(lost)
+    expect_outcome(phone_page, "failed")
+    assert [url for url in posts if "command" in url] == []
+    answer_commands(phone_page, lambda route: route.fulfill(json={"ok": True}))
+    phone_page.tap("#stop-all")
+    expect_outcome(phone_page, "confirmed")
+
+
+@WITHOUT_SW
+def test_a_retry_never_hides_a_stop_all_that_is_not_sent_yet(phone_hub, phone_page):  # noqa: F811
+    open_list(phone_page, phone_hub, [worker_row("a")])
+    answer_commands(phone_page, lambda route: route.fulfill(status=502, json={}))
+    phone_page.tap("#stop-all")
+    expect(lines(phone_page, "failed")).to_have_count(1)
+    held = []
+    phone_page.route("**/api/fleet", lambda route: held.append(route))
+    phone_page.reload()
+    expect(phone_page.locator("#stop-retry")).to_be_visible()
+    answer_commands(phone_page, lambda route: route.fulfill(json={"ok": True}))
+    phone_page.tap("#stop-all")
+    phone_page.tap("#stop-retry")
+    expect(lines(phone_page, "stopped")).to_have_count(1)
+    expect(status(phone_page)).to_contain_text("not sent yet")
+    held[-1].fulfill(json={"workers": [worker_row("a")]})
+    expect(status(phone_page)).to_contain_text("All stopped")
+
+
+@WITHOUT_SW
+def test_a_page_kept_by_the_browser_shows_the_newest_record(phone_hub, phone_page):  # noqa: F811
+    open_list(phone_page, phone_hub, [worker_row("a", bot_state="stopped")])
+    stop_all_confirmed(phone_page)
+    phone_page.evaluate(
+        """() => {
+          const rows = [{ name: "a", state: "sending", text: "waiting", at: null }];
+          localStorage.setItem("mlc.stop-all", JSON.stringify({ tappedAt: Date.now(), rows }));
+          dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+        }"""
+    )
+    expect_outcome(phone_page, "failed")
+    expect(lines(phone_page, "failed")).to_have_text(
+        ["a: NOT CONFIRMED, the page was left before the answer"]
+    )
+
+
+@WITHOUT_SW
+@pytest.mark.parametrize(
+    "record",
+    [
+        "{",
+        "null",
+        "[]",
+        "7",
+        '{"rows": []}',
+        '{"tappedAt": "x", "rows": []}',
+        '{"tappedAt": 1}',
+        '{"tappedAt": 1, "rows": 5}',
+        '{"tappedAt": 1, "rows": [null]}',
+        '{"tappedAt": 1, "rows": [{"state": "stopped"}]}',
+    ],
+)
+def test_an_unreadable_record_never_blocks_stop_all(phone_hub, phone_page, record):  # noqa: F811
+    phone_page.goto(f"{phone_hub.url}/app/manifest.webmanifest")
+    phone_page.evaluate("(r) => localStorage.setItem('mlc.stop-all', r)", record)
+    open_list(phone_page, phone_hub, [worker_row("a", bot_state="stopped")])
+    expect(note(phone_page)).to_be_hidden()
+    stop_all_confirmed(phone_page)
+
+
+@WITHOUT_SW
+@pytest.mark.parametrize(
+    "row", [{}, {"state": "stopped"}, {"state": "stopped", "at": "x"}, {"state": "failed"}]
+)
+def test_a_record_row_with_missing_values_is_not_confirmed(phone_hub, phone_page, row):  # noqa: F811
+    phone_page.goto(f"{phone_hub.url}/app/manifest.webmanifest")
+    phone_page.evaluate(
+        """(row) => {
+          const record = JSON.stringify({ tappedAt: 1, rows: [row] });
+          localStorage.setItem("mlc.stop-all", record);
+        }""",
+        {"name": "a"} | row,
+    )
+    open_list(phone_page, phone_hub, [worker_row("a", bot_state="stopped")])
+    expect_outcome(phone_page, "failed")
+    expect(lines(phone_page, "failed")).to_contain_text("a: NOT CONFIRMED")
+
+
+@WITHOUT_SW
+def test_stop_all_works_when_the_phone_cannot_store_the_record(phone_hub, phone_page):  # noqa: F811
+    phone_page.add_init_script(
+        """const save = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (key === "mlc.stop-all") throw new DOMException("full", "QuotaExceededError");
+          save.call(this, key, value);
+        };"""
+    )
+    open_list(phone_page, phone_hub, [worker_row("a", bot_state="stopped"), worker_row("b")])
+    posts = count_posts(phone_page)
+    stop_all_confirmed(phone_page)
+    assert ordered(posts) == ["a", "b"]
+
+
+@WITHOUT_SW
+def test_the_request_is_started_before_the_record_is_stored(phone_hub, phone_page):  # noqa: F811
+    phone_page.add_init_script(
+        """window.order = [];
+        const ask = window.fetch;
+        window.fetch = (path, options) => {
+          if (path.includes("command")) window.order.push("sent");
+          return ask(path, options);
+        };
+        const save = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (key === "mlc.stop-all") window.order.push("stored");
+          save.call(this, key, value);
+        };"""
+    )
+    open_list(phone_page, phone_hub, [worker_row("a"), worker_row("b")])
+    answer_commands(phone_page, lambda route: None)
+    phone_page.tap("#stop-all")
+    expect(lines(phone_page, "sending")).to_have_count(2)
+    assert phone_page.evaluate("order") == ["sent", "sent", "stored"]
+
+
+@WITHOUT_SW
+def test_a_reply_after_the_results_were_closed_changes_nothing(phone_hub, phone_page):  # noqa: F811
+    open_list(phone_page, phone_hub, [worker_row("a", bot_state="stopped")])
+    held = []
+    answer_commands(phone_page, lambda route: held.append(route))
+    phone_page.tap("#stop-all")
+    expect(lines(phone_page, "sending")).to_have_count(1)
+    phone_page.tap("#forget")
+    expect(phone_page.locator("#error")).to_have_text("STOP ALL not confirmed for: a.")
+    phone_page.fill("#token", phone_hub.token)
+    phone_page.tap("#login button")
+    expect(phone_page.locator("#fleet .card")).to_have_count(1, timeout=WAIT_MS)
+    with phone_page.expect_request_finished(lambda r: "command" in r.url):
+        held[0].fulfill(json={"ok": True})
+    phone_page.wait_for_timeout(200)
+    expect(note(phone_page)).to_be_hidden()
+    assert phone_page.locator("#stop-results li").count() == 0
+
+
+@WITHOUT_SW
+def test_the_focus_ring_is_light_on_estop_and_retry(phone_hub, phone_page):  # noqa: F811
+    phone_page.goto(f"{phone_hub.url}/app/worker.html?worker=a")
+    expect(phone_page.locator("#estop-status")).to_have_text("Ready")
+    phone_page.evaluate("document.getElementById('estop-retry').hidden = false")
+    seen = set()
+    for _ in range(20):
+        phone_page.keyboard.press("Tab")
+        name, ring = phone_page.evaluate(
+            """() => {
+              const at = document.activeElement;
+              const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(at);
+              return [at.id, `${outlineStyle} ${outlineWidth} ${outlineColor}`];
+            }"""
+        )
+        if name in ("estop", "estop-retry"):
+            seen.add(name)
+            assert ring == "solid 3px rgb(246, 245, 248)", name
+    assert seen == {"estop", "estop-retry"}
+
+
+@WITHOUT_SW
+def test_the_bar_space_follows_a_change_of_the_padding_alone(phone_hub, phone_page):  # noqa: F811
+    phone_page.goto(f"{phone_hub.url}/app/worker.html?worker=a")
+    expect(phone_page.locator("#estop-status")).to_have_text("Ready")
+    space = "document.body.style.getPropertyValue('--bar')"
+    height = "`${document.getElementById('estop-bar').offsetHeight}px`"
+    phone_page.wait_for_function(f"{space} === {height}")
+    before = phone_page.evaluate(space)
+    phone_page.evaluate("document.getElementById('estop-bar').style.paddingBottom = '90px'")
+    phone_page.wait_for_function(f"{space} === {height} && {space} !== '{before}'", timeout=3000)

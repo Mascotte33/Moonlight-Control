@@ -1200,6 +1200,14 @@ def phone(name: str) -> None:
             checks["workers list: no sideways scroll at 375x812"] = page.evaluate(
                 "document.documentElement.scrollWidth") <= 375
             page.screenshot(path=folder / f"{name}-stop-all.png")
+            sent = list(posts)
+            page.reload()
+            expect(cards).to_have_count(2, timeout=10_000)
+            status = page.locator("#stop-status").inner_text()
+            checks["Stop all: after a reload worker-b is still named as failed and nothing is sent again"] = (
+                "worker-b: FAILED" in page.locator("#stop-results [data-state=failed]").inner_text()
+                and "before this page was opened" in status and posts == sent)
+            page.screenshot(path=folder / f"{name}-stop-all-reloaded.png")
             browser.close()
     finally:
         try:
@@ -1212,7 +1220,8 @@ def phone(name: str) -> None:
     for check, ok in checks.items():
         print(f"{'PASS' if ok else 'FAIL'}  {check}")
     print(f"evidence: {out} {folder / name}-fleet.png {folder / name}-worker-running.png "
-          f"{folder / name}-worker.png {folder / name}-stop-all.png")
+          f"{folder / name}-worker.png {folder / name}-stop-all.png "
+          f"{folder / name}-stop-all-reloaded.png")
     sys.exit(0 if all(checks.values()) else 1)
 
 

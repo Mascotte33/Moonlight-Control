@@ -33,14 +33,19 @@ never sends game input and has no `live_mode` switch and no resume.
   seconds after the stop; its card shows the state as that much older, or STALE. A tap before the list has
   loaded says "not sent yet" and is sent once the list arrives; if the hub does not answer it says FAILED and is
   still sent when the hub answers, while the page stays open. When the token is refused or forgotten, the token
-  screen says what was not sent or not confirmed, and names workers running again or sent no stop. If the script did not load, the button is off and the panel says so.
+  screen says what was not sent or not confirmed, and names workers running again or sent no stop.
+  An unfinished "Stop all" is kept on the phone (`localStorage`, written after the requests are started): after a
+  reload, or after opening a worker and coming back, the panel is red again, says when it was tapped, names each worker
+  with no answer as "NOT CONFIRMED" and offers "Retry failed"; an early tap that was lost says "it was not sent".
+  Nothing is sent again without a tap. "All stopped" is not shown again after a reload. If the script did not load, the button is off and the panel says so.
 - `phone-worker` shows one worker in look A: back and refresh-screenshot buttons, the game picture, the name,
   the state as the largest text, `live_mode` in words, then the log lines. It fits 375x812 without sideways
   scroll and says so at once when the hub does not answer. While the worker is stale or unreachable the
   picture is grey and dark.
 - `phone-bar` floats at the bottom of the worker screen, clear of the phone's safe area: Pause and Stop in a
   pill, a round red E-STOP beside it. Results and Retry buttons show just above them. E-STOP stays
-  in the same place at every scroll position, and the last log line scrolls clear of the bar.
+  in the same place at every scroll position, and the last log line scrolls clear of the bar, whose space follows
+  its full size with the safe area. The keyboard focus ring is light on every button, E-STOP and Retry too.
 - `phone-estop` sends E-STOP with one tap, also while the card is stale; all inputs are released
   (firmware `X`). With the hub gone it says failed and offers a retry. A tap while the page still loads
   says "not sent yet" and is sent once, as soon as it can be. The bar says "Ready" only when both `estop.js`
@@ -75,13 +80,14 @@ Preconditions:
   agent (`worker-a`) and a dead address (`worker-b`) and opens the app at 375x812. PASS lines: wrong token
   refused; worker-a running and worker-b not; installable; E-STOP confirmed and `X` in `firmware.log`;
   no sideways scroll on the worker screen or the list; Stop all sent once per worker, `worker-a` stopped with `X`,
-  dead `worker-b` failed by name with a retry;
-  `live_mode` false. It saves JSON and four PNGs (fleet, worker running, worker after E-STOP, Stop all) and stops its hub; `mlc-verify cleanup` after.
+  dead `worker-b` failed by name with a retry, and still
+  named after a reload with nothing sent again;
+  `live_mode` false. It saves JSON and five PNGs (fleet, worker running, worker after E-STOP, Stop all, Stop all reloaded) and stops its hub; `mlc-verify cleanup` after.
 - **Workers cards: pictures, limits, dimming, released object URLs, 0, 1, 2 and 20 workers.** The pytest run
   below; the run directory has no X display, so `mlc-verify phone` shows "No picture" on its cards.
 - **Look A: every state in words, contrast, touch targets, dimmed picture, safe area, last log line.**
   `uv run pytest -q tests/e2e/test_phone_worker_look_a.py`.
-- **Stop all: two bots, one worker down, eight hanging, early tap, refused token, retry, a worker running again or newly listed.**
+- **Stop all: two bots, one worker down, eight hanging, early tap, refused token, retry, a worker running again or newly listed, a reload, a late reply, the focus ring and the bar space.**
   `uv run pytest -q tests/e2e/test_phone_stop_all.py`.
 - **HTTPS, stop, pause, stale, hub gone, early E-STOP tap, each E-STOP script missing.** `uv run pytest -q tests/e2e/test_phone_app.py`.
 
