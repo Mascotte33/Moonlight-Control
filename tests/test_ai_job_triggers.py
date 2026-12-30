@@ -23,7 +23,8 @@ JOB_IF = (
     " && github.event.workflow_run.pull_requests[0]"
 )
 CHECK_IF = "!cancelled() && steps.agent.outcome != 'skipped' && steps.agent.outcome"
-RETRY_IF = "!cancelled() && steps.check.outputs.missing == 'true'"
+MISSING_IF = "!cancelled() && steps.check.outputs.missing == 'true'"
+RETRY_IF = f"{MISSING_IF} && steps.usage.outputs.allowed == 'true'"
 DECISIONS = {"test_action": TEST_DECISIONS, "review_action": REVIEW_DECISIONS}
 
 

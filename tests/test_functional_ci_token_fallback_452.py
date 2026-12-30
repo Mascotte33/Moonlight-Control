@@ -63,6 +63,9 @@ def test_tokens_reach_only_the_sign_in_input(name):
     for step in steps(name):
         inputs = {**step, "with": dict(step.get("with", {}))}
         inputs["with"].pop("claude_code_oauth_token", None)
+        if step.get("id") == "usage":
+            fallback = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_FALLBACK }}"
+            assert inputs.pop("env") == {"CLAUDE_CODE_OAUTH_TOKEN": fallback}
         assert "CLAUDE_CODE_OAUTH_TOKEN" not in str(inputs)
 
 
