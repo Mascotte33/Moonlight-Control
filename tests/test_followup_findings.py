@@ -1,0 +1,56 @@
+import json
+
+import pytest
+from followup_rest import body_of, created, kind
+from test_followup_issue import HEAD, comment, followup
+
+FINDINGS = [
+    "`src/mlc/hub/phone/sw.js:37-43`: one page load can mix old and new shell files.",
+    "`src/mlc/hub/phone/worker.html:31`: the popover asks to reload too early.",
+]
+LISTED = f"\n\n1. {FINDINGS[0]}\n   Fix: version the shell.\n2. {FINDINGS[1]}\n   Fix: new text.\n"
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "**NON-BLOCKING** (all still open)",
+        "**NON-BLOCKING (new)**",
+        "**NON-BLOCKING (new):**",
+        "**NON-BLOCKING:** (all still open)",
+        "### NON-BLOCKING (2 items)",
+        "NON-BLOCKING (all still open):",
+    ],
+)
+def test_a_remark_after_the_header_does_not_hide_the_findings(header):
+    assert followup.non_blocking_items(header + LISTED) == FINDINGS
+
+
+def test_the_filed_issue_holds_the_findings_and_their_files(monkeypatch):
+    calls = []
+    review = (
+        f"**NON-BLOCKING** (all still open){LISTED}\nREVIEW: APPROVE\n<!-- reviewed-sha: {HEAD} -->"
+    )
+
+    def fake_gh(*argv):
+        calls.append(argv)
+        return json.dumps([comment(review)]) if kind(argv) == "comments" else "[]"
+
+    monkeypatch.setattr(followup, "gh", fake_gh)
+    followup.main("7", HEAD)
+    [issue] = created(calls)
+    body = body_of(issue)
+    assert all(f"- [ ] Fixed: {finding}" in body for finding in FINDINGS)
+    assert "all still open" not in body
+    assert "- src/mlc/hub/phone/sw.js" in body.split("## Files")[1]
+
+
+@pytest.mark.parametrize(
+    "line", ["NON-BLOCKING (a.py:1)", "NON-BLOCKING (`Makefile` target is unused)"]
+)
+def test_a_bracket_that_names_code_is_still_a_finding(line):
+    assert followup.non_blocking_items(line) == [line.removeprefix("NON-BLOCKING ")]
+
+
+def test_a_remark_that_says_none_files_nothing():
+    assert followup.non_blocking_items("**NON-BLOCKING** (none)\n\nREVIEW: APPROVE\n") == []

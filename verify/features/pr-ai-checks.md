@@ -32,6 +32,8 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   merge, `scripts/agents/followup-issue.py` lists the NON-BLOCKING items of that head's review comment (a carried-over review: the original it points to) in an
   `agent-ready` issue (also `safety-critical` when an item names a safety path or the PR carries that label; marker
   `followup-of: PR #n head <sha>`). It uses only `gh api` (REST). `REVIEW: CHANGES-REQUESTED` still starts a round.
+  A remark in brackets after the header, such as `**NON-BLOCKING** (all still open)`, is not a finding: the items
+  below it are listed. A bracket that names a file is a finding.
 - `followup-queueable` the issue has `## Acceptance criteria` (one box per finding and a regression test) and
   `## Files` (paths named in the findings and their test files, at most 8), so `board-sync.ps1` can move it to Ready.
   Findings that mix `scripts|src` with an Ansible role, or name more than 8 paths together, are split over several

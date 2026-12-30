@@ -9,7 +9,8 @@ sys.path.insert(0, str(ROOT / "scripts" / "ci"))
 
 from verdict import TRUSTED, read_comments, verdict_lines  # noqa: E402
 
-HEADER = re.compile(r"^\s*(?:#+\s*)?\**NON-BLOCKING\b\**:?\**\s*$", re.I)
+REMARK = r"(?:\([^()`./]*\)\**:?\**\s*)?"
+HEADER = re.compile(rf"^\s*(?:#+\s*)?\**NON-BLOCKING\b\**:?\**\s*{REMARK}$", re.I)
 INLINE = re.compile(
     r"^\s*(?:(?:\d+\.|[-*])\s+)?\**NON-BLOCKING\b\**\s*(?:[:\u2014\u2013-]\s*)?\**\s*(?!\**none\b)(\S.*)$",
     re.I,
