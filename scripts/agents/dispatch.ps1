@@ -1,4 +1,4 @@
-param([string[]]$Running = @(), [scriptblock]$Send, [int]$Slots = 2)
+param([string[]]$Running = @(), [scriptblock]$Send, [scriptblock]$GetLogin = { "main" }, [int]$Slots = 2)
 $project = "PVT_kwHOBhKdj84BtT28"
 $field = "PVTSSF_lAHOBhKdj84BtT28zhrd7j4"
 $backlog = "950dcb0a"
@@ -41,10 +41,12 @@ foreach ($item in $ready) {
         & $Send "dispatcher" $ref "SKIPPED" "$blocker; moved back to Backlog" $item.content.url
         continue
     }
+    $account = & $GetLogin
+    if (-not $account) { return }
     gh project item-edit --project-id $project --id $item.id --field-id $field --single-select-option-id $inProgress | Out-Null
     if ($LASTEXITCODE -ne 0) { continue }
     $note = "builder started from the board"
-    $target = @{ Issue = $n }
+    $target = @{ Issue = $n; Login = $account }
     if ($repo -eq $other) { $target.Repo = $repo }
     else {
         gh issue edit $n --repo $here --add-label in-progress | Out-Null

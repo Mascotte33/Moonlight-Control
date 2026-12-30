@@ -75,7 +75,7 @@ if (-not $phaseView -and $null -ne $current) { $cp = $phases | Where-Object { $_
 $postmanInfo = Get-ScheduledTaskInfo -TaskName "Moonlight Control Postman" -ErrorAction SilentlyContinue
 $postmanDb = Join-Path $env:LOCALAPPDATA "moonlight-control\postman.json"
 $postmanState = if (Test-Path $postmanDb) { Get-Content $postmanDb -Raw | ConvertFrom-Json }
-$postmanTask = if (-not $postmanInfo) { "Task not installed" } elseif ($postmanState.pausedUntil -gt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) { "Paused until " + [DateTimeOffset]::FromUnixTimeSeconds($postmanState.pausedUntil).LocalDateTime } else { "Watching $(@($postmanState.openPrs).Count) open PRs. Last run result $($postmanInfo.LastTaskResult)" }
+$postmanTask = if (-not $postmanInfo) { "Task not installed" } elseif ($postmanState.pausedUntil -gt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) { "Paused until " + [DateTimeOffset]::FromUnixTimeSeconds($postmanState.pausedUntil).LocalDateTime } else { $(if ($postmanState.logins.main -gt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) { "Main login limited until " + [DateTimeOffset]::FromUnixTimeSeconds($postmanState.logins.main).LocalDateTime + ", builders use the fallback. " }) + "Watching $(@($postmanState.openPrs).Count) open PRs. Last run result $($postmanInfo.LastTaskResult)" }
 $postmanRunning = $postmanInfo -and ((Get-Date) - $postmanInfo.LastRunTime).TotalMinutes -lt 3
 
 $machine = @($Issues | Where-Object { $_.labels.name -contains "machine" })
