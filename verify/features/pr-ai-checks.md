@@ -84,6 +84,8 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   Nothing staged, a staged path that is not a test by the gate's rule (no `tests/` directory in it, or under a
   top-level dot directory; a move out of `src/` counts), a missing setting or a branch that moved on
   pushes nothing. The gate's other conditions are unchanged.
+  Both the script and the gate read paths NUL-separated (`git diff -z`), so names git would quote (non-ASCII,
+  `"`, `\`, tab, newline) are judged by their real name.
 - `ai-own-commit-early` when a bot pushes the tester's tests-only commit and the parent has no PASS or FAIL yet,
   the gate reports `own_commit=true` with `test_action=fallback`, and `require-test-verdict.sh` posts
   `FUNCTIONAL-TEST: INFRA` (not the bot-head FAIL). The head cannot merge; postman reruns once, then reports STALLED.

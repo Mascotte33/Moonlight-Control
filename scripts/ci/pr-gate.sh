@@ -35,21 +35,22 @@ if [ -n "$head_review" ]; then reviewed=true; fi
 if [ -n "$head_test" ]; then tested=true; fi
 parent=""
 subject=""
-changed=""
+changed=()
 if ids=$(git rev-list --parents -n1 "$head" 2>/dev/null); then
   read -r -a ids <<<"$ids"
   if [ "${#ids[@]}" -eq 2 ]; then
     parent="${ids[1]}"
     subject=$(git log -1 --format=%s "$head")
-    changed=$(git diff --no-renames --name-only "$parent" "$head" 2>/dev/null || true)
+    mapfile -d '' -t changed < <(git diff --no-renames --name-only -z "$parent" "$head" 2>/dev/null)
+    wait "$!" || changed=()
   fi
 fi
 tests_only=false
-if [ -n "$changed" ]; then
+if [ "${#changed[@]}" -gt 0 ]; then
   tests_only=true
-  while IFS= read -r p; do
+  for p in "${changed[@]}"; do
     if [[ "$p" == .* ]] || [[ ! "$p" =~ (^|/)tests/ ]]; then tests_only=false; fi
-  done <<<"$changed"
+  done
 fi
 parent_test=""
 if [ -n "$parent" ]; then parent_test=$(verdict_of test "PASS|FAIL" "$parent"); fi

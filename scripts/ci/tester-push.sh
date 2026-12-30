@@ -2,11 +2,12 @@
 set -euo pipefail
 : "${TESTER_HEAD:?}" "${TESTER_BRANCH:?}" "${TESTER_ISSUE:?}"
 git reset -q --soft "$TESTER_HEAD"
-staged=$(git diff --cached --no-renames --name-only)
+mapfile -d '' -t staged < <(git diff --cached --no-renames --name-only -z)
+wait "$!"
 outside=()
-while IFS= read -r p; do
-  if [[ -n "$p" ]] && { [[ "$p" == .* ]] || [[ ! "$p" =~ (^|/)tests/ ]]; }; then outside+=("$p"); fi
-done <<<"$staged"
+for p in "${staged[@]}"; do
+  if [[ "$p" == .* ]] || [[ ! "$p" =~ (^|/)tests/ ]]; then outside+=("$p"); fi
+done
 if [ "${#outside[@]}" -gt 0 ]; then
   echo "nothing pushed: not a test file, unstage with git restore --staged: ${outside[*]}" >&2
   exit 1
