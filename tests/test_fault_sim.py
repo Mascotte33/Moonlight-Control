@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from own_port import start_on_own_port
 
 import mlc.observability.alert_stack as alert_stack
 import mlc.observability.compose_cli as compose_cli
@@ -19,7 +20,6 @@ from mlc.observability.fake_push import FakePush
 from mlc.observability.fake_stack import FakeStack
 from mlc.observability.faults import FAULTS
 from mlc.observability.live_mode_guard import refuse_live_bot, refuse_live_env
-from mlc.observability.ports import free_ports
 from mlc.observability.repo_files import STACK
 from mlc.observability.rule_windows import rule_windows, seconds
 from mlc.observability.teardown import run_all, signals_ignored
@@ -385,9 +385,18 @@ def test_the_fake_phone_matches_whole_alert_names_and_status():
 
 
 def test_the_fake_stack_stops_with_a_release_even_with_a_frozen_bot(ipc_root):
-    stack = FakeStack(ipc_root, *free_ports(1))
+    stack = FakeStack(ipc_root, 0)
+
+    def launch(port):
+        stack.port = port
+        if stack.procs:
+            stack.start_agent()
+        else:
+            stack.start()
+        return stack.procs["agent"]
+
     try:
-        stack.start()
+        start_on_own_port(launch, ipc_root / "agent.log")
         assert stack.state()["snapshot"]["bot"]["live_mode"] is False
         stack.command("stop")
         assert stack.releases() == 1

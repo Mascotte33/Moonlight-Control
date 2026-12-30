@@ -1,12 +1,12 @@
 import json
 import shutil
-import socket
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 import pytest
+from own_port import closed_port
 
 from mlc.power.inventory import host_vars
 
@@ -91,9 +91,11 @@ def test_host_vars_match_what_ansible_reads_from_the_same_inventory(tmp_path, te
 
 def run_wake(tmp_path: Path, *extra: str, deadline: float) -> tuple[int | None, float]:
     inventory = write(tmp_path, ONE_HOST)
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
+    with closed_port() as port:
+        return run_to_deadline(inventory, port, extra, deadline)
+
+
+def run_to_deadline(inventory, port, extra, deadline):
     started = time.monotonic()
     proc = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
         [

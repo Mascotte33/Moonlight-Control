@@ -1,6 +1,5 @@
 import json
 import os
-import socket
 import subprocess
 import sys
 import threading
@@ -8,6 +7,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from own_port import closed_port
 from test_hil_smoke_cli import state_server
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "nightly-hil.yml"
@@ -36,12 +36,6 @@ def smoke(port, out, agent, timeout="0.3"):
         timeout=30,
         check=False,
     )
-
-
-def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def read_lines(fd, sink, stop_on=None, replies=None):
@@ -76,7 +70,8 @@ def test_agent_killed_means_serial_is_never_opened(tmp_path):
     master, slave = os.openpty()
     seen = []
     threading.Thread(target=read_lines, args=(master, seen), daemon=True).start()
-    result = smoke(os.ttyname(slave), tmp_path, f"http://127.0.0.1:{free_port()}")
+    with closed_port() as port:
+        result = smoke(os.ttyname(slave), tmp_path, f"http://127.0.0.1:{port}")
     report = json.loads((tmp_path / "hil-smoke.json").read_text())
     assert result.returncode == 1
     assert "agent unreachable" in report["checks"][0]["detail"]

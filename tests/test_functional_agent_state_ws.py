@@ -5,7 +5,7 @@ import time
 import urllib.request
 
 import pytest
-import uvicorn
+from own_port import serving
 from websockets.exceptions import InvalidStatus
 from websockets.sync.client import connect
 
@@ -14,12 +14,6 @@ from mlc.sim.fake_bot import FakeBot, write_state_file
 
 TOKEN = "fn-ws-" + "k" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 @pytest.fixture
@@ -36,20 +30,10 @@ def agent(tmp_path):
 
     writer = threading.Thread(target=publish, daemon=True)
     writer.start()
-    port = free_port()
     app = create_app(path, token=TOKEN, stream_interval_s=0.02, stream_send_timeout_s=1.0)
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 10
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.02)
-    assert server.started
-    yield {"port": port, "path": path, "stop": stop}
-    stop.set()
-    server.should_exit = True
-    thread.join(10)
-    assert not thread.is_alive()
+    with serving(app, log_level="warning") as port:
+        yield {"port": port, "path": path, "stop": stop}
+        stop.set()
 
 
 def get_state(port: int) -> dict:

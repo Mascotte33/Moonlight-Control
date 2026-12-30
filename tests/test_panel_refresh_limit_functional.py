@@ -1,11 +1,11 @@
 import os
 import shutil
-import socket
 import subprocess
 import time
 from pathlib import Path
 
 import pytest
+from own_port import closed_port
 from test_panel_refresh_failures_functional import status_of
 from test_panel_refresh_functional import (  # noqa: F401 - fixtures
     ROOT,
@@ -55,22 +55,25 @@ def test_invalid_refresh_limit_stops_the_server_before_it_serves(tmp_path: Path,
     if SHELL is None:
         pytest.skip("PowerShell is not installed")
     shutil.copy(ROOT / "scripts" / "agents" / "serve-panel.ps1", tmp_path)
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    server = subprocess.Popen(  # noqa: S603 - fixed argv, repo script
-        [SHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
-        + [str(tmp_path / "serve-panel.ps1"), "-Port", str(port)]
-        + ["-RefreshLimitSeconds", limit],
-        env={**os.environ, "LOCALAPPDATA": str(tmp_path)},
-    )
-    try:
-        assert server.wait(20) != 0
-    except subprocess.TimeoutExpired:
-        pytest.fail(f"server started and kept running with -RefreshLimitSeconds {limit}")
-    finally:
-        server.kill()
-        server.wait(10)
+    with closed_port() as port:
+        server = subprocess.Popen(  # noqa: S603 - fixed argv, repo script
+            [SHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+            + [str(tmp_path / "serve-panel.ps1"), "-Port", str(port)]
+            + ["-RefreshLimitSeconds", limit],
+            env={**os.environ, "LOCALAPPDATA": str(tmp_path)},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        try:
+            output, _ = server.communicate(timeout=20)
+            assert server.returncode != 0
+            assert "RefreshLimitSeconds" in output
+        except subprocess.TimeoutExpired:
+            pytest.fail(f"server started and kept running with -RefreshLimitSeconds {limit}")
+        finally:
+            server.kill()
+            server.wait(10)
 
 
 @pytest.mark.parametrize("refresh_limit", [1, 86400])

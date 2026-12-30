@@ -10,12 +10,11 @@ from urllib.parse import urlsplit
 
 import pytest
 from hub_fake_agent import fake_agent
-from hub_push_kit import row
+from hub_push_kit import row, start_hub
 
 from mlc.observability.alert_stack import ALERT_SECRET, HOST_LABEL
 from mlc.observability.fake_push import FakePush
 from mlc.observability.hub_process import HubProcess
-from mlc.observability.ports import free_ports
 
 HUNG = 12
 
@@ -44,10 +43,9 @@ def hung_hub(silent, tmp_path):
     phone = fake.subscription()
     phone["endpoint"] = origin + urlsplit(phone["endpoint"]).path
     with fake_agent(body={"ok": True}) as (agent, seen):
-        (port,) = free_ports(1)
-        hub = HubProcess(tmp_path, port, agent=(urlsplit(agent).port, "a" * 40), push_origin=origin)
+        hub = HubProcess(tmp_path, 0, agent=(urlsplit(agent).port, "a" * 40), push_origin=origin)
         try:
-            hub.start(phone)
+            start_hub(hub, phone)
             yield hub, (tmp_path / ALERT_SECRET).read_text(), seen
         finally:
             hub.stop()

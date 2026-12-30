@@ -2,10 +2,11 @@ import json
 import shutil
 import tempfile
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
-from test_deploy_cli import TOKEN, agent_env, free_port, health, process, script, wait_for
+from test_deploy_cli import TOKEN, agent_env, health, process, script, start_agent, wait_for
 
 from mlc.deploy.checks import failed_check, reported_live_mode
 from mlc.deploy.hosts import Host
@@ -43,8 +44,8 @@ def test_a_live_bot_is_refused_whether_its_snapshot_is_fresh_or_stale(
     snapshot["bot"]["live_mode"] = True
     snapshot["ts"] = time.time() - age_s
     (ipc_root / "live.json").write_text(json.dumps(snapshot))
-    port = free_port()
-    with process([script("mlc-agent")], agent_env(ipc_root, "live", port), ipc_root / "agent.out"):
+    with ExitStack() as stack:
+        _, port = start_agent(stack, ipc_root, "live")
         wait_for("agent", lambda: (health(port) or {}).get("bot") == bot)
         host = Host("laptop1", "127.0.0.1", port)
         assert failure in failed_check(host, TOKEN, 2, bot_optional=True)

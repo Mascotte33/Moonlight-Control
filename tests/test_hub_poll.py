@@ -1,9 +1,10 @@
 import asyncio
-import socket
 import time
+from contextlib import contextmanager
 
 import pytest
 from hub_fake_agent import fake_agent
+from own_port import closed_port
 
 from mlc.hub.poll import FleetPoller, agent_timeout
 from mlc.hub.targets import Worker
@@ -11,10 +12,10 @@ from mlc.hub.targets import Worker
 AGENT_TOKEN = "a" * 32
 
 
+@contextmanager
 def dead_url():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return f"http://127.0.0.1:{sock.getsockname()[1]}"
+    with closed_port() as port:
+        yield f"http://127.0.0.1:{port}"
 
 
 def fleet(urls, timeout_s=1.0):
@@ -47,7 +48,8 @@ def test_hub_only_reads_health_and_state_with_the_agent_token():
 def test_slow_agent_is_stale_and_does_not_block_the_last_worker():
     with fake_agent(delay_s=5) as (slow, _), fake_agent() as (good, _):
         started = time.monotonic()
-        rows, _ = fleet([slow, dead_url(), good], timeout_s=0.5)
+        with dead_url() as dead:
+            rows, _ = fleet([slow, dead, good], timeout_s=0.5)
         took = time.monotonic() - started
     assert took < 2
     assert rows["w0"]["status"] == "stale"
@@ -71,7 +73,8 @@ def test_stale_keeps_the_age_of_the_last_good_poll():
 
 
 def test_never_seen_worker_has_no_last_ok_age():
-    rows, _ = fleet([dead_url()])
+    with dead_url() as url:
+        rows, _ = fleet([url])
     assert rows["w0"]["status"] == "unreachable"
     assert rows["w0"]["last_ok_age_s"] is None
 

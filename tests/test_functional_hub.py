@@ -4,7 +4,7 @@ import secrets
 import socket
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -12,8 +12,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from hub_fake_agent import fake_agent
-from test_agent_end_to_end import free_port, process, script, wait_for
-from test_hub_end_to_end import hub_env, statuses
+from test_agent_end_to_end import wait_for
+from test_hub_end_to_end import start_hub, statuses
 
 from mlc.hub.app import create_app
 from mlc.hub.poll import FleetPoller
@@ -166,13 +166,10 @@ def test_worker_recovers_while_the_first_readers_are_still_hung():
 
 
 def test_running_hub_listens_on_loopback_only(ipc_root):
-    port = free_port()
     token_file = ipc_root / "hub.token"
     token_file.write_text(HUB_TOKEN)
     targets = ipc_root / "agents.json"
     targets.write_text("[]")
-    env = hub_env(ipc_root, port, AGENT_TOKEN, targets, token_file)
-    del env["MLC_HUB_BIND"]
 
     def listening():
         found = set()
@@ -187,7 +184,10 @@ def test_running_hub_listens_on_loopback_only(ipc_root):
                     found.add(address)
         return found
 
-    with process([script("mlc-hub")], env, ipc_root / "hub.out"):
+    with ExitStack() as stack:
+        _, port = start_hub(
+            stack, ipc_root, AGENT_TOKEN, targets, token_file, without=("MLC_HUB_BIND",)
+        )
         assert wait_for("hub listening", listening) == {
             f"{int.from_bytes(socket.inet_aton('127.0.0.1'), 'little'):08X}"
         }
@@ -247,7 +247,6 @@ def test_worker_with_a_malformed_health_reply_recovers_and_keeps_its_last_ok_age
 
 
 def test_running_hub_survives_bad_targets_and_a_malformed_last_worker(ipc_root):
-    port = free_port()
     token_file = ipc_root / "hub.token"
     token_file.write_text(HUB_TOKEN)
     targets = ipc_root / "agents.json"
@@ -261,11 +260,11 @@ def test_running_hub_survives_bad_targets_and_a_malformed_last_worker(ipc_root):
         targets.write_text(
             json.dumps([{"targets": [t], "labels": {"worker": n}} for n, t in addresses.items()])
         )
-        env = hub_env(ipc_root, port, AGENT_TOKEN, targets, token_file)
-        with (
-            process([script("mlc-hub")], env, ipc_root / "hub.out"),
-            httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False) as client,
-        ):
+        with ExitStack() as stack:
+            _, port = start_hub(stack, ipc_root, AGENT_TOKEN, targets, token_file)
+            client = stack.enter_context(
+                httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False)
+            )
             statuses(client, AUTH, {"good": "ok", "bad": "unreachable"})
             agent_auth = {"Authorization": f"Bearer {AGENT_TOKEN}"}
             assert client.get("/api/fleet", headers=agent_auth).status_code == 401
@@ -296,11 +295,8 @@ def test_agent_token_only_goes_to_loopback_or_tailscale_targets(tmp_path, host, 
 
 
 def test_default_targets_file_is_found_from_another_directory(ipc_root, monkeypatch):
-    port = free_port()
     token_file = ipc_root / "hub.token"
     token_file.write_text(HUB_TOKEN)
-    env = hub_env(ipc_root, port, AGENT_TOKEN, "", token_file)
-    del env["MLC_HUB_TARGETS"]
     monkeypatch.chdir(ipc_root)
 
     def answers():
@@ -309,5 +305,8 @@ def test_default_targets_file_is_found_from_another_directory(ipc_root, monkeypa
         except httpx.TransportError:
             return None
 
-    with process([script("mlc-hub")], env, ipc_root / "hub.out"):
+    with ExitStack() as stack:
+        _, port = start_hub(
+            stack, ipc_root, AGENT_TOKEN, "", token_file, without=("MLC_HUB_TARGETS",)
+        )
         assert wait_for("hub answering", answers) == 404

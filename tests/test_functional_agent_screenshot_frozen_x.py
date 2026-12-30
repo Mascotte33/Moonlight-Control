@@ -10,8 +10,9 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from own_port import start_on_own_port
 from test_agent_screenshot import free_display, x11_env, x_accepts
-from test_functional_agent_screenshot import TOKEN, free_port
+from test_functional_agent_screenshot import TOKEN
 
 from mlc.agent import screenshot
 
@@ -66,28 +67,31 @@ def test_sigstopped_x_server_times_out_then_busy_then_recovers(frozen_xvfb, monk
 
 def test_sigterm_exits_agent_while_capture_hangs_on_frozen_x(frozen_xvfb, tmp_path):
     number, proc = frozen_xvfb
-    port = free_port()
     env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "MLC_ALERT_WEBHOOK")}
     env |= {
         "DISPLAY": f":{number}",
         "XDG_SESSION_TYPE": "x11",
         "MLC_TOKEN": TOKEN,
-        "MLC_PORT": str(port),
         "MLC_BIND": "127.0.0.1",
         "MLC_STATE_FILE": str(tmp_path / "state.json"),
     }
-    agent = subprocess.Popen(  # noqa: S603 - runs this interpreter's mlc-agent entry point
-        [sys.executable, "-c", "from mlc.agent.app import main; main()"],
-        env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
+    log = tmp_path / "agent.log"
+
+    def launch(port):
+        with log.open("w") as sink:
+            return subprocess.Popen(  # noqa: S603 - runs this interpreter's mlc-agent entry point
+                [sys.executable, "-c", "from mlc.agent.app import main; main()"],
+                env=env | {"MLC_PORT": str(port)},
+                stdout=subprocess.DEVNULL,
+                stderr=sink,
+            )
+
+    agent, port = start_on_own_port(launch, log)
     base = f"http://127.0.0.1:{port}"
     try:
         deadline = time.monotonic() + 15
         while True:
-            assert agent.poll() is None, agent.stderr.read()
+            assert agent.poll() is None, log.read_text()
             try:
                 if httpx.get(f"{base}/health", timeout=1).status_code == 200:
                     break
@@ -114,5 +118,5 @@ def test_sigterm_exits_agent_while_capture_hangs_on_frozen_x(frozen_xvfb, tmp_pa
             agent.wait(timeout=10)
             pytest.fail("mlc-agent did not exit on SIGTERM while a capture hung")
     assert agent.returncode in (0, -signal.SIGTERM)
-    assert "Finished server process" in agent.stderr.read()
+    assert "Finished server process" in log.read_text()
     assert elapsed < screenshot.CAPTURE_TIMEOUT_S + 5

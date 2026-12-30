@@ -6,7 +6,7 @@ from contextlib import ExitStack, contextmanager
 
 import httpx
 import pytest
-from e2e.conftest import free_port, run_stack
+from e2e.conftest import run_stack
 from e2e.test_dashboard_estop import bot_state, released, wait_released
 from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
     WAIT_MS,
@@ -25,6 +25,7 @@ from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
     tick,
     worker_row,
 )
+from own_port import closed_port
 from playwright.sync_api import expect
 
 NAMES = ["bot/a & b", "second"]
@@ -155,7 +156,7 @@ def test_one_tap_stops_every_worker_and_releases_all_inputs(bots, tmp_path, phon
 
 
 def test_a_dead_worker_is_named_and_only_it_is_retried(bots, tmp_path, phone_page):  # noqa: F811
-    with fleet(bots, {"gone": f"127.0.0.1:{free_port()}"}, tmp_path) as phone:
+    with closed_port() as gone, fleet(bots, {"gone": f"127.0.0.1:{gone}"}, tmp_path) as phone:
         connect(phone_page, phone, 3)
         expect(card(phone_page)).to_have_attribute("data-kind", "unreachable", timeout=WAIT_MS)
         posts = count_posts(phone_page)

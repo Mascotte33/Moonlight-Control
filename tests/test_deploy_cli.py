@@ -2,7 +2,6 @@ import json
 import os
 import secrets
 import shutil
-import socket
 import subprocess
 import sys
 import sysconfig
@@ -15,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from own_port import closed_port, start_on_own_port
 
 from mlc.deploy.checks import failed_check, reported_live_mode
 from mlc.deploy.cli import run
@@ -38,12 +38,6 @@ def script(name):
     path = shutil.which(name, path=sysconfig.get_path("scripts"))
     assert path, f"{name} is not installed; run `uv sync`"
     return path
-
-
-def free_port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
 
 
 def health(port):
@@ -90,10 +84,20 @@ def agent_env(ipc_root, name, port):
     }
 
 
+def start_agent(stack, ipc_root, name):
+    log = ipc_root / f"{name}.out"
+
+    def launch(port):
+        env = agent_env(ipc_root, name, port)
+        return stack.enter_context(process([script("mlc-agent")], env, log))
+
+    return start_on_own_port(launch, log)
+
+
 @pytest.fixture(scope="module")
 def agents():
     ipc_root = Path(tempfile.mkdtemp(prefix="mlcd", dir="/tmp"))  # noqa: S108 - AF_UNIX socket paths are limited to 107 bytes
-    ports = {name: free_port() for name in ("good", "nobot", "live")}
+    ports = {}
     with ExitStack() as stack:
         stack.enter_context(
             process(
@@ -114,16 +118,12 @@ def agents():
         snapshot["bot"]["live_mode"] = True
         snapshot["ts"] = time.time() + 3600
         (ipc_root / "live.json").write_text(json.dumps(snapshot))
-        for name, port in ports.items():
-            stack.enter_context(
-                process(
-                    [script("mlc-agent")], agent_env(ipc_root, name, port), ipc_root / f"{name}.out"
-                )
-            )
+        for name in ("good", "nobot", "live"):
+            _, ports[name] = start_agent(stack, ipc_root, name)
         wait_for("good agent", lambda: (health(ports["good"]) or {}).get("bot") == "ok")
         wait_for("no-bot agent", lambda: (health(ports["nobot"]) or {}).get("bot") == "no_bot")
         wait_for("live agent", lambda: health(ports["live"]) is not None)
-        yield ports | {"dead": free_port()}
+        yield ports | {"dead": stack.enter_context(closed_port())}
     shutil.rmtree(ipc_root, ignore_errors=True)
 
 

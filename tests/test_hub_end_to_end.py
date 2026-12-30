@@ -9,7 +9,8 @@ from pathlib import Path
 
 import httpx
 import pytest
-from test_agent_end_to_end import agent_env, bot_argv, free_port, process, script, wait_for
+from own_port import start_on_own_port
+from test_agent_end_to_end import bot_argv, process, script, start_agent, wait_for
 
 REPO = Path(__file__).resolve().parents[1]
 WORKERS = ("worker-a", "worker-b")
@@ -47,18 +48,25 @@ def statuses(client, auth, wanted):
     return wait_for(f"fleet {wanted}", probe)
 
 
+def start_hub(stack, root, agent_token, targets, token_file, without=()):
+    log = root / "hub.out"
+
+    def launch(port):
+        env = hub_env(root, port, agent_token, targets, token_file)
+        env = {k: v for k, v in env.items() if k not in without}
+        return stack.enter_context(process([script("mlc-hub")], env, log))
+
+    return start_on_own_port(launch, log)
+
+
 def start_fleet(stack, root, agent_token):
     agents = {}
     for name in WORKERS:
         work = root / name
         work.mkdir()
-        port = free_port()
         stack.enter_context(process(bot_argv(work), os.environ.copy(), work / "bot.out"))
-        env = agent_env(work, port, agent_token)
-        agents[name] = (
-            port,
-            stack.enter_context(process([script("mlc-agent")], env, work / "agent.out")),
-        )
+        proc, port = start_agent(stack, work, agent_token)
+        agents[name] = (port, proc)
     targets = root / "agents.json"
     groups = [
         {"targets": [f"127.0.0.1:{p}"], "labels": {"worker": n}} for n, (p, _) in agents.items()
@@ -72,12 +80,10 @@ def test_fleet_over_two_fake_workers_with_one_killed(ipc_root):
     hub_token = secrets.token_hex(32)
     token_file = ipc_root / "hub.token"
     token_file.write_text(hub_token + "\n")
-    hub_port = free_port()
     auth = {"Authorization": f"Bearer {hub_token}"}
     with ExitStack() as stack:
         agents, targets = start_fleet(stack, ipc_root, agent_token)
-        env = hub_env(ipc_root, hub_port, agent_token, targets, token_file)
-        hub = stack.enter_context(process([script("mlc-hub")], env, ipc_root / "hub.out"))
+        hub, hub_port = start_hub(stack, ipc_root, agent_token, targets, token_file)
         client = stack.enter_context(
             httpx.Client(base_url=f"http://127.0.0.1:{hub_port}", trust_env=False)
         )
@@ -132,9 +138,11 @@ def test_hub_refuses_to_start(ipc_root, change, message):
     token_file.write_text(secrets.token_hex(32))
     targets = ipc_root / "agents.json"
     targets.write_text("[]")
-    env = hub_env(ipc_root, free_port(), secrets.token_hex(32), targets, token_file) | change
+    env = hub_env(ipc_root, 0, secrets.token_hex(32), targets, token_file) | change
     argv = [script("mlc-hub")]
-    done = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=30, check=False)  # noqa: S603 - fixed argv from this test
+    done = subprocess.run(  # noqa: S603 - fixed argv from this test
+        argv, env=env, capture_output=True, text=True, timeout=30, check=False
+    )
     assert done.returncode != 0
     assert message in done.stderr
 
@@ -145,9 +153,11 @@ def test_hub_refuses_the_agent_token_as_hub_token(ipc_root):
     token_file.write_text(token)
     targets = ipc_root / "agents.json"
     targets.write_text("[]")
-    env = hub_env(ipc_root, free_port(), token, targets, token_file)
+    env = hub_env(ipc_root, 0, token, targets, token_file)
     argv = [script("mlc-hub")]
-    done = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=30, check=False)  # noqa: S603 - fixed argv from this test
+    done = subprocess.run(  # noqa: S603 - fixed argv from this test
+        argv, env=env, capture_output=True, text=True, timeout=30, check=False
+    )
     assert done.returncode != 0
     assert "must differ from the agent token" in done.stderr
     assert token not in done.stderr

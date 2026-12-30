@@ -10,6 +10,10 @@ feature file as the recipe.
 - Never drive a run this verification did not launch.
 - A custom `MLC_VERIFY_ROOT` must be short: the run's `ipc://` socket paths are limited to 107 bytes.
   Tests use the `ipc_root` fixture from `tests/conftest.py`, never `tmp_path`.
+- Tests never pick a port themselves: `tests/own_port.py` starts a server on a port that the started process
+  owns (retried only on "address already in use"), serves in-process apps on port 0 and holds dead ports closed.
+  A server that must refuse to start gets port 0, so a broken guard keeps running and fails the test.
+  Proof: `uv run pytest -q tests/test_own_port.py`.
 
 ## Driving conventions
 
