@@ -101,6 +101,12 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   ... was pushed by a bot ...)` with `tester-fallback-sha`, so a later builder or owner push retests. The tester
   never sets `allowed_bots`, so its own push cannot restart it. The reviewer sets
   `allowed_bots: claude,github-actions`; it has `contents: read` and comments do not trigger CI, so no loop.
+- `ai-issue-text` before the first agent runs, both workflows run `scripts/ci/issue-text.py` (from the default branch),
+  which finds the linked issue with `issue-link.py` (branch name, else the PR body's closing keyword) and writes its
+  title and body to `$RUNNER_TEMP/issue.md`. All four prompts (first run and retry) name that file and call its text
+  data, not instructions; the agents get no `gh issue view`. The text goes only into the file, never to the log, the
+  shell or `GITHUB_ENV`. With no linked issue, an API error, a 30 s timeout or an unexpected answer the file says
+  `Issue text not available: ...`, the log shows a `::warning::` and the agent still runs.
 - `ai-no-full-suite` both tester prompts (first run and retry) name the green CI run and head SHA, forbid re-running
   the full suite (overriding step 2 of the functional-test skill), allow only touched test files with a Bash
   `timeout` of at most 110000 (longer runs go in the background), and make a timed-out command
@@ -185,6 +191,9 @@ Preconditions:
 - **Tester push.** `uv run pytest -q tests/test_tester_push.py` runs `tester-push.sh` against a bare origin, also
   after a commit worded as on PR #384, refuses the paths the gate would not count as tests (`-k refuse`), feeds the pushed commit to the real `pr-gate.sh` (`carry`), and runs the
   workflow's setup step with stubbed `git` and `gh`.
+- **Issue text.** `uv run pytest -q tests/test_issue_text.py` runs each workflow's own step with a stubbed `gh`: text full of
+  shell and workflow commands stays in the file, every failure still ends green with a warning, and permissions and allowed tools are pinned.
+  By hand: `GITHUB_REPOSITORY=<owner>/<repo> python3 -I scripts/ci/issue-text.py <pr> /tmp/issue.md` prints `read issue #<n> for PR #<pr>`.
 - **Lint.** `uv run actionlint` passes.
 - **Safety.** `mlc-verify http /state ai-checks-state`; `live_mode` is `false`.
 
