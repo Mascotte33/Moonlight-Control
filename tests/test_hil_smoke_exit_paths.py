@@ -49,6 +49,10 @@ def _run_with(monkeypatch, tmp_path, trigger):
     monkeypatch.setattr(
         smoke, "port_present", lambda port: {"check": "port_present", "ok": True, "detail": "x"}
     )
+    for name in ("port_free", "own_open_counted"):
+        monkeypatch.setattr(
+            smoke, name, lambda port: {"check": "x", "ok": True, "detail": "x", "reason": None}
+        )
     monkeypatch.setattr(smoke, "SerialLine", lambda port, timeout: FakeLine(trigger))
     smoke.main(["--out", str(tmp_path / "hil"), "--skip-session-checks"])
 

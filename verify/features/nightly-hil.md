@@ -11,6 +11,12 @@ a malformed probe and `X` (release all). It never sends game input.
   mode; otherwise the serial port is never opened.
 - `hil-preflight` port `/dev/moonlight-arduino` is a character device, ModemManager is not active, an
   unlocked X11 session exists (bot not blind).
+- `hil-port-free` before the port is opened, `arduino_port_free` looks for a process that has it open (`/proc/*/fd`),
+  then reads the use count of the tty driver's kernel module, which also counts processes of other users. After its
+  own open the count must be above 0, or the count is not trusted. Nothing is written unless all of this passes.
+- `hil-not-tested` a port in use gives `not tested: port in use`; no usable answer gives `not tested: cannot tell
+  whether the port is in use`. Exit code 3 (0 is a pass, 1 a failure), `not_tested` in `hil-smoke.json`, and in the
+  workflow the red step is `Arduino not tested, port in use or not provably free`, not the firmware smoke.
 - `hil-firmware-smoke` `X`→`OK`, `P`→`PONG`, `Q`→`ERR`, `X`→`OK`; any failure stops the run and still sends
   a final `X`.
 - `hil-stale-reply` bytes already waiting on the port are discarded before every command, and the first
@@ -42,6 +48,8 @@ Preconditions:
 
 - **Smoke against the emulator.** `mlc-verify hil hil-smoke` (fresh emulator pty, this run's agent,
   `MLC_LIVE_MODE=false`). `exit=0`; `hil-smoke.json` shows replies `OK PONG ERR OK` and `released: true`.
+- **Port in use.** `mlc-verify hil-busy hil-busy` (another process holds the pty). The smoke prints `exit=3`,
+  `NOT TESTED arduino_port_free: port in use` and the holder's pid; `bytes received on the port: b''`.
 - **Live mode refused.** `mlc-verify hil hil-live-on true`. `exit=1`, `FAIL live_mode_off`, `firmware`
   is empty.
 - **Dashboard smoke.** `uv run python -m mlc.hil.dashboard_check <run agent url>` exits 0; against a
@@ -72,4 +80,8 @@ Preconditions:
 - The port is opened at 115200: 1200 baud resets a Leonardo into its bootloader.
 - Held-key state is not visible over serial; a passing `X`→`OK` proves the firmware accepted release-all,
   while the release logic itself is proven by `tests/test_fake_arduino.py`, which the workflow also runs.
-- The run fails when the bot already holds the port or the screen is locked; that is the risk being caught.
+- The run is red when the bot holds the port (not tested) or the screen is locked (failed).
+- Another open port of the same driver (a second `ttyACM`) also counts as in use; a driver built into the kernel has
+  no use count, so the result is `cannot tell`.
+- A bot that opens the port during the smoke (about a second) is not detected.
+- `--skip-session-checks` skips the port check only for a pty (`/dev/pts/`), never for a real port.

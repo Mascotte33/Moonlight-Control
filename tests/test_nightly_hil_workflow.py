@@ -3,6 +3,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,3 +106,54 @@ def test_failure_uploads_logs_and_agent_is_always_stopped():
 def test_no_secrets_and_read_only_token():
     assert "secrets." not in WORKFLOW
     assert PARSED["permissions"] == {"contents": "read"}
+
+
+SMOKE_STEP = "Firmware smoke against the attached Arduino"
+NOT_TESTED_STEP = "Arduino not tested, port in use or not provably free"
+
+
+def _run(name, tmp_path, **env):
+    step = JOB["steps"][_step_index(lambda s: s.get("name") == name)]
+    return subprocess.run(  # noqa: S603 - fixed argv, script comes from the workflow under test
+        ["/bin/bash", "-e", "-c", step["run"]],
+        env={
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_OUTPUT": str(tmp_path / "output"),
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+            "MLC_ARDUINO": "/dev/moonlight-arduino",
+            "MLC_PORT": "8787",
+            **env,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("smoke_exit", "step_exit", "output"),
+    [(0, 0, ""), (1, 1, ""), (2, 2, ""), (3, 0, "not_tested=not tested: port in use\n")],
+)
+def test_smoke_step_separates_pass_failure_and_not_tested(tmp_path, smoke_exit, step_exit, output):
+    (tmp_path / "hil").mkdir()
+    (tmp_path / "output").touch()
+    fake = tmp_path / "uv"
+    fake.write_text(f"#!/bin/sh\necho checks\necho 'not tested: port in use'\nexit {smoke_exit}\n")
+    fake.chmod(0o755)
+    result = _run(SMOKE_STEP, tmp_path)
+    assert result.returncode == step_exit
+    assert "not tested: port in use" in result.stdout
+    assert (tmp_path / "output").read_text() == output
+
+
+def test_not_tested_step_is_red_and_names_the_reason(tmp_path):
+    index = _step_index(lambda s: s.get("name") == NOT_TESTED_STEP)
+    step = JOB["steps"][index]
+    assert index > _step_index(lambda s: s.get("id") == "smoke")
+    assert step["if"] == "${{ !cancelled() && steps.smoke.outputs.not_tested }}"
+    assert step["env"] == {"REASON": "${{ steps.smoke.outputs.not_tested }}"}
+    result = _run(NOT_TESTED_STEP, tmp_path, REASON="not tested: port in use")
+    assert result.returncode == 1
+    assert "::error title=Nightly HIL::not tested: port in use" in result.stdout
+    assert "not tested: port in use" in (tmp_path / "summary").read_text()
