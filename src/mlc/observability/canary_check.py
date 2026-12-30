@@ -27,11 +27,12 @@ from mlc.observability.repo_files import REPO, STACK, require_checkout
 from mlc.observability.waiting import wait_until
 
 PROMETHEUS, ALERTMANAGER, GRAFANA = 9090, 9093, 3000
-BOT_DOWN_ALERTS = {"MlcNoBot", "MlcBotStopped"}
+BOT_DOWN_ALERTS = {"MlcBotStale", "MlcNoBot", "MlcBotStopped"}
 READY_S = 120.0
 TARGET_UP_S = 90.0
 FIRE_S = 180.0
-SEND_S = 120.0
+GROUP_INTERVAL_S = 300.0
+SEND_S = GROUP_INTERVAL_S + 120.0
 BOT_BACK_S = 120.0
 RESOLVE_S = 180.0
 RESOLVED_SEND_S = 420.0
