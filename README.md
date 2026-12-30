@@ -28,7 +28,7 @@ Can AI agents build, test and ship this while a human only decides? **For code, 
 
 ## Status
 
-**Phases 0 to 5 are done, except Wake-on-LAN (#300), which is left for the end of the project. Phase 6 is in progress.** Full plan: [docs/plan.md](docs/plan.md).
+**Phases 0 to 6 are done, except Wake-on-LAN (#300), which is left for the end of the project. Phase 7 is in progress.** Full plan: [docs/plan.md](docs/plan.md).
 
 | # | Phase | Done when | State |
 | --- | --- | --- | --- |
@@ -38,8 +38,8 @@ Can AI agents build, test and ship this while a human only decides? **For code, 
 | 3 | Agent MVP | Works end to end against the fake bot | Done |
 | 4 | Dashboard MVP with E-STOP and staleness | Playwright suite green | Done. Not yet tried against a real worker |
 | 5 | Releases, rollback, firmware flash, remote power | One-command deploy and rollback | Done, except Wake-on-LAN (#300), moved to the end of the project |
-| 6 | Observability in Docker on the PC | Alerts fire on simulated faults | In progress. Left: the run on the PC and the canary (#319) |
-| 7 | Phone app: status, controls, E-STOP and push alerts | Phone gets a push from the canary, phone E-STOP releases inputs | Next (#357 to #361) |
+| 6 | Observability in Docker on the PC | Alerts fire on simulated faults | Done. Runs on the PC and survived a restart; a real alert fired and resolved on the canary |
+| 7 | Phone app: status, controls, E-STOP and push alerts | Phone gets a push from the canary, phone E-STOP releases inputs | In progress |
 | 8 | Config, profiles, sessions | Hot reload works | |
 | 9 | k3s | Stack runs on k3s via Helm | |
 | 10 | Extras: map, perception debug, Tauri | | |
@@ -136,6 +136,21 @@ How to read it:
   merged until milestone 4 was created (10 Dec 14:33 UTC) is labelled phase 3, including the first dashboard PR (#232).
 - Phase 4 quality covers the 9 PRs merged after that time, until 10 Dec 21:07 UTC. Its cost covers all agent work from the first phase 4
   issue (9 Dec 12:54 UTC), so the two do not cover the same PRs.
+
+### Phase 6: Observability in Docker on the PC (19-30 Dec 2026)
+**Delivered.** The agent exposes `/metrics`; Prometheus, Alertmanager and Grafana run in Docker on the PC, bound to
+127.0.0.1, with a fleet dashboard and alert rules tested by `promtool` and by simulated faults. On the canary
+`MlcBotStale` fired and resolved, and the stack came back by itself after the PC restarted (#319). Alerts first went to
+Telegram; phone pushes replaced it in phase 7. Open: a rollback of the bot release was not tried in that canary run,
+and the canary alert check has an open bug (#442).
+
+**Quality** (22 PRs, one more has no metrics row): 19 green on the first run (86%), 16 fix rounds, 10 blocking
+findings, 9 functional FAILs.
+**Cost, about $50**: builders 27.31, tester 13.24, reviewer 9.41. Lead cost was not recorded.
+
+**What we learned**: lessons per PR are in [docs/lessons.md](docs/lessons.md). Fix rounds went up from 4 to 16. Two of
+the three process targets set for this phase were missed: one tester run repeated after a rebase-only push (#325) and
+two fix rounds for non-blocking findings, one of them after the rule against it merged (#326). No PR was dropped for being oversized (#327).
 
 ### Phase 5: Releases and rollback (11-19 Dec 2026)
 **Delivered.** One-command bot deploy with rollback, a deploy check that passes when no bot runs, a firmware flash
@@ -315,22 +330,24 @@ because per-run cost is not recorded there yet; use the cost tables above.
 | Phase 2 | 8 | 7 of 8 | 10 | 1.2 | 2 | 1 | 9.16 |
 | Phase 3 | 44 | 40 of 44 | 8 | 0.2 | 5 | 5 | 54.43 |
 | Phase 4 | 23 | 22 of 23 | 3 | 0.1 | 1 | 1 | 36.74 |
-| Phase 5 | 19 | 16 of 19 | 4 | 0.2 | 2 | 5 | 53.33 |
-| Since 2026-11-30 | 130 | 120 of 130 | 78 | 0.6 | 25 | 16 | 205.07 |
+| Phase 5 | 19 | 16 of 19 | 4 | 0.2 | 2 | 5 | 57.56 |
+| Phase 6 | 22 | 19 of 22 | 16 | 0.7 | 10 | 9 | 49.96 |
+| Phase 7 | 43 | 38 of 43 | 24 | 0.6 | 6 | 14 | 63.48 |
+| Since 2026-11-30 | 195 | 177 of 195 | 118 | 0.6 | 41 | 39 | 322.74 |
 
-**Phase 4 vs phase 5**
+**Phase 6 vs phase 7**
 
-| Metric | Phase 4 | Phase 5 | Difference |
+| Metric | Phase 6 | Phase 7 | Difference |
 | --- | --- | --- | --- |
-| PRs | 23 | 19 | -4 |
-| First-run green % | 96 | 84 | -12 |
-| Fix rounds per PR | 0.1 | 0.2 | +0.1 |
-| Blocking findings | 1 | 2 | +1 |
-| Functional FAIL | 1 | 5 | +4 |
-| builder $ | 21.89 | 40.77 | +18.88 |
+| PRs | 22 | 43 | +21 |
+| First-run green % | 86 | 88 | +2 |
+| Fix rounds per PR | 0.7 | 0.6 | -0.1 |
+| Blocking findings | 10 | 6 | -4 |
+| Functional FAIL | 9 | 14 | +5 |
+| builder $ | 27.31 | 36.7 | +9.39 |
 | lead $ | 0 | 0 | +0 |
-| reviewer $ | 7.82 | 3.75 | -4.07 |
-| tester $ | 7.03 | 8.81 | +1.78 |
+| reviewer $ | 9.41 | 11.73 | +2.32 |
+| tester $ | 13.24 | 15.05 | +1.81 |
 
 ![Quality per day](docs/report/quality.svg)
 

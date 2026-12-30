@@ -55,7 +55,9 @@ def test_phase_of_dates():
     assert phase.phase_of("2026-12-07T22:57:21Z") == 3
     assert phase.phase_of("2026-12-11T11:06:24Z") == 4
     assert phase.phase_of("2026-12-11T11:06:25Z") == 5
-    assert phase.phase_of("2026-12-30T00:00:00Z") == 5
+    assert phase.phase_of("2026-12-19T09:15:41Z") == 5
+    assert phase.phase_of("2026-12-19T09:15:42Z") == 6
+    assert phase.phase_of("2026-12-30T00:00:00Z") == 6
 
 
 def test_pr_merged_around_milestone_4_creation_is_phase_3_before_and_4_after():
@@ -301,6 +303,15 @@ def test_committed_report_and_readme_close_out_phase_5():
     readme = (root / "README.md").read_text(encoding="utf-8")
     data = json.loads((root / "docs/experiment.json").read_text(encoding="utf-8"))
     assert data["phases"]["5"]["prs"] >= 15
-    assert "Phases 0 to 5 are done" in readme
     assert "### Phase 5: Releases and rollback" in readme
     assert "| Phase 5 | " in readme
+
+
+def test_committed_report_and_readme_close_out_phase_6():
+    root = Path(__file__).parents[1]
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    data = json.loads((root / "docs/experiment.json").read_text(encoding="utf-8"))
+    assert data["phases"]["6"]["prs"] >= 20
+    assert "Phases 0 to 6 are done" in readme
+    assert "### Phase 6: Observability" in readme
+    assert "| Phase 6 | " in readme

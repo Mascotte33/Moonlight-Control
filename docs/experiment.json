@@ -1,6 +1,78 @@
 {
  "changes": [
   {
+   "change": "#453 the second reviewer or tester attempt uses the token of another account; a tester that left no evidence gets a full second run (#452)",
+   "date": "2026-12-29",
+   "metric": "infra failures",
+   "phase": "7"
+  },
+  {
+   "change": "#451 the CI suite runs in two parallel jobs with work stealing behind the `python` gate; the builder stop hook and rebase prompt use the same test command (#444)",
+   "date": "2026-12-29",
+   "metric": "issue to merge time",
+   "phase": "7"
+  },
+  {
+   "change": "#422 an INFRA verdict status and a replaced cancelled run are not red CI, for fix rounds and the merge gate (#390)",
+   "date": "2026-12-29",
+   "metric": "fix rounds per PR",
+   "phase": "7"
+  },
+  {
+   "change": "#351 the machine operator files code bugs as issues and never merges (#321)",
+   "date": "2026-12-22",
+   "metric": "human interventions per PR",
+   "phase": "6"
+  },
+  {
+   "change": "#349 a phase is not closed until README.md has its section; the converge check is its own CI job",
+   "date": "2026-12-22",
+   "metric": "first-run green rate",
+   "phase": "6"
+  },
+  {
+   "change": "#340 verdicts carry over when a push is only a rebase (#325)",
+   "date": "2026-12-22",
+   "metric": "cost per agent run",
+   "phase": "6"
+  },
+  {
+   "change": "#341 dispatcher refuses issues with too wide a scope (#327)",
+   "date": "2026-12-19",
+   "metric": "fix rounds per PR",
+   "phase": "6"
+  },
+  {
+   "change": "#339 non-blocking findings go to one follow-up issue, not a fix round (#326)",
+   "date": "2026-12-19",
+   "metric": "fix rounds per PR",
+   "phase": "6"
+  },
+  {
+   "change": "#338 CI fails a user-facing change that leaves `verify/features/` alone (#323)",
+   "date": "2026-12-19",
+   "metric": "functional FAILs",
+   "phase": "6"
+  },
+  {
+   "change": "#337 metrics record real builder effort, operator sessions and the right phase (#324)",
+   "date": "2026-12-19",
+   "metric": "cost per agent run",
+   "phase": "6"
+  },
+  {
+   "change": "#336 CI rehearses a fresh canary host in containers (#322)",
+   "date": "2026-12-19",
+   "metric": "functional FAILs",
+   "phase": "6"
+  },
+  {
+   "change": "#335 test and review verdicts are commit statuses (#320)",
+   "date": "2026-12-19",
+   "metric": "issue to merge time",
+   "phase": "6"
+  },
+  {
    "change": "#274 phase-close treats a milestone member without state as not done (#273)",
    "date": "2026-12-11",
    "metric": "human interventions per PR",
@@ -171,42 +243,42 @@
  ],
  "comparison": [
   {
-   "from": 4,
+   "from": 6,
    "rows": [
     {
-     "after": 19,
-     "before": 23,
-     "diff": -4,
+     "after": 43,
+     "before": 22,
+     "diff": 21,
      "metric": "PRs"
     },
     {
-     "after": 84,
-     "before": 96,
-     "diff": -12,
+     "after": 88,
+     "before": 86,
+     "diff": 2,
      "metric": "First-run green %"
     },
     {
-     "after": 0.2,
-     "before": 0.1,
-     "diff": 0.1,
+     "after": 0.6,
+     "before": 0.7,
+     "diff": -0.1,
      "metric": "Fix rounds per PR"
     },
     {
-     "after": 2,
-     "before": 1,
-     "diff": 1,
+     "after": 6,
+     "before": 10,
+     "diff": -4,
      "metric": "Blocking findings"
     },
     {
-     "after": 5,
-     "before": 1,
-     "diff": 4,
+     "after": 14,
+     "before": 9,
+     "diff": 5,
      "metric": "Functional FAIL"
     },
     {
-     "after": 40.77,
-     "before": 21.89,
-     "diff": 18.88,
+     "after": 36.7,
+     "before": 27.31,
+     "diff": 9.39,
      "metric": "builder $"
     },
     {
@@ -216,19 +288,19 @@
      "metric": "lead $"
     },
     {
-     "after": 3.75,
-     "before": 7.82,
-     "diff": -4.07,
+     "after": 11.73,
+     "before": 9.41,
+     "diff": 2.32,
      "metric": "reviewer $"
     },
     {
-     "after": 8.81,
-     "before": 7.03,
-     "diff": 1.78,
+     "after": 15.05,
+     "before": 13.24,
+     "diff": 1.81,
      "metric": "tester $"
     }
    ],
-   "to": 5
+   "to": 7
   }
  ],
  "days": [
@@ -509,8 +581,8 @@
    "cost": {
     "builder": 0,
     "lead": 0,
-    "reviewer": 0,
-    "tester": 0
+    "reviewer": 0.1,
+    "tester": 0.69
    },
    "day": "2026-12-18",
    "first_run_green": 1,
@@ -522,20 +594,105 @@
    "prs": 1
   },
   {
-   "blocking_findings": 0,
+   "blocking_findings": 6,
    "cost": {
-    "builder": 0,
+    "builder": 25.84,
     "lead": 0,
-    "reviewer": 0,
-    "tester": 0
+    "reviewer": 6.69,
+    "tester": 11.14
    },
    "day": "2026-12-19",
-   "first_run_green": 3,
-   "fix_rounds": 0,
-   "fix_rounds_per_pr": 0.0,
-   "functional_fail": 1,
-   "green_rate": 75,
+   "first_run_green": 18,
+   "fix_rounds": 9,
+   "fix_rounds_per_pr": 0.5,
+   "functional_fail": 5,
+   "green_rate": 95,
    "phase": 5,
+   "prs": 19
+  },
+  {
+   "blocking_findings": 2,
+   "cost": {
+    "builder": 0.78,
+    "lead": 0,
+    "reviewer": 1.08,
+    "tester": 2.06
+   },
+   "day": "2026-12-20",
+   "first_run_green": 1,
+   "fix_rounds": 4,
+   "fix_rounds_per_pr": 4.0,
+   "functional_fail": 3,
+   "green_rate": 100,
+   "phase": 6,
+   "prs": 1
+  },
+  {
+   "blocking_findings": 2,
+   "cost": {
+    "builder": 0.69,
+    "lead": 0,
+    "reviewer": 2.0,
+    "tester": 3.13
+   },
+   "day": "2026-12-22",
+   "first_run_green": 3,
+   "fix_rounds": 3,
+   "fix_rounds_per_pr": 0.5,
+   "functional_fail": 2,
+   "green_rate": 50,
+   "phase": 6,
+   "prs": 6
+  },
+  {
+   "blocking_findings": 0,
+   "cost": {
+    "builder": 4.19,
+    "lead": 0,
+    "reviewer": 4.91,
+    "tester": 5.16
+   },
+   "day": "2026-12-28",
+   "first_run_green": 10,
+   "fix_rounds": 4,
+   "fix_rounds_per_pr": 0.3,
+   "functional_fail": 4,
+   "green_rate": 83,
+   "phase": 7,
+   "prs": 12
+  },
+  {
+   "blocking_findings": 2,
+   "cost": {
+    "builder": 29.44,
+    "lead": 0,
+    "reviewer": 5.79,
+    "tester": 8.28
+   },
+   "day": "2026-12-29",
+   "first_run_green": 24,
+   "fix_rounds": 18,
+   "fix_rounds_per_pr": 0.7,
+   "functional_fail": 8,
+   "green_rate": 89,
+   "phase": 7,
+   "prs": 27
+  },
+  {
+   "blocking_findings": 4,
+   "cost": {
+    "builder": 3.07,
+    "lead": 0,
+    "reviewer": 1.03,
+    "tester": 1.61
+   },
+   "day": "2026-12-30",
+   "first_run_green": 4,
+   "fix_rounds": 2,
+   "fix_rounds_per_pr": 0.5,
+   "functional_fail": 2,
+   "green_rate": 100,
+   "phase": 7,
    "prs": 4
   }
  ],
@@ -605,8 +762,8 @@
    "cost": {
     "builder": 40.77,
     "lead": 0,
-    "reviewer": 3.75,
-    "tester": 8.81
+    "reviewer": 4.2,
+    "tester": 12.59
    },
    "first_run_green": 16,
    "fix_rounds": 4,
@@ -614,22 +771,52 @@
    "functional_fail": 5,
    "green_rate": 84,
    "prs": 19
+  },
+  "6": {
+   "blocking_findings": 10,
+   "cost": {
+    "builder": 27.31,
+    "lead": 0,
+    "reviewer": 9.41,
+    "tester": 13.24
+   },
+   "first_run_green": 19,
+   "fix_rounds": 16,
+   "fix_rounds_per_pr": 0.7,
+   "functional_fail": 9,
+   "green_rate": 86,
+   "prs": 22
+  },
+  "7": {
+   "blocking_findings": 6,
+   "cost": {
+    "builder": 36.7,
+    "lead": 0,
+    "reviewer": 11.73,
+    "tester": 15.05
+   },
+   "first_run_green": 38,
+   "fix_rounds": 24,
+   "fix_rounds_per_pr": 0.6,
+   "functional_fail": 14,
+   "green_rate": 88,
+   "prs": 43
   }
  },
  "since": {
-  "blocking_findings": 25,
+  "blocking_findings": 41,
   "cost": {
-   "builder": 175.79,
+   "builder": 239.8,
    "lead": 0,
-   "reviewer": 12.05,
-   "tester": 17.23
+   "reviewer": 33.65,
+   "tester": 49.29
   },
-  "first_run_green": 120,
-  "fix_rounds": 78,
+  "first_run_green": 177,
+  "fix_rounds": 118,
   "fix_rounds_per_pr": 0.6,
-  "functional_fail": 16,
-  "green_rate": 92,
-  "prs": 130,
+  "functional_fail": 39,
+  "green_rate": 91,
+  "prs": 195,
   "since": "2026-11-30"
  }
 }
