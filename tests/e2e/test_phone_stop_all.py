@@ -849,7 +849,9 @@ def test_the_bar_space_follows_a_change_of_the_padding_alone(phone_hub, phone_pa
     expect(phone_page.locator("#estop-status")).to_have_text("Ready")
     space = "document.body.style.getPropertyValue('--bar')"
     height = "`${document.getElementById('estop-bar').offsetHeight}px`"
-    phone_page.wait_for_function(f"{space} === {height}")
+    phone_page.wait_for_function(f"() => {space} === {height}")
     before = phone_page.evaluate(space)
     phone_page.evaluate("document.getElementById('estop-bar').style.paddingBottom = '90px'")
-    phone_page.wait_for_function(f"{space} === {height} && {space} !== '{before}'", timeout=3000)
+    phone_page.wait_for_function(
+        f"() => {space} === {height} && {space} !== '{before}'", timeout=3000
+    )
