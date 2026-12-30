@@ -49,20 +49,30 @@ def open_files(pid):
     return found
 
 
+def has_exited(pid):
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return True
+    return stat.rpartition(")")[2].split()[0] == "Z"
+
+
 def scan_route_netlink():
     table = Path("/proc/net/netlink").read_text().splitlines()[1:]
     inodes = {f"socket:[{row.split()[-1]}]" for row in table if row.split()[1] == NETLINK_ROUTE}
-    scanned, holders = [], []
+    scanned, holders, unread = [], [], []
     for pid in descendants(os.getpid()):
         command = f"{pid} {proc_text(pid, 'cmdline')}"
         try:
             files = open_files(pid)
         except OSError:
+            if not has_exited(pid):
+                unread.append(command)
             continue
         scanned.append(command)
         if files & inodes:
             holders.append(command)
-    return scanned, holders
+    return scanned, holders, unread
 
 
 @pytest.mark.parametrize("channel", [None, "chromium"])
@@ -73,7 +83,8 @@ def test_the_browser_cannot_watch_network_interfaces(channel):
             page = browser.new_page()
             page.goto("data:text/html,<p>loaded</p>")
             assert any("chrom" in proc_text(p, "comm") for p in descendants(os.getpid()))
-            scanned, holders = scan_route_netlink()
+            scanned, holders, unread = scan_route_netlink()
+            assert unread == []
             assert any(NETWORK_SERVICE in command for command in scanned), scanned
             assert holders == []
         finally:
@@ -107,7 +118,7 @@ def test_a_file_that_closes_during_the_scan_does_not_hide_a_netlink_socket(holde
         return real(path, **kwargs)
 
     monkeypatch.setattr(os, "readlink", first_one_closed)
-    _, holders = scan_route_netlink()
+    _, holders, _ = scan_route_netlink()
     assert len(closed) == 1
     assert holder in pids(holders)
 
@@ -123,20 +134,40 @@ def test_an_unreadable_command_line_does_not_hide_a_netlink_socket(holder, monke
 
     monkeypatch.setattr(Path, "read_text", unreadable)
     assert proc_text(holder, "comm") == ""
-    _, holders = scan_route_netlink()
+    _, holders, _ = scan_route_netlink()
     assert holder in pids(holders)
 
 
-@pytest.mark.parametrize("broken", ["iterdir", "readlink"])
-def test_a_process_that_cannot_be_read_is_never_counted_as_scanned(holder, monkeypatch, broken):
-    assert holder in pids(scan_route_netlink()[0])
+def refuse_open_files(monkeypatch, pid, broken, error):
     target = Path if broken == "iterdir" else os
     real = getattr(target, broken)
 
     def refused(path, *args, **kwargs):
-        if str(path).startswith(f"/proc/{holder}/fd"):
-            raise PermissionError(path)
+        if str(path).startswith(f"/proc/{pid}/fd"):
+            raise error(path)
         return real(path, *args, **kwargs)
 
     monkeypatch.setattr(target, broken, refused)
-    assert holder not in pids(scan_route_netlink()[0])
+
+
+@pytest.mark.parametrize("error", [PermissionError, ProcessLookupError, OSError])
+@pytest.mark.parametrize("broken", ["iterdir", "readlink"])
+def test_a_running_process_that_cannot_be_read_is_reported(holder, monkeypatch, broken, error):
+    scanned, _, unread = scan_route_netlink()
+    assert holder in pids(scanned)
+    assert unread == []
+    refuse_open_files(monkeypatch, holder, broken, error)
+    scanned, _, unread = scan_route_netlink()
+    assert holder not in pids(scanned)
+    assert pids(unread) == [holder]
+
+
+def test_a_process_that_has_exited_is_not_reported_as_unread(monkeypatch):
+    with subprocess.Popen([sys.executable, "-c", ""]) as proc:  # noqa: S603 - fixed argv
+        os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)
+        assert proc.pid in descendants(os.getpid())
+        refuse_open_files(monkeypatch, proc.pid, "iterdir", PermissionError)
+        scanned, _, unread = scan_route_netlink()
+        assert proc.pid not in pids(scanned)
+        assert unread == []
+    assert has_exited(proc.pid)
