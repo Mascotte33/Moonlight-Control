@@ -9,7 +9,9 @@ sys.path.insert(0, str(ROOT / "scripts" / "ci"))
 
 from verdict import TRUSTED, read_comments, verdict_lines  # noqa: E402
 
-HEADER = re.compile(r"^\s*(?:#+\s*)?\**NON-BLOCKING\b\**:?\**\s*$", re.I)
+REMARK = r"(?:(\([^()]*\))[*:.,;!\s]*)?"
+HEADER = re.compile(rf"^\s*(?:#+\s*)?\**NON-BLOCKING\b\**:?\**\s*{REMARK}$", re.I)
+NONE = re.compile(r"\W*none\W*", re.I)
 INLINE = re.compile(
     r"^\s*(?:(?:\d+\.|[-*])\s+)?\**NON-BLOCKING\b\**\s*(?:[:\u2014\u2013-]\s*)?\**\s*(?!\**none\b)(\S.*)$",
     re.I,
@@ -28,9 +30,18 @@ UNTESTED = (".md", ".txt", ".lock")
 MAX_FILES = 8
 
 
+def section_header(line):
+    header = HEADER.match(line)
+    remark = header and header[1]
+    if remark and (NONE.fullmatch(remark) or "`" in remark or NAMED.search(remark)):
+        return None
+    return header
+
+
 def non_blocking_items(body):
     items = []
     inside = False
+    remark_only = False
     blank = False
     for line in body.splitlines():
         if not line.strip():
@@ -42,16 +53,25 @@ def non_blocking_items(body):
         if inside and blank and not ITEM.match(line):
             inside = False
         blank = False
-        inline = None if HEADER.match(line) else INLINE.match(line)
+        if remark_only and (NONE.fullmatch(line) or (inside and ITEM.match(line))):
+            items.pop()
+            remark_only = False
+        header = section_header(line)
+        inline = None if header else INLINE.match(line)
         if inline:
             items.append(inline.group(1).strip())
-        elif HEADER.match(line):
+            remark_only = False
+        elif header:
             inside = True
+            remark_only = bool(header[1])
+            if remark_only:
+                items.append(header[1])
         elif OTHER_SECTION.match(line) or verdict_lines("review", line.lstrip()):
             inside = False
         elif inside and ITEM.match(line):
             items.append(ITEM.match(line).group(1).strip())
-    return [i for i in items if not re.fullmatch(r"\W*none\W*", i, re.I)]
+        remark_only = remark_only and inside
+    return [i for i in items if not NONE.fullmatch(i)]
 
 
 def review_body(comments, head):
