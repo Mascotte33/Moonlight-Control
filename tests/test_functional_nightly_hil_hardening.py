@@ -60,6 +60,9 @@ def test_require_report_fails_when_hil_dir_was_never_created(tmp_path):
 
 def test_serial_open_error_writes_no_report_and_the_report_step_fails(tmp_path, monkeypatch):
     _ok_agent(monkeypatch)
+    monkeypatch.setattr(
+        smoke, "port_free", lambda port: {"check": "x", "ok": True, "detail": "x", "reason": None}
+    )
     out = tmp_path / "hil"
     with pytest.raises(Exception) as exc:  # noqa: PT011 - any serial open error type
         smoke.main(["--port", "/dev/null", "--out", str(out), "--skip-session-checks"])

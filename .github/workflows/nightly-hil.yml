@@ -41,7 +41,24 @@ jobs:
       - name: Stop-path regression tests
         run: uv run pytest -q tests/test_fake_arduino.py tests/test_fake_bot.py tests/test_hil_firmware_smoke.py
       - name: Firmware smoke against the attached Arduino
-        run: uv run mlc-hil-smoke --port "$MLC_ARDUINO" --agent "http://127.0.0.1:$MLC_PORT" --out "$RUNNER_TEMP/hil"
+        id: smoke
+        run: |
+          code=0
+          uv run mlc-hil-smoke --port "$MLC_ARDUINO" --agent "http://127.0.0.1:$MLC_PORT" --out "$RUNNER_TEMP/hil" > "$RUNNER_TEMP/hil/smoke.log" || code=$?
+          cat "$RUNNER_TEMP/hil/smoke.log"
+          if [ "$code" -eq 3 ]; then
+            echo "not_tested=$(tail -n 1 "$RUNNER_TEMP/hil/smoke.log")" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          exit "$code"
+      - name: Arduino not tested, port in use or not provably free
+        if: ${{ !cancelled() && steps.smoke.outputs.not_tested }}
+        env:
+          REASON: ${{ steps.smoke.outputs.not_tested }}
+        run: |
+          echo "::error title=Nightly HIL::$REASON"
+          echo "Nightly HIL: $REASON" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
       - name: Dashboard smoke against the running agent
         if: ${{ !cancelled() }}
         run: uv run python -m mlc.hil.dashboard_check "http://127.0.0.1:$MLC_PORT"

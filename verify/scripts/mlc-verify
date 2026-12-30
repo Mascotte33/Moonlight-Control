@@ -490,6 +490,16 @@ def contract(evidence: str) -> None:
     sys.exit(result.returncode)
 
 
+HIL_HOLDER = """
+import os, pty, select, sys, tty
+master, slave = pty.openpty()
+tty.setraw(slave)
+print(os.ttyname(slave), flush=True)
+sys.stdin.readline()
+print(os.read(master, 1024) if select.select([master], [], [], 0.5)[0] else b"", flush=True)
+"""
+
+
 def hil(evidence: str, live: str = "false", agent: str = "") -> None:
     m = meta()
     out = EVIDENCE / m["run_id"] / evidence
@@ -508,6 +518,28 @@ def hil(evidence: str, live: str = "false", agent: str = "") -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "console.txt").write_text(f"exit={result.returncode}\n{result.stdout}{result.stderr}")
     print(f"exit={result.returncode}\n{result.stdout}{result.stderr}evidence: {out}")
+
+
+def hil_busy(evidence: str) -> None:
+    m = meta()
+    out = EVIDENCE / m["run_id"] / evidence
+    out.mkdir(parents=True, exist_ok=True)
+    holder = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
+        [sys.executable, "-c", HIL_HOLDER], stdout=subprocess.PIPE, stdin=subprocess.PIPE, text=True
+    )
+    try:
+        tty = holder.stdout.readline().strip()
+        result = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["uv", "run", "--quiet", "mlc-hil-smoke", "--port", tty, "--out", str(out), "--agent", f"http://127.0.0.1:{m['port']}"],
+            cwd=REPO, env={**os.environ, "MLC_LIVE_MODE": "false", "MLC_TOKEN": token(m)}, capture_output=True, text=True, check=False,
+        )
+        received = holder.communicate("done\n", timeout=10)[0].strip()
+    finally:
+        holder.kill()
+    text = f"exit={result.returncode}\n{result.stdout}{result.stderr}bytes received on the port: {received}\n"
+    (out / "console.txt").write_text(text)
+    print(f"{text}evidence: {out}")
+    sys.exit(0 if result.returncode == 3 and received == "b''" else 1)
 
 
 def ansible(evidence: str) -> None:
@@ -1254,6 +1286,7 @@ mlc-verify cmd <command> <name>    send a command.v1 to the bot, save evidence
 mlc-verify serial <name> <line>... talk to a fresh firmware emulator, save transcript
 mlc-verify contract <name>         run mlc-contract-check against this run's bot, save evidence
 mlc-verify hil <name> [live] [agent] run mlc-hil-smoke on a fresh emulator against this run's agent
+mlc-verify hil-busy <name>          run mlc-hil-smoke on a port another process holds; no byte may arrive
 mlc-verify ansible <name>         converge the base role twice in a Mint-like container, verify
 mlc-verify bot-service <name>     install the bot user unit in a systemd container; stop, crash, watchdog each release
 mlc-verify bot-release <name>     install pinned releases from a local bare repo in a systemd container; stop releases, relink, prune
@@ -1294,6 +1327,7 @@ def main(argv: list[str]) -> None:
         "serial": lambda: serial(rest[1:], rest[0]),
         "contract": lambda: contract(rest[0]),
         "hil": lambda: hil(*rest[:3]),
+        "hil-busy": lambda: hil_busy(rest[0]),
         "ansible": lambda: ansible(rest[0]),
         "bot-service": lambda: container_check("check_bot_service_in_container.py", rest[0]),
         "bot-release": lambda: container_check("check_bot_release_in_container.py", rest[0]),

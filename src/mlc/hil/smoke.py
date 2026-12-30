@@ -7,11 +7,13 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from mlc.hil.firmware_smoke import run_firmware_smoke
+from mlc.hil.port_usage import is_pty, own_open_counted, port_free
 from mlc.hil.preflight import live_mode_off, modemmanager_off, port_present, screen_unlocked
 from mlc.hil.serial_line import SerialLine
 from mlc.hil.sigterm import sigterm_raises
 
 LOOPBACK = {"127.0.0.1", "localhost"}
+EXIT_NOT_TESTED = 3
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -37,12 +39,27 @@ def run(args: argparse.Namespace) -> dict:
     if not args.skip_session_checks:
         checks += [modemmanager_off(), screen_unlocked()]
     transcript: list[dict] = []
+    not_tested = None
     if checks[0]["ok"] and checks[1]["ok"]:
-        with sigterm_raises(), SerialLine(args.port, args.timeout) as line:
-            transcript = run_firmware_smoke(line.exchange)
+        emulator = args.skip_session_checks and is_pty(args.port)
+        usage = None if emulator else port_free(args.port)
+        if usage is None or usage["ok"]:
+            with sigterm_raises(), SerialLine(args.port, args.timeout) as line:
+                usage = None if emulator else own_open_counted(args.port)
+                if usage is None or usage["ok"]:
+                    transcript = run_firmware_smoke(line.exchange)
+        if usage is not None:
+            checks.append(usage)
+            not_tested = usage["reason"]
     released = bool(transcript) and transcript[-1]["sent"] == "X" and transcript[-1]["ok"]
     ok = all(c["ok"] for c in checks) and bool(transcript) and all(t["ok"] for t in transcript)
-    return {"ok": ok, "released": released, "checks": checks, "firmware": transcript}
+    return {
+        "ok": ok,
+        "not_tested": not_tested,
+        "released": released,
+        "checks": checks,
+        "firmware": transcript,
+    }
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -51,12 +68,16 @@ def main(argv: list[str] | None = None) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "hil-smoke.json").write_text(json.dumps(report, indent=2))
     for c in report["checks"]:
-        print(f"{'PASS' if c['ok'] else 'FAIL'} {c['check']}: {c['detail']}")
+        word = "PASS" if c["ok"] else "NOT TESTED" if c.get("reason") else "FAIL"
+        print(f"{word} {c['check']}: {c['detail']}")
     for t in report["firmware"]:
         print(
             f"{'PASS' if t['ok'] else 'FAIL'} > {t['sent']} < {t['reply']} (want {t['expected']})"
         )
     print(f"released: {report['released']}  evidence: {args.out / 'hil-smoke.json'}")
+    if report["not_tested"]:
+        print(f"not tested: {report['not_tested']}")
+        sys.exit(EXIT_NOT_TESTED)
     sys.exit(0 if report["ok"] else 1)
 
 
