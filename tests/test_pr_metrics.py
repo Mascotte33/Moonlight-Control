@@ -204,8 +204,9 @@ def workflow_backfill(tmp_path, metrics_rows, token_text):
     metrics = tmp_path / "metrics.jsonl"
     metrics.write_text("".join(f"{line}\n" for line in metrics_rows))
     runner_tmp = "/tmp/"  # noqa: S108 the literal path written in the workflow, replaced here
-    argv = command.replace(f"{runner_tmp}tokens.jsonl", str(tmp_path / "tokens.jsonl")).split()[1:]
-    argv[0] = argv[0].replace(runner_tmp, f"{tools}/")
+    argv = command.removesuffix(" &&").split()[1:]
+    argv = [a.replace(runner_tmp, f"{tmp_path}/") for a in argv]
+    argv[0] = argv[0].replace(f"{tmp_path}/", f"{tools}/")
     subprocess.run([sys.executable, *argv], cwd=tmp_path, check=True)  # noqa: S603 repo script
     return metrics.read_text().splitlines()
 
