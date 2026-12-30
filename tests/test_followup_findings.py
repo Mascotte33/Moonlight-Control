@@ -20,6 +20,10 @@ LISTED = f"\n\n1. {FINDINGS[0]}\n   Fix: version the shell.\n2. {FINDINGS[1]}\n 
         "**NON-BLOCKING:** (all still open)",
         "### NON-BLOCKING (2 items)",
         "NON-BLOCKING (all still open):",
+        "**NON-BLOCKING** (2/3 still open)",
+        "**NON-BLOCKING** (e.g. from the last round)",
+        "**NON-BLOCKING** (all still open).",
+        "**NON-BLOCKING (all still open).**",
     ],
 )
 def test_a_remark_after_the_header_does_not_hide_the_findings(header):
@@ -54,3 +58,33 @@ def test_a_bracket_that_names_code_is_still_a_finding(line):
 
 def test_a_remark_that_says_none_files_nothing():
     assert followup.non_blocking_items("**NON-BLOCKING** (none)\n\nREVIEW: APPROVE\n") == []
+
+
+@pytest.mark.parametrize("header", ["**NON-BLOCKING** (none)", "**NON-BLOCKING (none).**"])
+def test_a_checks_list_after_a_none_remark_is_not_filed(header):
+    assert followup.non_blocking_items(f"{header}\n\n1. Safety: pass\n2. Tests: pass\n") == []
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        "",
+        "\n\nREVIEW: APPROVE\n",
+        "\nBLOCKING\n- none\n",
+        "\n\nChecks\n1. Safety: pass\n",
+        "\nNON-BLOCKING:\n- none\n",
+    ],
+)
+def test_a_remark_with_no_list_below_it_is_the_finding(after):
+    body = f"**NON-BLOCKING** (estop test is missing){after}"
+    assert followup.non_blocking_items(body) == ["(estop test is missing)"]
+
+
+@pytest.mark.parametrize("after", ["\n- none\n", "\n\nNone.\n"])
+def test_a_remark_followed_by_none_files_nothing(after):
+    assert followup.non_blocking_items(f"**NON-BLOCKING** (this round){after}") == []
+
+
+def test_a_remark_without_a_list_keeps_the_findings_around_it():
+    body = "NON-BLOCKING: first\nNON-BLOCKING (second)\nNON-BLOCKING: third\n"
+    assert followup.non_blocking_items(body) == ["first", "(second)", "third"]
