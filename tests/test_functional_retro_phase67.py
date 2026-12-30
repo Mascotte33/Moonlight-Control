@@ -98,3 +98,15 @@ def test_step_5f_warning_about_the_datetime_cast_holds_in_the_repeated_hour() ->
     )
     assert out.returncode == 0, out.stderr
     assert out.stdout.split() == ["False", "True"]
+
+
+def test_task_status_lesson_says_the_branch_match_was_too_strict() -> None:
+    body = " ".join(lessons(443))
+    assert "too strict and missed suffixed branches" in body, "#443 lesson reverses the finding"
+    assert "too loose" not in body
+
+
+def test_lowercase_hex_lesson_does_not_claim_the_removed_test_still_covers_it() -> None:
+    body = " ".join(lessons(230))
+    assert "covered it until #419" in body, "#230 lesson claims a removed test still covers it"
+    assert "now covers it" not in body
