@@ -54,3 +54,5 @@ Preconditions:
 - Evidence is matched to a feature by the sub-feature IDs above, so name evidence files after them.
 - The functional-test workflow uploads `.verify-evidence/` as `verify-evidence-pr-<n>`; `fetch-evidence.py` caches the newest per PR.
 - Only `.json` and `.png` evidence is read; everything else in the artifact is dropped.
+- The `tests/test_panel_refresh_*` server tests skip on Windows: they cannot prove there who owns the port (http.sys
+  listens as the System process). They run on Linux with `pwsh`.

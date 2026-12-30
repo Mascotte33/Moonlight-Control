@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from own_port import start_on_own_port
+from own_port import require_owner_proof, start_on_own_port
 
 ROOT = Path(__file__).parents[1]
 SHELL = shutil.which("powershell") or shutil.which("pwsh")
@@ -43,6 +43,7 @@ def refresh_limit():
 def panel(tmp_path, refresh_limit):
     if SHELL is None:
         pytest.skip("PowerShell is not installed")
+    require_owner_proof()
     scripts = tmp_path / "agent scripts"
     scripts.mkdir()
     shutil.copy(ROOT / "scripts" / "agents" / "serve-panel.ps1", scripts)
