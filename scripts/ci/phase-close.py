@@ -9,10 +9,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from phase import PHASE_STARTS, phase_of  # noqa: E402 - sibling script, not a package
+from phase import (  # noqa: E402 - sibling script, not a package
+    PHASE_STARTS,
+    derived_starts,
+    milestone_phases,
+    phase_of,
+)
 
-FIRST_PHASE = 4
-MILESTONE = re.compile(r"Phase (\d+)")
 LESSON_PRS = re.compile(r"\(PRs? #[^)]*\)")
 
 
@@ -42,15 +45,6 @@ def gh(*args):
 def fetch(path):
     pages = json.loads(gh("api", "--paginate", "--slurp", path))
     return [item for page in pages for item in page]
-
-
-def phases(items):
-    found = {}
-    for item in items:
-        match = MILESTONE.fullmatch((item.get("milestone") or {}).get("title") or "")
-        if match and int(match[1]) >= FIRST_PHASE:
-            found.setdefault(int(match[1]), []).append(item)
-    return dict(sorted(found.items()))
 
 
 def references(pr, repo):
@@ -217,9 +211,9 @@ def main():
     readme = Path(args.readme).read_text(encoding="utf-8")
     items = fetch(f"repos/{repo}/issues?state=all&per_page=100")
     open_prs = fetch(f"repos/{repo}/pulls?state=open&per_page=100")
-    found = phases(items)
+    found = milestone_phases(items)
     phase_pr = importlib.import_module("phase-pr")
-    later = phase_pr.derived_starts(found)
+    later = derived_starts(found)
     starts = dict(PHASE_STARTS) | dict(later)
     for number, members in found.items():
         if exists(number, items) or not is_done(members, open_prs, repo):

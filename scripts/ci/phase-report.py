@@ -5,7 +5,7 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from phase import phase_of  # noqa: E402 - sibling script, not a package
+from phase import load_starts, phase_of  # noqa: E402 - sibling script, not a package
 
 ROLES = ("lead", "builder", "tester", "reviewer")
 
@@ -43,12 +43,12 @@ def cost_per_agent(token_rows):
     return {role: round(total, 2) for role, total in totals.items()}
 
 
-def aggregate(pr_rows, token_rows, by):
+def aggregate(pr_rows, token_rows, by, later=()):
     key_pr = {
-        "phase": lambda r: phase_of(r["merged_at"]),
+        "phase": lambda r: phase_of(r["merged_at"], later),
         "day": lambda r: r["merged_at"][:10],
     }
-    key_tok = {"phase": lambda r: phase_of(moment(r)), "day": lambda r: moment(r)[:10]}
+    key_tok = {"phase": lambda r: phase_of(moment(r), later), "day": lambda r: moment(r)[:10]}
     pr_rows = [r for r in pr_rows if r.get("merged_at")]
     token_rows = [r for r in token_rows if isinstance(r.get("date"), str)]
     costs = group(token_rows, key_tok[by])
@@ -94,9 +94,10 @@ def main():
     pr_rows = read_rows(Path(args.metrics).read_text(encoding="utf-8"))
     tokens = Path(args.tokens).read_text(encoding="utf-8") if args.tokens else ""
     token_rows = read_rows(tokens)
-    print(render("phase", aggregate(pr_rows, token_rows, "phase")))
+    later = load_starts()
+    print(render("phase", aggregate(pr_rows, token_rows, "phase", later)))
     print()
-    print(render("day", aggregate(pr_rows, token_rows, "day")))
+    print(render("day", aggregate(pr_rows, token_rows, "day", later)))
 
 
 if __name__ == "__main__":

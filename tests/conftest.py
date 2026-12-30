@@ -15,6 +15,18 @@ def pytest_collection_modifyitems(items):
         items[:] = [i for i in items if zlib.crc32(i.nodeid.encode()) % count == index - 1]
 
 
+@pytest.fixture(scope="session")
+def empty_phase_starts(tmp_path_factory):
+    path = tmp_path_factory.mktemp("phase") / "phase-starts.json"
+    path.write_text("[]", encoding="utf-8")
+    return path
+
+
+@pytest.fixture(autouse=True)
+def offline_phase_starts(monkeypatch, empty_phase_starts):
+    monkeypatch.setenv("MLC_PHASE_STARTS", str(empty_phase_starts))
+
+
 @pytest.fixture
 def ipc_root():
     root = Path(tempfile.mkdtemp(prefix="mlc", dir="/tmp"))  # noqa: S108 - AF_UNIX socket paths are limited to 107 bytes
