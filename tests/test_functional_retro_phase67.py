@@ -1,9 +1,16 @@
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 LESSONS = ROOT / "docs" / "lessons.md"
 SKILL = ROOT / ".claude" / "skills" / "functional-test" / "SKILL.md"
+
+PWSH = shutil.which("pwsh") or shutil.which("powershell")
 
 
 def lessons(pr: int) -> list[str]:
@@ -64,3 +71,30 @@ def test_step_5u_requires_the_specific_failure_reason() -> None:
     body = " ".join(step("5u", "6").split())
     for need in ("specific check or reason", "not only a non-zero exit", "FAIL"):
         assert need in body, f"step 5u lost {need!r}"
+
+
+def test_every_test_function_a_lesson_cites_exists() -> None:
+    text = LESSONS.read_text(encoding="utf-8").split("```", 2)[-1]
+    cited = re.findall(r"(tests/[\w/]+\.py)::(\w+)((?: and test_\w+)*)", text)
+    assert cited, "no lesson cites a test function"
+    for path, first, more in cited:
+        source = (ROOT / path).read_text(encoding="utf-8")
+        for name in [first, *re.findall(r"test_\w+", more)]:
+            assert f"def {name}(" in source, f"{path} has no {name}"
+
+
+@pytest.mark.skipif(PWSH is None or os.name == "nt", reason="needs pwsh and a TZ variable")
+def test_step_5f_warning_about_the_datetime_cast_holds_in_the_repeated_hour() -> None:
+    script = (
+        '$a = "2026-10-25T00:30:00Z"; $b = "2026-10-25T01:10:00Z"; '
+        '"$([datetime]$b -gt [datetime]$a) $([datetimeoffset]$b -gt [datetimeoffset]$a)"'
+    )
+    out = subprocess.run(  # noqa: S603 - fixed pwsh argv
+        [PWSH, "-NoProfile", "-NonInteractive", "-Command", script],
+        capture_output=True,
+        text=True,
+        env=os.environ | {"TZ": "Europe/Warsaw"},
+        timeout=60,
+    )
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.split() == ["False", "True"]
