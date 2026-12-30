@@ -16,12 +16,16 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from fastapi.testclient import TestClient
+from own_port import serving
 from test_canary_check import CANARY, WORKER, Canary, go, machine
 
 from mlc.agent.app import STALE_AFTER_S, create_app
+from mlc.deploy.checks import failed_check
+from mlc.deploy.hosts import Host
 from mlc.observability import canary_check, waiting
 from mlc.observability.notifications import PhoneSends
 from mlc.observability.prometheus_api import PrometheusApi
+from mlc.sim.fake_bot import FakeBot, write_state_file
 
 ROOT = Path(__file__).parents[1]
 OBSERVABILITY = ROOT / "infra" / "observability"
@@ -216,3 +220,111 @@ def test_feature_map_names_the_alert_a_real_stop_raises():
     text = (ROOT / "verify" / "features" / "canary-check.md").read_text()
     assert "a clean stop of the bot raises `MlcBotStale`" in text
     assert "agent report `no_bot`" not in text
+
+
+def guarded_run(canary: Canary, tmp_path, host: Host, **overrides):
+    env = tmp_path / ".env"
+    env.write_text("X=1\n")
+    out = tmp_path / "out"
+    out.mkdir()
+    m = machine(canary)
+    for name, value in overrides.items():
+        setattr(m, name, value)
+    report = canary_check.Report(out)
+    args = SimpleNamespace(env_file=env, skip_fault_sim=True)
+    return canary_check.check(args, m, host, report), report
+
+
+def bot_actions(canary: Canary) -> list[str]:
+    return [c for c in canary.calls if c.split()[0] in ("stop", "start")]
+
+
+@pytest.mark.parametrize(
+    ("state", "reason"),
+    [
+        ("fresh", None),
+        ("stale", "status is 'stale'"),
+        ("no_bot", "status is 'no_bot'"),
+        ("invalid", "status is 'invalid'"),
+        ("live", "live_mode is True"),
+        ("agent_down", "health: GET /health failed"),
+    ],
+)
+def test_real_health_probe_of_a_real_agent_guards_the_stop(tmp_path, state, reason):
+    state_file = tmp_path / "state.json"
+    snap = FakeBot().step()
+    if state == "stale":
+        snap["ts"] = time.time() - STALE_AFTER_S - 60
+    if state == "live":
+        snap["bot"]["live_mode"] = True
+    if state == "invalid":
+        state_file.write_text("{not json")
+    elif state != "no_bot":
+        write_state_file(state_file, snap)
+    canary = Canary()
+    with serving(create_app(state_file, token="t")) as port:  # noqa: S106 - test token
+        probed = Host("canary", "127.0.0.1", 1 if state == "agent_down" else port)
+
+        def agent_failure(host: Host, token: str) -> str | None:
+            return failed_check(probed, token)
+
+        code, report = guarded_run(canary, tmp_path, CANARY, agent_failure=agent_failure)
+    if reason is None:
+        assert code == 0, report.lines
+        assert bot_actions(canary) == ["stop canary", "start canary"]
+    else:
+        assert code == 1
+        assert any("not healthy before the stop" in x and reason in x for x in report.lines), (
+            report.lines
+        )
+        assert bot_actions(canary) == []
+
+
+@pytest.mark.parametrize(
+    "error", [OSError("refused"), ValueError("not json"), KeyError("alerts")], ids=repr
+)
+def test_prometheus_failing_at_the_guard_fails_without_stopping(tmp_path, error):
+    canary = Canary()
+
+    def host_alerts(host: str, state: str) -> set[str]:
+        raise error
+
+    canary.host_alerts = host_alerts
+    code, report = guarded_run(canary, tmp_path, CANARY)
+    assert code == 1
+    assert any(x == f"FAIL check: {error}" for x in report.lines), report.lines
+    assert bot_actions(canary) == []
+    assert (report.out / "issue-comment.md").exists()
+
+
+@pytest.mark.parametrize(
+    "alerts",
+    [
+        [alert("MlcBotStale", WORKER, "pending")],
+        [alert("MlcBotStale", "another-worker", "firing")],
+        [alert("MlcBotInvalid", WORKER, "firing")],
+    ],
+    ids=["pending", "other-worker", "not-bot-down"],
+)
+def test_unrelated_alerts_before_the_stop_do_not_block_it(tmp_path, alerts):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), PrometheusStub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        canary = Canary()
+        api = PrometheusApi(server.server_port)
+        stale = [alert("MlcBotStale", WORKER, "firing")]
+
+        def host_alerts(host: str, state: str) -> set[str]:
+            if canary.running:
+                PrometheusStub.alerts = [] if "start canary" in canary.calls else alerts
+            else:
+                PrometheusStub.alerts = stale
+            return api.host_alerts(host, state)
+
+        canary.host_alerts = host_alerts
+        code, report = guarded_run(canary, tmp_path, CANARY)
+        assert code == 0, report.lines
+        assert bot_actions(canary) == ["stop canary", "start canary"]
+    finally:
+        server.shutdown()
+        server.server_close()
