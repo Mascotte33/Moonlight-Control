@@ -26,6 +26,7 @@ def run_script(path: Path, playwright: Path, limit: str = "1"):
         "PATH": f"{path}:{os.environ['PATH']}",
         "PLAYWRIGHT": str(playwright),
         "CHROMIUM_DEPS_TIMEOUT": limit,
+        "CHROMIUM_DEPS_LOCK": str(path),
     }
     return subprocess.run(  # noqa: S603 - fixed argv, repo script
         ["/bin/bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=90
