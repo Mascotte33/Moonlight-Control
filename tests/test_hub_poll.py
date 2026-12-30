@@ -140,6 +140,9 @@ def test_unexpected_error_is_logged_and_hides_nobody(monkeypatch, caplog):
     assert (rows["w0"]["status"], rows["w0"]["error"]) == ("unreachable", "RuntimeError")
     assert rows["w1"]["status"] == "ok"
     assert "worker w0: poll failed with RuntimeError" in caplog.text
+    assert "Traceback (most recent call last)" in caplog.text
+    assert 'raise RuntimeError("boom")' in caplog.text
+    assert AGENT_TOKEN not in caplog.text
 
 
 def test_malformed_url_does_not_hide_the_last_worker():
