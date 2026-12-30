@@ -119,12 +119,13 @@ def test_without_owner_proof_the_panel_files_skip_and_start_no_server(tmp_path):
         "    real(self, argv, *args, **options)\n"
         "subprocess.Popen.__init__ = record\n"
     )
+    inherited = {k: v for k, v in os.environ.items() if k != "MLC_TEST_SHARD"}
     run = subprocess.run(  # noqa: S603 - fixed argv, repo tests
         [sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no_owner_proof"]
         + ["-p", "no:cacheprovider"]
         + [str(TESTS / name) for name in PANEL_FILES],
         cwd=TESTS.parent,
-        env={**os.environ, "PYTHONPATH": os.pathsep.join([str(tmp_path), str(TESTS)])},
+        env={**inherited, "PYTHONPATH": os.pathsep.join([str(tmp_path), str(TESTS)])},
         capture_output=True,
         text=True,
         timeout=90,
