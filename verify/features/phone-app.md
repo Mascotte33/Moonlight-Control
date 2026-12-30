@@ -11,7 +11,8 @@ never sends game input and has no `live_mode` switch and no resume.
   uses one version of all of them: the hub's when every file arrives within 3 s, else the last complete
   cached one, and the new version comes with the next page load.
 - `phone-token` asks for the hub token once and keeps it on the phone; a wrong one shows an error and is not
-  kept; "Forget token" removes it, also from other open tabs.
+  kept; "Forget token" removes it, also from other open tabs. A refusal (401) of an old token never removes a newer
+  one saved in another tab: the page asks again with the saved token, and E-STOP and "Stop all" use it too.
 - `phone-fleet` is the "Workers" screen in look A: one card per worker with the game picture, the state tag on
   the picture, the name, how old the state is and `live_mode` in words. A stale or unreachable one is never
   shown as running. A tap on a card opens that worker. "Forget token" is below the last card.
@@ -87,5 +88,7 @@ Preconditions:
 - The app files need no token and hold no secrets; every `/api/` path needs the hub token.
 - Playwright's `page.route` never sees `sw.js` or a script the service worker fetches. A test that holds
   or aborts an app script must open the page with service workers blocked (`WITHOUT_SW` in the e2e tests).
+- "Forget token" moves down when the cards load, so a tap at that moment can open a worker instead. A test waits for
+  the cards before it taps the button.
 - Without an X display the agent answers the screenshot with 503; the worker screen's picture frame then shows
   that error and the card says "No picture".

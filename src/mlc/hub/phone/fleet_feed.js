@@ -9,12 +9,18 @@ function fleetFeed({ render, refused }) {
   const show = () => render(view, Date.now());
 
   async function poll(mine) {
+    phoneToken.load();
+    const sent = phoneToken.current();
     const askedAt = performance.now();
     const reply = await agentRequest("/api/fleet", {
       timeoutMs: TIMEOUT_MS,
       read: (r) => r.json().catch(() => null),
     });
     if (mine !== generation) return;
+    if (reply.status === 401 && phoneToken.present() && phoneToken.stored() !== sent) {
+      poll(mine);
+      return;
+    }
     if (reply.status === 401) {
       generation += 1;
       view = { rows: [], askedAt: null, receivedAt: null, problem: null };
