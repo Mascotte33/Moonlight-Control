@@ -6,7 +6,7 @@ The owner sees the GitHub project board (Status columns and their cards) in the 
 
 - `board-columns` every Status column is shown with its cards (number, title link, labels, agents); empty columns read "Empty".
 - `board-agents` each card lists the agents on it: a running builder by issue number, tester and reviewer by the PR branch `claude/issue-N`; states working, waiting, ok, fail. Done shows 5 cards and "+N more"; all columns fit the page width; the Board tab uses the full window width with roomy cards.
-- `board-error` when the board call fails the snapshot still builds and the tab shows "Board unavailable: <reason>" above the last good board, or above nothing when there is none.
+- `board-error` when the board call fails the snapshot still builds and the tab shows "Board not refreshed: <reason>, showing the last good board from HH:MM" above the last good board (HH:MM is its read time, `read_at`), or "Board unavailable: <reason>" when there is none. A board cut short by paging reads "board is incomplete, more pages exist".
 - `panel-stale` when a GitHub read fails, `write-panel.ps1` keeps the last good `panel-data.js` and `status.json`, adds `stale` (reason, since) and the panel shows a red banner "data from HH:MM, GitHub unreachable: <reason>"; the next good run clears it.
 
 ## How to get to it (user POV)

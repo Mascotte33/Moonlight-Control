@@ -1,6 +1,8 @@
 import json
+import os
 import subprocess
 import time
+from pathlib import Path
 
 import pytest
 from postman_helpers import (
@@ -205,3 +207,21 @@ def test_wait_inbox_ignores_a_pause_that_already_ended(stack):
         [*argv, "-PollSeconds", "1"], env=env, capture_output=True, text=True, timeout=30
     )
     assert out.stdout.split() == ["now"]
+
+
+def test_wait_inbox_drops_a_heartbeat_when_a_pause_starts_during_the_read(stack):
+    _, _, _, data, scripts, state, env = stack
+    (data / "agent-ready.json").write_text('[{"number": 1, "labels": []}]')
+    paused = json.dumps({"pausedUntil": int(time.time()) + 3600})
+    (data / "pause.json").write_text(paused)
+    gh = Path(env["PATH"].split(os.pathsep)[0]) / "gh-api"
+    body = gh.read_text()
+    marker = f'echo x >> "{data}/queue-polls.txt"; '
+    assert marker in body
+    gh.write_text(body.replace(marker, f'{marker}cp "{data}/pause.json" "{state}/postman.json"; '))
+    with pytest.raises(subprocess.TimeoutExpired) as e:
+        subprocess.run(  # noqa: S603 - fixed argv
+            wait_inbox_argv(scripts, state), env=env, capture_output=True, timeout=10
+        )
+    assert (data / "queue-polls.txt").read_text().split() == ["x"]
+    assert b"HEARTBEAT" not in (e.value.stdout or b"")

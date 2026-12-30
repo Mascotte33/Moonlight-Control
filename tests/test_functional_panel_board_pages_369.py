@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import stat
 import subprocess
@@ -105,7 +106,9 @@ def test_board_outage_and_recovery(env):
     assert numbers(kept) == [1, 7]
     assert kept["columns"][0]["items"][0]["title"] == "Zażółć 1"
     assert kept["columns"][0]["items"][1]["agents"] == []
-    assert kept["error"] == "gh api graphql exit code 1, showing the last good board"
+    assert re.fullmatch(
+        r"gh api graphql exit code 1, showing the last good board from \d\d:\d\d", kept["error"]
+    )
 
     (stub / "board.json").write_text(json.dumps([page([9], False)]))
     run_writer(environ)

@@ -19,11 +19,12 @@ if (-not $problem) {
             if ($name -eq "Done" -and $closed -and ($Now.ToUniversalTime() - $closed).TotalHours -gt $doneWindowHours) { continue }
             $columns[$name] += [pscustomobject]@{ number = $n.content.number; title = $n.content.title; url = $n.content.url; labels = @($n.content.labels.nodes | ForEach-Object { $_.name }) }
         }
-        if ($projects[-1].items.pageInfo.hasNextPage) { $problem = "showing first 100 items" }
+        if ($projects[-1].items.pageInfo.hasNextPage) { $problem = "board is incomplete, more pages exist" }
     }
     catch { $problem = ([string]$_.Exception.Message -split "`n")[0]; $columns = [ordered]@{} }
 }
 [pscustomobject]@{
     columns = @($columns.Keys | ForEach-Object { [pscustomobject]@{ name = $_; items = @($columns[$_]) } })
     error   = $problem
+    read_at = $(if ($columns.Count) { $Now.ToString("o") } else { $null })
 }
