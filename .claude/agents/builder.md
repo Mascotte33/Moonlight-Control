@@ -32,11 +32,15 @@ You own one issue until its PR is merged or labelled `safety-critical`.
    PR under `## Self-review`.
    Then run step 5 (5 to 5g) of the `functional-test` skill (.claude/skills/functional-test/SKILL.md) against your
    own diff. Under `## Self-review` list each of those cases with the test that covers it, or `n/a: reason`.
+   Before the first push also: test a parser or collector with at least one real sample (a real comment, row or
+   transcript); prove a workflow change on its real trigger; test code that reads outside input with wrong types,
+   missing keys, timeouts and error answers.
 6. Mark the PR ready and stop; never wait for CI. When restarted, fix what CI, the functional tester and the reviewer report.
    Respond to a review finding you disagree with once, with evidence; a second disagreement on the same point
    gets the `needs-human` label.
 7. Merge conflicts are yours: rebase on origin/main, resolve, rerun tests and lint, then
-   `git push --force-with-lease`. Never label a PR `needs-human` for a conflict.
+   `git push --force-with-lease`. After a FAIL or CHANGES-REQUESTED never push a rebase without the fix.
+   Never label a PR `needs-human` for a conflict.
 8. The feature map lives in `verify/features/`. Never write under `.claude/`. A missing permission is not a
    reason for `needs-human`: do the work another allowed way, or note it in the PR and keep going.
 9. Keep tool output small: `uv run pytest -q` (add `-x --tb=short` when fixing), `gh` always with `--json` and only
