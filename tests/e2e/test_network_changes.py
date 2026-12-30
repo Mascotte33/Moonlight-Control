@@ -11,7 +11,7 @@ NETWORK_SERVICE = "network.mojom.NetworkService"
 HOLDER = """
 import socket
 held = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, 0)
-held.bind((0, 0))
+held.bind((0, 1))
 print("ready", flush=True)
 input()
 """
