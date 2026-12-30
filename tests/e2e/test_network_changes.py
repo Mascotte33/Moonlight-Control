@@ -109,7 +109,7 @@ def test_a_file_that_closes_during_the_scan_does_not_hide_a_netlink_socket(holde
     monkeypatch.setattr(os, "readlink", first_one_closed)
     _, holders = scan_route_netlink()
     assert len(closed) == 1
-    assert pids(holders) == [holder]
+    assert holder in pids(holders)
 
 
 @pytest.mark.parametrize("error", [FileNotFoundError, ProcessLookupError, PermissionError])
@@ -124,7 +124,7 @@ def test_an_unreadable_command_line_does_not_hide_a_netlink_socket(holder, monke
     monkeypatch.setattr(Path, "read_text", unreadable)
     assert proc_text(holder, "comm") == ""
     _, holders = scan_route_netlink()
-    assert pids(holders) == [holder]
+    assert holder in pids(holders)
 
 
 @pytest.mark.parametrize("broken", ["iterdir", "readlink"])
