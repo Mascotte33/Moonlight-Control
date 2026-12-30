@@ -1,11 +1,12 @@
 import re
 
-from followup_scope import files_for, files_with
+from followup_scope import MAX_FINDINGS, files_for, files_with
 
 CRITERIA = re.compile(r"^## Acceptance criteria\b.*$", re.M)
 FILES = re.compile(r"^## Files\b.*$", re.M)
 SOURCE = re.compile(r"^Non-blocking review findings from PR #(\d+) at ", re.M)
 MARKER = re.compile(r"^<!-- followup-(?:part-)?of: PR #\d+ head [0-9a-f]{40} -->\s*$", re.M)
+BOX = re.compile(r"^\s*[-*] \[[ x]\] Fixed: ", re.M | re.I)
 MAX_BODY = 20000
 
 
@@ -38,6 +39,8 @@ def insert_after(body, heading, lines):
 def extended_body(body, intro, items, marker):
     body = body.replace("\r\n", "\n")
     if not (CRITERIA.search(body) and FILES.search(body)):
+        return None
+    if len(BOX.findall(body)) + len(items) > MAX_FINDINGS:
         return None
     before = listed_files(body)
     files = before

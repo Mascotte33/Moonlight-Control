@@ -533,3 +533,52 @@ def test_a_hung_gh_call_fails_and_does_not_block(monkeypatch):
     monkeypatch.setattr(followup.subprocess, "run", hang)
     with pytest.raises(subprocess.TimeoutExpired):
         followup.main("7", HEAD)
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        "pause leaves keys held",
+        "the exit path does not release the keys",
+        "a second stop is ignored",
+        "`live_mode` is read once",
+        "the server may bind to every address",
+        "the token is logged",
+        "a secret is printed",
+    ],
+)
+def test_a_safety_term_without_a_path_is_filed_from_a_followup_fix(monkeypatch, item):
+    github = FakeGitHub([CODE, item], branch="claude/issue-100")
+    github.add(waiting(), "agent-ready", "in-progress")
+    _, row = run(monkeypatch, github)
+    assert f"- {item}" in row["body"] and CODE not in row["body"]
+    assert "safety-critical" in names(row)
+
+
+def test_an_issue_holds_at_most_eight_findings(monkeypatch):
+    items = [f"remark {n} names no path" for n in range(10)]
+    github = FakeGitHub(items)
+    row = github.add(waiting(), "agent-ready")
+    rows = run(monkeypatch, github)
+    assert [r["body"].count("] Fixed: ") for r in rows] == [8, 3]
+    row["body"] = row["body"].replace("[ ] Fixed", "[x] Fixed")
+    github.review(["one more"], "b" * 40)
+    run(monkeypatch, github, "b" * 40)
+    assert "one more" not in row["body"] and "one more" in rows[1]["body"]
+
+
+def test_a_new_batch_over_eight_findings_is_split(monkeypatch):
+    rows = run(monkeypatch, FakeGitHub([f"remark {n} names no path" for n in range(10)]))
+    assert [r["body"].count("] Fixed: ") for r in rows] == [8, 2]
+
+
+@pytest.mark.parametrize("path", [".claude/skills/retro", ".claude/skills/retro/"])
+def test_a_claude_folder_is_never_grouped_with_others(monkeypatch, path):
+    item = f"`{path}`: the step is stale"
+    github = FakeGitHub([CODE, item])
+    first, second = run(monkeypatch, github)
+    assert CODE in first["body"] and path not in first["body"]
+    assert section(second, "Files")[0] == f"- {path}"
+    github.review([OTHER], "b" * 40)
+    run(monkeypatch, github, "b" * 40)
+    assert OTHER in first["body"] and OTHER not in second["body"]

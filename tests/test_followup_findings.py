@@ -141,3 +141,36 @@ def test_other_ways_to_say_none_file_nothing(text):
 
 def test_a_list_below_none_this_round_is_kept():
     assert followup.non_blocking_items(f"**NON-BLOCKING** (none this round){LISTED}") == FINDINGS
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        "`src/mlc/agent/estop.py`: fixed. The release is never asserted.",
+        "Poll interval: fixed, 5 s sleeps slow the suite",
+        "`a.py:3`: fixed",
+        ", poll interval: fixed, 5 s sleeps slow the suite",
+        ", poll interval: fixed. The caller blocks for a minute.",
+        "2 (poll interval): fixed. It now requires a flag. The caller blocks for a minute.",
+        "(poll interval): fixed. It now requires a flag the caller doesn\u2019t set.",
+        "(release on stop): fixed.",
+        "(command socket): fixed.",
+        "(the timeout): fixed. `estop.py` now requires a flag.",
+    ],
+)
+def test_a_fix_report_with_anything_unknown_or_safety_related_is_filed(item):
+    assert followup.non_blocking_items(f"**NON-BLOCKING** {item}") == [item]
+    assert followup.non_blocking_items(f"NON-BLOCKING\n1. {item}\n") == [item]
+
+
+@pytest.mark.parametrize(
+    "text", ["None at this time.", "None. Both earlier findings are resolved.", "No findings."]
+)
+def test_a_sentence_that_says_none_files_nothing(text):
+    assert followup.non_blocking_items(f"NON-BLOCKING: {text}") == []
+    assert followup.non_blocking_items(f"NON-BLOCKING\n- {text}\n") == []
+
+
+def test_no_findings_with_more_text_is_kept():
+    text = "No findings are logged when `a.py:3` fails"
+    assert followup.non_blocking_items(f"NON-BLOCKING: {text}") == [text]

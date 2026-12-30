@@ -8,8 +8,10 @@ NAMED = re.compile(
     r"|txt|cfg|ini|rules|lock)(?![\w/-])"
 )
 CLAUDE = re.compile(r"(?<![\w.-])\.claude/")
+CLAUDE_PATH = re.compile(r"(?<![\w.-])\.claude/\w[\w./-]*")
 UNTESTED = (".md", ".txt", ".lock")
 MAX_FILES = 8
+MAX_FINDINGS = 8
 
 
 def named_paths(items):
@@ -20,11 +22,17 @@ def named_paths(items):
             path = found.removeprefix("./")
             if ".." not in path and ("/" in path or (ROOT / path).is_file()):
                 paths.append(path)
+        claude = (p.rstrip(".") for p in CLAUDE_PATH.findall(text))
+        paths += [p for p in claude if ".." not in p]
     return list(dict.fromkeys(paths))
 
 
+def is_claude_folder(path):
+    return path.startswith(".claude/") and not Path(path).suffix
+
+
 def test_path(path):
-    if path.startswith("tests/") or path.endswith(UNTESTED):
+    if path.startswith("tests/") or path.endswith(UNTESTED) or is_claude_folder(path):
         return None
     parts = Path(path).parts
     stem = parts[3] if path.startswith("infra/ansible/roles/") else Path(path).stem
@@ -53,7 +61,7 @@ def one_scope(paths):
 
 def fits_one_issue(items):
     kinds = {about_claude(named_paths([i])) for i in items}
-    return len(kinds) == 1 and one_scope(named_paths(items))
+    return len(items) <= MAX_FINDINGS and len(kinds) == 1 and one_scope(named_paths(items))
 
 
 def files_with(files, item):

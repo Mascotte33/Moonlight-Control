@@ -5,6 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts" / "ci"), str(ROOT / "scripts" / "agents")]
 
+from followup_safety import SAFETY_PATH, STRONG_SAFETY  # noqa: E402
 from followup_scope import NAMED  # noqa: E402
 from verdict import TRUSTED, verdict_lines  # noqa: E402
 
@@ -15,19 +16,28 @@ INLINE = re.compile(
     re.I,
 )
 NONE_ONLY = re.compile(r"\W*none\W*", re.I)
+NO_FINDINGS = re.compile(r"\W*no (?:(?:new|open|other|non-blocking) )?findings?\W*", re.I)
 NONE = re.compile(
-    r"\W*none\b(?:\W*(?:(?:in )?this (?:round|time|review)|new|found|left|remaining|open"
+    r"\W*none\b(?:\W*(?:(?:(?:in|at) )?this (?:round|time|review)|new|found|left|remaining|open"
     r"|worth a fix))?(?:\W*$|\s*[.;,:]\W*(?P<rest>\w.*)$)",
     re.I,
 )
 FIXED = re.compile(r":\s*\**(?:fixed|resolved)\**\s*(?:[.,;]|$)", re.I)
 ALL_FIXED = re.compile(
-    r"(?:both|all|the)\b[^.:]*\bfindings?\b[^.:]*\b(?:is|are|were) (?:now )?fixed\W*", re.I
+    r"(?:both|all|the)\b[^.:]*\bfindings?\b[^.:]*\b(?:is|are|were) (?:now )?(?:fixed|resolved)\W*",
+    re.I,
 )
 DOUBT = re.compile(
     r"\b(?:but|however|still|except|although|though|yet|only|unless|not|new|remain\w*|part(?:ly|ially)"
     r"|mostly|missing|should|could|needs?|consider|instead|regression|problem|leaks?|wrong|broken"
-    r"|fix(?:es)?:)",
+    r"|never|nothing|cannot|\w+n['\u2019]t|without|no(?! longer)|skips?|lacks?|untested|fails"
+    r"|breaks?|hangs?|slow\w*|crash\w*|los(?:t|es?)|rac(?:e|es|y)|fix(?:es)?:)(?!\w)",
+    re.I,
+)
+EARLIER = re.compile(r"\s*(?:,|(?:\d+\s*)?\()")
+HARMLESS = re.compile(
+    r"\bnow (?:says|requires|covers|includes|carries)\b|\btest covers\b|\bdo keep\b|\bsays so\b"
+    r"|^see `|^with a test\b",
     re.I,
 )
 CARRIED = re.compile(r"^REVIEW:.*\(carried over from ([0-9a-f]{40})\b", re.M)
@@ -36,6 +46,8 @@ OTHER_SECTION = re.compile(r"^\s*(?:#+\s|\**BLOCKING\b)", re.I)
 
 
 def is_none(text):
+    if NO_FINDINGS.fullmatch(text):
+        return True
     found = NONE.match(text)
     if not found:
         return False
@@ -45,9 +57,13 @@ def is_none(text):
 
 def only_reports_a_fix(text):
     found = FIXED.search(text)
-    if not found or re.search(r"[.!?]\s", text[: found.start()]):
+    if not found or not EARLIER.match(text) or re.search(r"[.!?]\s", text[: found.start()]):
         return False
-    return not DOUBT.search(text[found.end() :])
+    if STRONG_SAFETY.search(text) or SAFETY_PATH.search(text[: found.start()]):
+        return False
+    rest = text[found.end() :].strip("* ")
+    sentences = [s for s in re.split(r"[.;!?]\s+", rest) if s]
+    return not DOUBT.search(rest) and all(HARMLESS.search(s) for s in sentences)
 
 
 def section_header(line):

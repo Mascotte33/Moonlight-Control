@@ -1,5 +1,4 @@
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +8,7 @@ sys.path[:0] = [str(ROOT / "scripts" / "ci"), str(ROOT / "scripts" / "agents")]
 
 from followup_body import extended_body, filed_lines, intro_for, issue_body  # noqa: E402
 from followup_findings import non_blocking_items, original_review, review_body  # noqa: E402, F401
+from followup_safety import SAFETY_PATH  # noqa: E402
 from followup_scope import split  # noqa: E402
 from followup_targets import (  # noqa: E402
     is_followup,
@@ -20,7 +20,6 @@ from followup_targets import (  # noqa: E402
 )
 from verdict import read_comments  # noqa: E402
 
-SAFETY_PATH = re.compile(r"firmware|input|auth|network|contract|ansible|socket|estop", re.I)
 REPO = "repos/{owner}/{repo}"
 GH_ERRORS = (subprocess.SubprocessError, OSError, ValueError)
 
