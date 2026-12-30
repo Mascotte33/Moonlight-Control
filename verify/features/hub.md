@@ -40,8 +40,11 @@ pause, stop and E-STOP to the agent of one worker, which sends them to the bot's
   and `agents.json` in `/etc/mlc/hub/` (root only). `infra/hub/mlc-hub-relay.socket` lets Alertmanager's container
   reach it. `systemctl enable --now mlc-hub.service mlc-hub-relay.socket` starts both and brings them back when WSL
   restarts; `tailscale serve --bg 8788` opens the hub to the tailnet over HTTPS and also survives a restart.
-  To restart the relay, run `systemctl stop mlc-hub-relay.service` first, then `systemctl restart mlc-hub-relay.socket`;
-  systemd refuses to start the socket while its service is running.
+  To restart the relay, run `systemctl stop mlc-hub-relay.socket mlc-hub-relay.service`, then `systemctl start mlc-hub-relay.socket`.
+  Stop both in one command: a socket left listening starts the service again on the next alert, and systemd refuses
+  to start the socket while its service is running.
+- An unexpected error while polling a worker shows it as `unreachable` and logs a warning with the traceback
+  (`journalctl -u mlc-hub.service`).
 - `curl -s -H "Authorization: Bearer $(cat <token file>)" 127.0.0.1:8788/api/fleet`.
 - The phone app reaches it through `tailscale serve`; the hub itself never listens on Tailscale.
 

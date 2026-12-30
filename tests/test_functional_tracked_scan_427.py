@@ -64,10 +64,10 @@ def test_the_real_scan_covers_every_folder() -> None:
     assert roots == {"docs", "src", "infra", "scripts", "verify"}
 
 
-def test_hub_docs_stop_the_relay_service_before_restarting_its_socket() -> None:
+def test_hub_docs_stop_relay_socket_and_service_together_then_start_the_socket() -> None:
     text = (REPO / "verify" / "features" / "hub.md").read_text(encoding="utf-8")
-    commands = re.findall(r"`(systemctl (?:stop|restart) mlc-hub-relay\.\w+)`", text)
+    commands = re.findall(r"`(systemctl (?:stop|start|restart) [^`]*mlc-hub-relay[^`]*)`", text)
     assert commands == [
-        "systemctl stop mlc-hub-relay.service",
-        "systemctl restart mlc-hub-relay.socket",
+        "systemctl stop mlc-hub-relay.socket mlc-hub-relay.service",
+        "systemctl start mlc-hub-relay.socket",
     ]

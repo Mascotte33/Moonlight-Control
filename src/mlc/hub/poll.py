@@ -131,7 +131,9 @@ class FleetPoller:
         except InvalidReply as exc:
             return self.row(worker, "unreachable", str(exc), EMPTY)
         except Exception as exc:  # noqa: BLE001 - one bad agent must never hide the other workers
-            log.warning("worker %s: poll failed with %s", worker.name, type(exc).__name__)
+            log.warning(
+                "worker %s: poll failed with %s", worker.name, type(exc).__name__, exc_info=True
+            )
             return self.row(worker, "unreachable", type(exc).__name__, EMPTY)
         self.last_ok[worker.name] = self.clock()
         return self.row(worker, "ok", None, data)
