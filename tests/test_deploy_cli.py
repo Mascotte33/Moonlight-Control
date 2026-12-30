@@ -14,9 +14,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from live_snapshot import write_live_snapshot
 from own_port import closed_port, start_on_own_port
 
-from mlc.deploy.checks import failed_check, reported_live_mode
+from mlc.deploy.checks import _get, failed_check, reported_live_mode
 from mlc.deploy.cli import run
 from mlc.deploy.hosts import Host
 
@@ -115,15 +116,14 @@ def agents():
         )
         wait_for("fake bot state", (ipc_root / "good.json").exists)
         snapshot = json.loads((ipc_root / "good.json").read_text())
-        snapshot["bot"]["live_mode"] = True
-        snapshot["ts"] = time.time() + 3600
-        (ipc_root / "live.json").write_text(json.dumps(snapshot))
+        live_file = ipc_root / "live.json"
+        write_live_snapshot(live_file, snapshot)
         for name in ("good", "nobot", "live"):
             _, ports[name] = start_agent(stack, ipc_root, name)
         wait_for("good agent", lambda: (health(ports["good"]) or {}).get("bot") == "ok")
         wait_for("no-bot agent", lambda: (health(ports["nobot"]) or {}).get("bot") == "no_bot")
         wait_for("live agent", lambda: health(ports["live"]) is not None)
-        yield ports | {"dead": stack.enter_context(closed_port())}
+        yield ports | {"dead": stack.enter_context(closed_port()), "live_file": live_file}
     shutil.rmtree(ipc_root, ignore_errors=True)
 
 
@@ -241,6 +241,8 @@ def test_agent_check_without_bot_still_needs_a_healthy_agent(tmp_path, agents, s
 
 def test_agent_check_still_refuses_a_running_bot_in_live_mode(agents):
     host = Host("laptop1", "127.0.0.1", agents["live"])
+    assert _get(host, "/state", TOKEN, 2)["snapshot"]["ts"] <= time.time()
+    write_live_snapshot(agents["live_file"], json.loads(agents["live_file"].read_text()))
     assert "live_mode is True" in failed_check(host, TOKEN, 2, bot_optional=True)
 
 

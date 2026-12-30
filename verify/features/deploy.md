@@ -67,7 +67,8 @@ Preconditions:
   from the committed `HEAD`, so commit before you run it.
 - **live_mode guard and refusals.** `uv run pytest -q tests/test_deploy_cli.py` runs the same with a
   real fake bot and agents, plus an agent whose state file reports `live_mode` true (no playbook runs),
-  live mode turned on mid-rollout, a failing playbook and the bad inventories.
+  live mode turned on mid-rollout, a failing playbook and the bad inventories. The live snapshot is
+  dated now, just before the check: one older than 5 s reads as `stale`, and one dated ahead is not a real bot's.
 
 ## Gotchas
 
