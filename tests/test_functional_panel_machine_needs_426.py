@@ -1,4 +1,5 @@
 import json
+import re
 import runpy
 import subprocess
 import sys
@@ -52,12 +53,18 @@ def test_written_status_lists_each_needs_human_machine_issue_once(env):  # noqa:
     assert not [n for n in view["needs"] if n.startswith("Machine operator")]
 
 
-def test_panel_shot_renders_a_written_snapshot_on_the_first_tab(env, tmp_path):  # noqa: F811
+def test_panel_shot_renders_a_written_snapshot_on_the_first_tab(env, tmp_path, monkeypatch):  # noqa: F811
     status = written_status(env, issue(40, "machine"), issue(41, "machine", "needs-human"))
     cache = tmp_path / "cache"
     cache.mkdir()
     (cache / "snapshot.json").write_text(json.dumps(status))
     out = tmp_path / "shot.png"
+    main = runpy.run_path(str(ROOT / "verify/scripts/mlc-panel-shot"))["main"]
+    tabs = []
+    monkeypatch.setitem(main.__globals__, "shoot", lambda url, out, tab: tabs.append(tab))
+    main([str(cache), str(out)])
+    panel = (ROOT / "scripts/agents/panel.html").read_text(encoding="utf-8")
+    assert tabs == re.findall(r'role="tab" id="tab-btn-(\w+)"', panel)[:1]
     subprocess.run(  # noqa: S603 - fixed argv
         [sys.executable, str(ROOT / "verify/scripts/mlc-panel-shot"), str(cache), str(out)],
         check=True,

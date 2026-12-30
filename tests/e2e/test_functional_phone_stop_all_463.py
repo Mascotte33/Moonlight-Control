@@ -135,14 +135,17 @@ def test_a_new_login_after_the_warning_starts_clean_and_sends_nothing(phone_hub,
 
 
 @WITHOUT_SW
-def test_a_worker_clock_behind_delays_running_again_by_that_much(phone_hub, phone_page):  # noqa: F811
+@pytest.mark.parametrize("stall_ms", [0, 6000])
+def test_a_worker_clock_behind_delays_running_again_by_that_much(phone_hub, phone_page, stall_ms):  # noqa: F811
     rows = [worker_row(name, bot_state="stopped") for name in "ab"]
     open_list(phone_page, phone_hub, rows)
+    freeze_clock(phone_page)
     stop_all_confirmed(phone_page)
     rows[1] = worker_row("b", state_age_s=12)
     tick(phone_page, 8)
+    phone_page.wait_for_timeout(stall_ms)
     expect_outcome(phone_page, "confirmed")
-    tick(phone_page, 10)
+    tick_until_shown(phone_page, lines(phone_page, "active"), 10)
     expect(lines(phone_page, "active")).to_contain_text("b: running again")
     expect_not_all_stopped(phone_page, "1 of 2")
 

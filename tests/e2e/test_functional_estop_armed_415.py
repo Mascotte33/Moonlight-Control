@@ -13,7 +13,7 @@ from e2e.test_dashboard_estop import (
     reload_with_estop_script_held,
     wait_released,
 )
-from e2e.test_early_estop import RECORD_STATUS, answer, expect_nothing_sent
+from e2e.test_early_estop import APP_NOT_LOADED, RECORD_STATUS, answer, expect_nothing_sent
 from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
     WAIT_MS,
     WITHOUT_SW,
@@ -117,10 +117,10 @@ def test_the_phone_bar_is_failed_when_the_relay_script_does_not_run(
     if tap_first:
         phone_page.tap("#estop", no_wait_after=True)
     held[0].continue_()
-    expect_nothing_sent(phone_page)
+    expect_nothing_sent(phone_page, APP_NOT_LOADED)
     phone_page.tap("#estop")
     phone_page.wait_for_timeout(500)
-    expect_nothing_sent(phone_page)
+    expect_nothing_sent(phone_page, APP_NOT_LOADED)
     assert "Ready" not in phone_page.evaluate("window.__bar")
     assert sent == []
     assert len(released(phone_hub.bots)) == before
@@ -135,7 +135,7 @@ def test_the_phone_recovers_after_a_reload_and_releases_all_inputs(
     held = open_with_estop_script_held(phone_page, phone_hub)
     before = len(released(phone_hub.bots))
     answer(held[0], "")
-    expect_nothing_sent(phone_page)
+    expect_nothing_sent(phone_page, APP_NOT_LOADED)
     phone_page.unroute("**/shared/estop.js")
     phone_page.reload()
     expect(phone_page.locator("#estop-status")).to_have_text("Ready", timeout=WAIT_MS)
