@@ -401,7 +401,7 @@ def launch(tmp_path, login, code=0):
     path = fake_bin(
         tmp_path,
         f'printf "%s" "$CLAUDE_CODE_OAUTH_TOKEN" > {tmp_path}/env; echo "$*" > {tmp_path}/argv; '
-        f"ps -eo args > {tmp_path}/processes; env; env >&2; sleep 25 & exit {code}",
+        f"ps -ww -eo args > {tmp_path}/processes; env; env >&2; sleep 25 & exit {code}",
     )
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_OAUTH_TOKEN"}
     cmd = render(tmp_path, login).replace("~/", f"{home}/").replace("cd ~", f"cd {home}")
@@ -422,7 +422,7 @@ def test_fallback_launch_keeps_the_token_out_of_every_trace(tmp_path, code):
     assert re.match(r"START \d+ fallback --continue$", log.splitlines()[0])
     assert (tmp_path / "env").read_text() == FAKE_TOKEN
     assert log.count("CLAUDE_CODE_OAUTH_TOKEN=[fallback-token]") == 2
-    assert "claude" in (tmp_path / "processes").read_text()
+    assert f"{tmp_path}/bin/claude -p " in (tmp_path / "processes").read_text()
     for text in (cmd, log, *((tmp_path / n).read_text() for n in ("argv", "processes"))):
         assert FAKE_TOKEN not in text
 
