@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import base64
 import json
 import os
@@ -13,6 +14,7 @@ from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO = Path(__file__).resolve().parents[1]
 VERIFY = REPO / "verify" / "scripts" / "mlc-verify"
@@ -61,7 +63,7 @@ def test_the_unfiltered_test_job_does_not_start_the_stack(tmp_path: Path) -> Non
             "no:cacheprovider",
             "tests/test_observability_stack_verify.py",
             "-k",
-            "test_crash_loop_and_unreachable_alertmanager",
+            "test_crash_loop or test_a_required_variable or test_a_cancelled_run",
         ],
         cwd=REPO,
         env=env,
@@ -69,7 +71,7 @@ def test_the_unfiltered_test_job_does_not_start_the_stack(tmp_path: Path) -> Non
         text=True,
         timeout=100,
     )
-    assert any(word in done.stdout for word in ("passed", "failed", "skipped")), done.stdout
+    assert "3 skipped" in done.stdout, done.stdout
     started = [line for line in calls.read_text().splitlines() if " up " in f" {line} "]
     assert started == [], "a plain pytest run, as in python-tests on every PR, started the stack"
 
@@ -233,3 +235,51 @@ def test_a_cancel_during_up_removes_the_stack_even_if_signalled_again(
     last = calls_of(tmp_path)[-1]
     assert last["args"][-3:] == ["down", "-v", "--remove-orphans"]
     assert not Path(last["env"]["MLC_OBS_HUB_SOCKET_DIR"]).parent.exists()
+
+
+def observability_steps() -> list[dict]:
+    workflow = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())
+    return workflow["jobs"]["observability-compose"]["steps"]
+
+
+def test_only_the_path_filtered_step_opts_in_to_the_real_docker_tests() -> None:
+    found = []
+    for path in (REPO / ".github" / "workflows").glob("*.yml"):
+        workflow = yaml.safe_load(path.read_text())
+        assert "MLC_DOCKER_TESTS" not in str(workflow.get("env", ""))
+        for name, job in workflow["jobs"].items():
+            assert "MLC_DOCKER_TESTS" not in str(job.get("env", ""))
+            found += [
+                (path.name, name, step.get("if"))
+                for step in job.get("steps", [])
+                if "MLC_DOCKER_TESTS" in str(step)
+            ]
+    assert found == [("ci.yml", "observability-compose", "steps.stack.outputs.changed == 'true'")]
+
+
+def test_the_cleanup_step_removes_every_project_the_job_can_start(tmp_path: Path) -> None:
+    tree = ast.parse((REPO / "tests" / "test_observability_stack_verify.py").read_text())
+    cases = {
+        node.args[0].value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "real_run_id"
+    }
+    assert cases, "no real-Docker test names its project through real_run_id"
+    cleanup = observability_steps()[-1]
+    assert cleanup["if"].startswith("always()")
+    calls = tmp_path / "calls.txt"
+    stub = tmp_path / "docker"
+    stub.write_text(STUB.format(python=sys.executable, calls=str(calls), reply=""))
+    stub.chmod(0o755)
+    env = os.environ | {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "MLC_VERIFY_RUN_ID": "77-1",
+    }
+    subprocess.run(["bash", "-e", "-c", cleanup["run"]], env=env, check=True, timeout=30)  # noqa: S603, S607
+    removed = []
+    for line in calls.read_text().splitlines():
+        args = line.split()
+        assert args[:2] == ["compose", "-p"]
+        assert args[3:] == ["down", "-v", "--remove-orphans"]
+        removed.append(args[2])
+    assert set(removed) == {"mlc-obs-verify-77-1"} | {f"mlc-obs-verify-77-1-{c}" for c in cases}
