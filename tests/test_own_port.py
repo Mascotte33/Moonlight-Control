@@ -163,3 +163,14 @@ def test_no_test_picks_a_port_by_itself():
         and pattern.search(path.read_text())
     ]
     assert found == []
+
+
+def test_no_test_binds_port_zero_outside_the_files_that_keep_the_socket_open():
+    holders = {"own_port.py", "test_dashboard_check_functional.py", "test_power_wake.py"}
+    pattern = re.compile(r"\.bind\(\([^()]*,\s*0\)\)")
+    found = [
+        str(path.relative_to(TESTS))
+        for path in TESTS.rglob("*.py")
+        if path.name not in holders and pattern.search(path.read_text())
+    ]
+    assert found == []

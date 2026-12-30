@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 
 import pytest
-from own_port import closed_port, start_on_own_port
+from own_port import start_on_own_port
 
 AGENT = [sys.executable, "-c", "from mlc.agent.app import main; main()"]
 TOKEN = "cli-" + "q" * 44
@@ -33,10 +33,9 @@ def status_of(url: str, headers: dict) -> tuple[int, str]:
 
 @pytest.mark.parametrize("token", [None, "", "abc123", "z" * 31])
 def test_agent_refuses_to_start_without_a_long_token(tmp_path, token):
-    with closed_port() as port:
-        result = subprocess.run(  # noqa: S603 - fixed argv
-            AGENT, env=agent_env(tmp_path, port, token), capture_output=True, text=True, timeout=30
-        )
+    result = subprocess.run(  # noqa: S603 - fixed argv
+        AGENT, env=agent_env(tmp_path, 0, token), capture_output=True, text=True, timeout=30
+    )
     assert result.returncode != 0
     assert "mlc-agent: MLC_TOKEN" in result.stderr
     assert "Traceback" not in result.stderr

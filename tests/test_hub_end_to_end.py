@@ -9,7 +9,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from own_port import closed_port, start_on_own_port
+from own_port import start_on_own_port
 from test_agent_end_to_end import bot_argv, process, script, start_agent, wait_for
 
 REPO = Path(__file__).resolve().parents[1]
@@ -138,12 +138,11 @@ def test_hub_refuses_to_start(ipc_root, change, message):
     token_file.write_text(secrets.token_hex(32))
     targets = ipc_root / "agents.json"
     targets.write_text("[]")
-    with closed_port() as port:
-        env = hub_env(ipc_root, port, secrets.token_hex(32), targets, token_file) | change
-        argv = [script("mlc-hub")]
-        done = subprocess.run(  # noqa: S603 - fixed argv from this test
-            argv, env=env, capture_output=True, text=True, timeout=30, check=False
-        )
+    env = hub_env(ipc_root, 0, secrets.token_hex(32), targets, token_file) | change
+    argv = [script("mlc-hub")]
+    done = subprocess.run(  # noqa: S603 - fixed argv from this test
+        argv, env=env, capture_output=True, text=True, timeout=30, check=False
+    )
     assert done.returncode != 0
     assert message in done.stderr
 
@@ -154,12 +153,11 @@ def test_hub_refuses_the_agent_token_as_hub_token(ipc_root):
     token_file.write_text(token)
     targets = ipc_root / "agents.json"
     targets.write_text("[]")
-    with closed_port() as port:
-        env = hub_env(ipc_root, port, token, targets, token_file)
-        argv = [script("mlc-hub")]
-        done = subprocess.run(  # noqa: S603 - fixed argv from this test
-            argv, env=env, capture_output=True, text=True, timeout=30, check=False
-        )
+    env = hub_env(ipc_root, 0, token, targets, token_file)
+    argv = [script("mlc-hub")]
+    done = subprocess.run(  # noqa: S603 - fixed argv from this test
+        argv, env=env, capture_output=True, text=True, timeout=30, check=False
+    )
     assert done.returncode != 0
     assert "must differ from the agent token" in done.stderr
     assert token not in done.stderr

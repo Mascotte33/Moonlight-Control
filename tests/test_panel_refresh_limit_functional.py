@@ -61,9 +61,14 @@ def test_invalid_refresh_limit_stops_the_server_before_it_serves(tmp_path: Path,
             + [str(tmp_path / "serve-panel.ps1"), "-Port", str(port)]
             + ["-RefreshLimitSeconds", limit],
             env={**os.environ, "LOCALAPPDATA": str(tmp_path)},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
         )
         try:
-            assert server.wait(20) != 0
+            output, _ = server.communicate(timeout=20)
+            assert server.returncode != 0
+            assert "RefreshLimitSeconds" in output
         except subprocess.TimeoutExpired:
             pytest.fail(f"server started and kept running with -RefreshLimitSeconds {limit}")
         finally:

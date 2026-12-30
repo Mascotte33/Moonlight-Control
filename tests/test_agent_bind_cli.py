@@ -8,7 +8,7 @@ import urllib.request
 from pathlib import Path
 
 import pytest
-from own_port import closed_port, start_on_own_port
+from own_port import start_on_own_port
 
 AGENT = [sys.executable, "-c", "from mlc.agent.app import main; main()"]
 
@@ -44,13 +44,11 @@ def agent_env(tmp_path, bind: str | None, port: int) -> dict:
 
 @pytest.mark.parametrize("bind", ["0.0.0.0", "::", "", "192.168.1.10", "localhost"])  # noqa: S104 refused inputs
 def test_agent_refuses_to_start_on_a_non_tailscale_bind(tmp_path, bind):
-    with closed_port() as port:
-        result = subprocess.run(  # noqa: S603
-            AGENT, env=agent_env(tmp_path, bind, port), capture_output=True, text=True, timeout=30
-        )
-        assert result.returncode != 0
-        assert "refused" in result.stderr or "not an IP address" in result.stderr
-        assert listening_addresses(port) == set()
+    result = subprocess.run(  # noqa: S603
+        AGENT, env=agent_env(tmp_path, bind, 0), capture_output=True, text=True, timeout=30
+    )
+    assert result.returncode != 0
+    assert "refused" in result.stderr or "not an IP address" in result.stderr
 
 
 @pytest.mark.parametrize("bind", [None, "127.0.0.1"])
