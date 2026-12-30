@@ -4,89 +4,122 @@
 <line x1="50" y1="240" x2="700" y2="240" stroke="#888"/>
 <text x="4" y="44">10</text><text x="4" y="240">0</text>
 <text x="50.0" y="254" text-anchor="end" transform="rotate(-45 50.0 254)">2026-11-23</text>
-<text x="88.2" y="254" text-anchor="end" transform="rotate(-45 88.2 254)">2026-11-24</text>
-<text x="126.5" y="254" text-anchor="end" transform="rotate(-45 126.5 254)">2026-11-25</text>
-<text x="164.7" y="254" text-anchor="end" transform="rotate(-45 164.7 254)">2026-11-26</text>
-<text x="202.9" y="254" text-anchor="end" transform="rotate(-45 202.9 254)">2026-11-28</text>
-<text x="241.2" y="254" text-anchor="end" transform="rotate(-45 241.2 254)">2026-11-29</text>
-<text x="279.4" y="254" text-anchor="end" transform="rotate(-45 279.4 254)">2026-11-30</text>
-<text x="317.6" y="254" text-anchor="end" transform="rotate(-45 317.6 254)">2026-12-01</text>
-<text x="355.9" y="254" text-anchor="end" transform="rotate(-45 355.9 254)">2026-12-02</text>
-<text x="394.1" y="254" text-anchor="end" transform="rotate(-45 394.1 254)">2026-12-06</text>
-<text x="432.4" y="254" text-anchor="end" transform="rotate(-45 432.4 254)">2026-12-07</text>
-<text x="470.6" y="254" text-anchor="end" transform="rotate(-45 470.6 254)">2026-12-08</text>
-<text x="508.8" y="254" text-anchor="end" transform="rotate(-45 508.8 254)">2026-12-09</text>
-<text x="547.1" y="254" text-anchor="end" transform="rotate(-45 547.1 254)">2026-12-10</text>
-<text x="585.3" y="254" text-anchor="end" transform="rotate(-45 585.3 254)">2026-12-11</text>
-<text x="623.5" y="254" text-anchor="end" transform="rotate(-45 623.5 254)">2026-12-17</text>
-<text x="661.8" y="254" text-anchor="end" transform="rotate(-45 661.8 254)">2026-12-18</text>
-<text x="700.0" y="254" text-anchor="end" transform="rotate(-45 700.0 254)">2026-12-19</text>
+<text x="79.5" y="254" text-anchor="end" transform="rotate(-45 79.5 254)">2026-11-24</text>
+<text x="109.1" y="254" text-anchor="end" transform="rotate(-45 109.1 254)">2026-11-25</text>
+<text x="138.6" y="254" text-anchor="end" transform="rotate(-45 138.6 254)">2026-11-26</text>
+<text x="168.2" y="254" text-anchor="end" transform="rotate(-45 168.2 254)">2026-11-28</text>
+<text x="197.7" y="254" text-anchor="end" transform="rotate(-45 197.7 254)">2026-11-29</text>
+<text x="227.3" y="254" text-anchor="end" transform="rotate(-45 227.3 254)">2026-11-30</text>
+<text x="256.8" y="254" text-anchor="end" transform="rotate(-45 256.8 254)">2026-12-01</text>
+<text x="286.4" y="254" text-anchor="end" transform="rotate(-45 286.4 254)">2026-12-02</text>
+<text x="315.9" y="254" text-anchor="end" transform="rotate(-45 315.9 254)">2026-12-06</text>
+<text x="345.5" y="254" text-anchor="end" transform="rotate(-45 345.5 254)">2026-12-07</text>
+<text x="375.0" y="254" text-anchor="end" transform="rotate(-45 375.0 254)">2026-12-08</text>
+<text x="404.5" y="254" text-anchor="end" transform="rotate(-45 404.5 254)">2026-12-09</text>
+<text x="434.1" y="254" text-anchor="end" transform="rotate(-45 434.1 254)">2026-12-10</text>
+<text x="463.6" y="254" text-anchor="end" transform="rotate(-45 463.6 254)">2026-12-11</text>
+<text x="493.2" y="254" text-anchor="end" transform="rotate(-45 493.2 254)">2026-12-17</text>
+<text x="522.7" y="254" text-anchor="end" transform="rotate(-45 522.7 254)">2026-12-18</text>
+<text x="552.3" y="254" text-anchor="end" transform="rotate(-45 552.3 254)">2026-12-19</text>
+<text x="581.8" y="254" text-anchor="end" transform="rotate(-45 581.8 254)">2026-12-20</text>
+<text x="611.4" y="254" text-anchor="end" transform="rotate(-45 611.4 254)">2026-12-22</text>
+<text x="640.9" y="254" text-anchor="end" transform="rotate(-45 640.9 254)">2026-12-28</text>
+<text x="670.5" y="254" text-anchor="end" transform="rotate(-45 670.5 254)">2026-12-29</text>
+<text x="700.0" y="254" text-anchor="end" transform="rotate(-45 700.0 254)">2026-12-30</text>
 <line class="phase" x1="50.0" y1="40" x2="50.0" y2="240" stroke="#444" stroke-dasharray="6 3"/>
 <text x="53.0" y="50">phase 1</text>
-<line class="phase" x1="470.6" y1="40" x2="470.6" y2="240" stroke="#444" stroke-dasharray="6 3"/>
-<text x="473.6" y="50">phase 3</text>
-<line class="phase" x1="585.3" y1="40" x2="585.3" y2="240" stroke="#444" stroke-dasharray="6 3"/>
-<text x="588.3" y="50">phase 4</text>
-<line class="phase" x1="623.5" y1="40" x2="623.5" y2="240" stroke="#444" stroke-dasharray="6 3"/>
-<text x="626.5" y="50">phase 5</text>
-<line class="change" x1="585.3" y1="40" x2="585.3" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="phase" x1="375.0" y1="40" x2="375.0" y2="240" stroke="#444" stroke-dasharray="6 3"/>
+<text x="378.0" y="50">phase 3</text>
+<line class="phase" x1="463.6" y1="40" x2="463.6" y2="240" stroke="#444" stroke-dasharray="6 3"/>
+<text x="466.6" y="50">phase 4</text>
+<line class="phase" x1="493.2" y1="40" x2="493.2" y2="240" stroke="#444" stroke-dasharray="6 3"/>
+<text x="496.2" y="50">phase 5</text>
+<line class="phase" x1="581.8" y1="40" x2="581.8" y2="240" stroke="#444" stroke-dasharray="6 3"/>
+<text x="584.8" y="50">phase 6</text>
+<line class="phase" x1="640.9" y1="40" x2="640.9" y2="240" stroke="#444" stroke-dasharray="6 3"/>
+<text x="643.9" y="50">phase 7</text>
+<line class="change" x1="670.5" y1="40" x2="670.5" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#453 the second reviewer or tester attempt uses the token of another account; a tester that left no evidence gets a full second run (#452)</title></line>
+<line class="change" x1="670.5" y1="40" x2="670.5" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#451 the CI suite runs in two parallel jobs with work stealing behind the `python` gate; the builder stop hook and rebase prompt use the same test command (#444)</title></line>
+<line class="change" x1="670.5" y1="40" x2="670.5" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#422 an INFRA verdict status and a replaced cancelled run are not red CI, for fix rounds and the merge gate (#390)</title></line>
+<line class="change" x1="611.4" y1="40" x2="611.4" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#351 the machine operator files code bugs as issues and never merges (#321)</title></line>
+<line class="change" x1="611.4" y1="40" x2="611.4" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#349 a phase is not closed until README.md has its section; the converge check is its own CI job</title></line>
+<line class="change" x1="611.4" y1="40" x2="611.4" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#340 verdicts carry over when a push is only a rebase (#325)</title></line>
+<line class="change" x1="552.3" y1="40" x2="552.3" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#341 dispatcher refuses issues with too wide a scope (#327)</title></line>
+<line class="change" x1="552.3" y1="40" x2="552.3" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#339 non-blocking findings go to one follow-up issue, not a fix round (#326)</title></line>
+<line class="change" x1="552.3" y1="40" x2="552.3" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#338 CI fails a user-facing change that leaves `verify/features/` alone (#323)</title></line>
+<line class="change" x1="552.3" y1="40" x2="552.3" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#337 metrics record real builder effort, operator sessions and the right phase (#324)</title></line>
+<line class="change" x1="552.3" y1="40" x2="552.3" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#336 CI rehearses a fresh canary host in containers (#322)</title></line>
+<line class="change" x1="552.3" y1="40" x2="552.3" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<title>#335 test and review verdicts are commit statuses (#320)</title></line>
+<line class="change" x1="463.6" y1="40" x2="463.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#274 phase-close treats a milestone member without state as not done (#273)</title></line>
-<line class="change" x1="585.3" y1="40" x2="585.3" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="463.6" y1="40" x2="463.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#266 a row&#x27;s phase is derived from merged_at at read time (#252)</title></line>
-<line class="change" x1="585.3" y1="40" x2="585.3" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="463.6" y1="40" x2="463.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#268 a cancelled CI run is not a failed first pass (#249)</title></line>
-<line class="change" x1="585.3" y1="40" x2="585.3" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="463.6" y1="40" x2="463.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#265 dispatcher refuses agent-ready issues that list `.claude/` files (#253)</title></line>
-<line class="change" x1="585.3" y1="40" x2="585.3" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="463.6" y1="40" x2="463.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#262 close-out waits for milestone-less issues filed during the phase (#254)</title></line>
-<line class="change" x1="585.3" y1="40" x2="585.3" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="463.6" y1="40" x2="463.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#267 token export installed and watched (#250)</title></line>
-<line class="change" x1="547.1" y1="40" x2="547.1" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="434.1" y1="40" x2="434.1" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#242 `[mlc:` status comments are not human comments (#241)</title></line>
-<line class="change" x1="470.6" y1="40" x2="470.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="375.0" y1="40" x2="375.0" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#198 each fix round starts a fresh short session</title></line>
-<line class="change" x1="470.6" y1="40" x2="470.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="375.0" y1="40" x2="375.0" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#196 PR branch updates only when about to merge</title></line>
-<line class="change" x1="470.6" y1="40" x2="470.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="375.0" y1="40" x2="375.0" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#195 metrics count only real fix rounds and non-carried FAILs</title></line>
-<line class="change" x1="470.6" y1="40" x2="470.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="375.0" y1="40" x2="375.0" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#193 a reviewer run without a verdict is INFRA with one rerun</title></line>
-<line class="change" x1="470.6" y1="40" x2="470.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="375.0" y1="40" x2="375.0" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#190 builder stop hook runs the exact CI test command</title></line>
-<line class="change" x1="470.6" y1="40" x2="470.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="375.0" y1="40" x2="375.0" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#184 Moonlight repo issues are dispatched to builders</title></line>
-<line class="change" x1="470.6" y1="40" x2="470.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="375.0" y1="40" x2="375.0" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#182 tester cites green CI instead of re-running the suite</title></line>
-<line class="change" x1="432.4" y1="40" x2="432.4" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="345.5" y1="40" x2="345.5" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#147 postman tells the Lead when the owner answers a needs-human item</title></line>
-<line class="change" x1="432.4" y1="40" x2="432.4" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="345.5" y1="40" x2="345.5" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#141 contract conformance check that runs against any bot</title></line>
-<line class="change" x1="432.4" y1="40" x2="432.4" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="345.5" y1="40" x2="345.5" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#132 postman pauses builders at the usage limit</title></line>
-<line class="change" x1="432.4" y1="40" x2="432.4" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="345.5" y1="40" x2="345.5" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#131 CI reruns on an INFRA tester verdict</title></line>
-<line class="change" x1="432.4" y1="40" x2="432.4" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="345.5" y1="40" x2="345.5" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#129 shorter command output for agents</title></line>
-<line class="change" x1="394.1" y1="40" x2="394.1" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="315.9" y1="40" x2="315.9" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#127 record human interventions, finding types, infra failures</title></line>
-<line class="change" x1="394.1" y1="40" x2="394.1" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="315.9" y1="40" x2="315.9" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#115 phase report generated from metrics</title></line>
-<line class="change" x1="317.6" y1="40" x2="317.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="256.8" y1="40" x2="256.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#106 pr-metrics ignores skipped draft CI runs</title></line>
-<line class="change" x1="317.6" y1="40" x2="317.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="256.8" y1="40" x2="256.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#103 CI runs once per PR when it turns ready</title></line>
-<line class="change" x1="317.6" y1="40" x2="317.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="256.8" y1="40" x2="256.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#98 escalation policy split from postman I/O</title></line>
-<line class="change" x1="317.6" y1="40" x2="317.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="256.8" y1="40" x2="256.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#96 gate decides which AI step runs; `if:` predicates removed from YAML</title></line>
-<line class="change" x1="317.6" y1="40" x2="317.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="256.8" y1="40" x2="256.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#99 agent scripts use REST (`gh api`) and pin `wsl -d Ubuntu-24.04`</title></line>
-<line class="change" x1="317.6" y1="40" x2="317.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="256.8" y1="40" x2="256.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#97 pr-gate is the sole judge of verdict freshness</title></line>
-<line class="change" x1="317.6" y1="40" x2="317.6" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
+<line class="change" x1="256.8" y1="40" x2="256.8" y2="240" stroke="#b45a09" stroke-dasharray="2 3">
 <title>#77 CI VM as code</title></line>
-<polyline class="series" fill="none" stroke="#2a5bd7" stroke-width="2" points="50.0,160.0 88.2,178.0 126.5,170.0 164.7,206.0 202.9,120.0 241.2,60.0 279.4,198.0 317.6,198.0 355.9,234.0 394.1,220.0 432.4,222.0 470.6,236.0 508.8,240.0 547.1,236.0 585.3,236.0 623.5,230.0 661.8,240.0 700.0,240.0"/>
+<polyline class="series" fill="none" stroke="#2a5bd7" stroke-width="2" points="50.0,160.0 79.5,178.0 109.1,170.0 138.6,206.0 168.2,120.0 197.7,60.0 227.3,198.0 256.8,198.0 286.4,234.0 315.9,220.0 345.5,222.0 375.0,236.0 404.5,240.0 434.1,236.0 463.6,236.0 493.2,230.0 522.7,240.0 552.3,230.0 581.8,160.0 611.4,230.0 640.9,234.0 670.5,226.0 700.0,230.0"/>
 <text x="50" y="294" fill="#2a5bd7">fix rounds per PR</text>
-<polyline class="series" fill="none" stroke="#0f8a7a" stroke-width="2" points="50.0,140.0 88.2,56.0 126.5,112.0 164.7,106.0 202.9,140.0 241.2,140.0 279.4,40.0 317.6,40.0 355.9,40.0 394.1,40.0 432.4,64.0 470.6,56.0 508.8,40.0 547.1,52.0 585.3,70.0 623.5,40.0 661.8,40.0 700.0,90.0"/>
+<polyline class="series" fill="none" stroke="#0f8a7a" stroke-width="2" points="50.0,140.0 79.5,56.0 109.1,112.0 138.6,106.0 168.2,140.0 197.7,140.0 227.3,40.0 256.8,40.0 286.4,40.0 315.9,40.0 345.5,64.0 375.0,56.0 404.5,40.0 434.1,52.0 463.6,70.0 493.2,40.0 522.7,40.0 552.3,50.0 581.8,40.0 611.4,140.0 640.9,74.0 670.5,62.0 700.0,40.0"/>
 <text x="180" y="294" fill="#0f8a7a">first-run green %</text>
 </svg>

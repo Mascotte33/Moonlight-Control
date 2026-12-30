@@ -51,9 +51,18 @@ What changed in the agent process, newest first. Add a row when a PR changes how
 
 | Date | Phase | Change | Why | Metric |
 | --- | --- | --- | --- | --- |
-| 2026-12-29 | 5 | #453 the second reviewer or tester attempt uses the token of another account; a tester that left no evidence gets a full second run (#452) | One account at its usage limit left PRs without a verdict | infra failures |
-| 2026-12-29 | 5 | #451 the CI suite runs in two parallel jobs with work stealing behind the `python` gate; the builder stop hook and rebase prompt use the same test command (#444) | One job hit its 15 minute limit and cancelled green PRs | issue to merge time |
-| 2026-12-29 | 5 | #422 an INFRA verdict status and a replaced cancelled run are not red CI, for fix rounds and the merge gate (#390) | They started fix rounds with nothing to fix and blocked merges | fix rounds per PR |
+| 2026-12-29 | 7 | #453 the second reviewer or tester attempt uses the token of another account; a tester that left no evidence gets a full second run (#452) | One account at its usage limit left PRs without a verdict | infra failures |
+| 2026-12-29 | 7 | #451 the CI suite runs in two parallel jobs with work stealing behind the `python` gate; the builder stop hook and rebase prompt use the same test command (#444) | One job hit its 15 minute limit and cancelled green PRs | issue to merge time |
+| 2026-12-29 | 7 | #422 an INFRA verdict status and a replaced cancelled run are not red CI, for fix rounds and the merge gate (#390) | They started fix rounds with nothing to fix and blocked merges | fix rounds per PR |
+| 2026-12-22 | 6 | #351 the machine operator files code bugs as issues and never merges (#321) | In phase 5 it opened and merged code PRs itself (#301, #306, #307, #308) | human interventions per PR |
+| 2026-12-22 | 6 | #349 a phase is not closed until README.md has its section; the converge check is its own CI job | README was out of date, and the ansible job was cancelled at its time limit three times | first-run green rate |
+| 2026-12-22 | 6 | #340 verdicts carry over when a push is only a rebase (#325) | An unchanged patch was reviewed and tested again | cost per agent run |
+| 2026-12-19 | 6 | #341 dispatcher refuses issues with too wide a scope (#327) | Oversized issues ended as dropped PRs | fix rounds per PR |
+| 2026-12-19 | 6 | #339 non-blocking findings go to one follow-up issue, not a fix round (#326) | Passing PRs waited for optional fixes | fix rounds per PR |
+| 2026-12-19 | 6 | #338 CI fails a user-facing change that leaves `verify/features/` alone (#323) | The feature map fell behind the product | functional FAILs |
+| 2026-12-19 | 6 | #337 metrics record real builder effort, operator sessions and the right phase (#324) | These columns were wrong | cost per agent run |
+| 2026-12-19 | 6 | #336 CI rehearses a fresh canary host in containers (#322) | Bugs #302 to #305 were found only on the canary | functional FAILs |
+| 2026-12-19 | 6 | #335 test and review verdicts are commit statuses (#320) | They could not be required checks on main | issue to merge time |
 | 2026-12-11 | 5 | #274 phase-close treats a milestone member without state as not done (#273) | One malformed item crashed the close-out check | human interventions per PR |
 | 2026-12-11 | 5 | #266 a row's phase is derived from merged_at at read time (#252) | Stored phase went stale when a phase start was added | PRs per phase in the report |
 | 2026-12-11 | 5 | #268 a cancelled CI run is not a failed first pass (#249) | Cancelled runs lowered first-run green | first-run green rate |
