@@ -8,7 +8,7 @@ $present = @(foreach ($c in $all) {
         if (-not $replaced) { $c }
     })
 $values = @($present | ForEach-Object {
-        $v = if ($_.conclusion) { $_.conclusion } else { $_.state }
+        $v = if ($_.rerunning) { "PENDING" } elseif ($_.conclusion) { $_.conclusion } else { $_.state }
         ([string]$v).ToUpper()
     })
 if (-not $values.Count) { return "none" }
