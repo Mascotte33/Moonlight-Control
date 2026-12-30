@@ -27,3 +27,16 @@ def test_workflow_doc_references_existing_tests_and_scripts():
         assert (ROOT / "tests" / name).exists(), name
     for name in scripts:
         assert list((ROOT / "scripts").rglob(name)), name
+
+
+def test_builder_proves_real_inputs_and_fixes_before_a_rebase_push():
+    text = " ".join((ROOT / ".claude" / "agents" / "builder.md").read_text().split())
+    for rule in (
+        "test a parser or collector with at least one real sample",
+        "Before marking the PR ready also",
+        "prove a workflow change on its real trigger",
+        "if that trigger runs only from main",
+        "wrong types, missing keys, timeouts and error answers",
+        "After a FAIL or CHANGES-REQUESTED never push a rebase without the fix",
+    ):
+        assert rule in text
