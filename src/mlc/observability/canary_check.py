@@ -27,11 +27,12 @@ from mlc.observability.repo_files import REPO, STACK, require_checkout
 from mlc.observability.waiting import wait_until
 
 PROMETHEUS, ALERTMANAGER, GRAFANA = 9090, 9093, 3000
-BOT_DOWN_ALERTS = {"MlcNoBot", "MlcBotStopped"}
+BOT_DOWN_ALERTS = {"MlcBotStale", "MlcNoBot", "MlcBotStopped"}
 READY_S = 120.0
 TARGET_UP_S = 90.0
 FIRE_S = 180.0
-SEND_S = 120.0
+GROUP_INTERVAL_S = 300.0
+SEND_S = GROUP_INTERVAL_S + 120.0
 BOT_BACK_S = 120.0
 RESOLVE_S = 180.0
 RESOLVED_SEND_S = 420.0
@@ -176,7 +177,17 @@ class CanaryCheck:
             raise CheckFailed(f"alertmanager failed {now.failed - before.failed:g} phone send(s)")
         return now.total > before.total
 
+    def _require_healthy_bot(self, worker: str) -> None:
+        failure = self.m.agent_failure(self.host, self.m.token)
+        if failure:
+            raise CheckFailed(f"bot on {self.host.name} is not healthy before the stop: {failure}")
+        firing = self.m.prometheus.host_alerts(worker, "firing") & BOT_DOWN_ALERTS
+        if firing:
+            names = ", ".join(sorted(firing))
+            raise CheckFailed(f"{names} already firing for {worker} before the stop")
+
     def real_alert(self, worker: str) -> None:
+        self._require_healthy_bot(worker)
         before = self.m.sends()
         self.bot_stopped = True
         rc = self.m.ansible.stop_bot(self.host.name)

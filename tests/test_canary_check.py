@@ -2,9 +2,14 @@ from __future__ import annotations
 
 import argparse
 import subprocess
+import time
+from pathlib import Path
 
 import pytest
+import yaml
+from fastapi.testclient import TestClient
 
+from mlc.agent.app import STALE_AFTER_S, create_app
 from mlc.deploy.ansible_run import START_BOT, STOP_BOT
 from mlc.deploy.hosts import Host
 from mlc.observability import canary_check
@@ -12,6 +17,7 @@ from mlc.observability.canary_check import Machine, Report, check
 from mlc.observability.errors import FaultSimError
 from mlc.observability.listeners import listener_problems
 from mlc.observability.notifications import PhoneSends, phone_sends
+from mlc.sim.fake_bot import FakeBot, write_state_file
 
 CANARY = Host("canary", "100.64.0.10", 8787)
 WORKER = "worker-example"
@@ -64,7 +70,7 @@ class Canary:
 
     def host_alerts(self, host: str, state: str) -> set[str]:
         assert host == WORKER
-        return {"MlcNoBot"} if self.fires and not self.running and state == "firing" else set()
+        return {"MlcBotStale"} if self.fires and not self.running and state == "firing" else set()
 
     def target_up(self, instance: str) -> bool:
         return instance == "100.64.0.10:8787"
@@ -96,14 +102,19 @@ def machine(c: Canary) -> Machine:
     )
 
 
-def go(c: Canary, tmp_path, skip_fault_sim: bool = False) -> tuple[int, Report]:
+def go(
+    c: Canary, tmp_path, skip_fault_sim: bool = False, failure: str | None = None
+) -> tuple[int, Report]:
     env = tmp_path / ".env"
     env.write_text("MLC_OBS_RETENTION=30d\n")
     out = tmp_path / "out"
     out.mkdir()
     report = Report(out)
     args = argparse.Namespace(env_file=env, skip_fault_sim=skip_fault_sim)
-    return check(args, machine(c), CANARY, report), report
+    m = machine(c)
+    if failure:
+        m.agent_failure = lambda host, token: failure
+    return check(args, m, CANARY, report), report
 
 
 def test_full_run_passes_stops_then_starts_the_bot_and_writes_evidence(canary, tmp_path):
@@ -129,6 +140,97 @@ def test_full_run_passes_stops_then_starts_the_bot_and_writes_evidence(canary, t
     for name in ("summary.txt", "issue-comment.md", "listeners.txt", "bot-journal-stop.txt"):
         assert (report.out / name).exists()
     assert "passed" in (report.out / "issue-comment.md").read_text()
+
+
+OBSERVABILITY = Path(__file__).parents[1] / "infra" / "observability"
+
+
+class KeptStateCanary(Canary):
+    def __init__(self, state_file: Path) -> None:
+        super().__init__()
+        self.state_file = state_file
+        self.agent = TestClient(create_app(state_file, token="t"))  # noqa: S106 - test token
+        self.statuses: list[str] = []
+        self.write_state(age_s=0)
+
+    def write_state(self, age_s: float) -> None:
+        write_state_file(self.state_file, FakeBot().step() | {"ts": time.time() - age_s})
+
+    def stop_bot(self, host: str) -> int:
+        rc = super().stop_bot(host)
+        self.write_state(age_s=STALE_AFTER_S + 60)
+        return rc
+
+    def start_bot(self, host: str) -> int:
+        rc = super().start_bot(host)
+        self.write_state(age_s=0)
+        return rc
+
+    def host_alerts(self, host: str, state: str) -> set[str]:
+        headers = {"Authorization": "Bearer t"}
+        status = self.agent.get("/health", headers=headers).json()["bot"]
+        self.statuses.append(status)
+        rules = yaml.safe_load((OBSERVABILITY / "rules" / "mlc.yml").read_text())
+        expr = f'mlc_bot_status{{status="{status}"}} == 1'
+        return {r["alert"] for g in rules["groups"] for r in g["rules"] if r["expr"] == expr}
+
+
+def test_stopped_bot_that_keeps_its_state_file_passes_on_the_stale_alert(tmp_path):
+    canary = KeptStateCanary(tmp_path / "state.json")
+    code, report = go(canary, tmp_path, skip_fault_sim=True)
+    assert code == 0, report.lines
+    assert canary.state_file.exists()
+    assert canary.statuses == ["ok", "stale", "ok"]
+    assert any(line.startswith("PASS alert") for line in report.lines)
+    assert any(line.startswith("PASS resolve") for line in report.lines)
+
+
+@pytest.mark.parametrize("alert", ["MlcBotStale", "MlcNoBot", "MlcBotStopped"])
+def test_every_bot_down_alert_passes_and_must_resolve(canary, tmp_path, alert):
+    canary.host_alerts = lambda host, state: set() if canary.running else {alert}
+    code, report = go(canary, tmp_path, skip_fault_sim=True)
+    assert code == 0, report.lines
+
+
+def test_firing_send_held_back_by_the_group_interval_still_passes(canary, tmp_path):
+    route = yaml.safe_load((OBSERVABILITY / "alertmanager.yml").read_text())["route"]
+    assert route["group_interval"] == "5m"
+    held_s = 5 * 60 + route_seconds(route["group_wait"])
+    real_wait = canary.wait
+    timeouts: dict[str, float] = {}
+
+    def wait(what, probe, timeout_s):
+        timeouts[what] = timeout_s
+        return real_wait(what, probe, timeout_s)
+
+    canary.wait = wait
+    code, report = go(canary, tmp_path, skip_fault_sim=True)
+    assert code == 0, report.lines
+    assert timeouts["phone FIRING send"] >= held_s
+
+
+def route_seconds(value: str) -> int:
+    assert value.endswith("s")
+    return int(value[:-1])
+
+
+def test_already_stale_canary_fails_without_stopping_the_bot(tmp_path):
+    canary = KeptStateCanary(tmp_path / "state.json")
+    canary.write_state(age_s=STALE_AFTER_S + 60)
+    m_failure = "state: status is 'stale', not fresh"
+    code, report = go(canary, tmp_path, skip_fault_sim=True, failure=m_failure)
+    assert code == 1
+    assert any(m_failure in line for line in report.lines), report.lines
+    assert not any(c.startswith(("stop", "start")) for c in canary.calls)
+
+
+@pytest.mark.parametrize("alert", ["MlcBotStale", "MlcNoBot", "MlcBotStopped"])
+def test_bot_down_alert_firing_before_the_stop_fails_without_stopping(canary, tmp_path, alert):
+    canary.host_alerts = lambda host, state: {alert}
+    code, report = go(canary, tmp_path, skip_fault_sim=True)
+    assert code == 1
+    assert any(f"{alert} already firing" in line for line in report.lines), report.lines
+    assert not any(c.startswith(("stop", "start")) for c in canary.calls)
 
 
 def test_skip_fault_sim_does_not_run_it(canary, tmp_path):

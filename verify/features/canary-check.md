@@ -12,10 +12,12 @@ bot, and waits for the resolve and the RESOLVED send. `live_mode` stays false an
 - `canary-check-preflight`: `infra/observability/targets/agents.json` must list the canary's `address:port` from
   the inventory, and the `.env` file must exist.
 - `canary-check-listeners`: `ss -ltn` must show 9090, 9093 and 3000, each on 127.0.0.1 or a Tailscale IP only.
-- `canary-check-alert`: `MlcNoBot` or `MlcBotStopped` fires for the canary's `worker` label within 180 s, and
+- `canary-check-alert`: before the stop `/health` and `/state` must pass and no bot-down alert may be firing for
+  the canary, else the check fails without stopping the bot. Then `MlcBotStale`, `MlcNoBot` or `MlcBotStopped`
+  fires for the canary's `worker` label within 180 s (a clean stop of the bot raises `MlcBotStale`), and
   Alertmanager's `alertmanager_notifications_total{integration="webhook"}` rises with no rise in
-  `alertmanager_notifications_failed_total`. The resolve and the RESOLVED send follow (the send can take up to the
-  5 min group interval).
+  `alertmanager_notifications_failed_total`. The resolve and the RESOLVED send follow. Each send is waited for up to
+  420 s, because an earlier alert group for the same host holds it back for the 5 min group interval.
 - `canary-check-restart`: once it stopped the bot it always starts it again, also after a failure, Ctrl-C (exit
   130) or SIGTERM (exit 143), and waits for `/health` and `/state` to pass. A failed restart is reported as a
   manual step.
@@ -43,12 +45,13 @@ Rollback: `docker compose -f infra/observability/compose.yml down`.
 ## Driving it with mlc-verify
 
 - `uv run pytest -q tests/test_canary_check.py` drives every step with a fake canary: full pass, live-mode refusal
-  before any action, wildcard and LAN listeners, an alert that never fires, a failed phone send, Ctrl-C after the
-  stop, failed stop and restart.
+  before any action, wildcard and LAN listeners, a kept state file raising `MlcBotStale`, a send held by the group
+  interval, an already stale canary or an already firing alert, an alert that never
+  fires, a failed phone send, Ctrl-C after the stop, failed stop and restart.
 
 ## Gotchas
 
-- Stopping the bot service makes the agent report `no_bot`, so `MlcNoBot` is the usual alert; `MlcBotStopped`
-  counts too.
+- Stopping the bot service leaves `state.json` behind, so the agent reports `stale` and `MlcBotStale` is the alert
+  a real stop raises. `MlcNoBot` (the state file is missing) and `MlcBotStopped` count too.
 - The token file must be readable by the Alertmanager container; the rendered config refers to it, never contains
   it.
