@@ -774,6 +774,24 @@ def test_coming_back_keeps_a_failure_the_phone_could_not_store(phone_hub, phone_
 
 
 @WITHOUT_SW
+def test_only_a_request_cut_off_by_leaving_is_not_confirmed(phone_hub, phone_page):  # noqa: F811
+    open_list(phone_page, phone_hub, [worker_row("a")])
+    held = []
+    answer_commands(phone_page, lambda route: held.append(route))
+    phone_page.tap("#stop-all")
+    expect(lines(phone_page, "sending")).to_have_count(1)
+    phone_page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))")
+    held[0].abort()
+    cut_off = ["a: NOT CONFIRMED, the page was left before the answer"]
+    expect(lines(phone_page, "failed")).to_have_text(cut_off)
+    come_back(phone_page)
+    expect(lines(phone_page, "failed")).to_have_text(cut_off)
+    answer_commands(phone_page, lambda route: route.abort())
+    phone_page.tap("#stop-retry")
+    expect(lines(phone_page, "failed")).to_have_text(["a: FAILED, the hub is unreachable"])
+
+
+@WITHOUT_SW
 @pytest.mark.parametrize(
     "record",
     [

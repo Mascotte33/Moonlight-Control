@@ -7,6 +7,7 @@
   const AT_ONCE = 5;
   const ACTIVE = ["starting", "running"];
   const KEY = "mlc.stop-all";
+  const UNANSWERED = { state: "failed", text: "NOT CONFIRMED, the page was left before the answer" };
   const node = (id) => document.getElementById(id);
   let names = null;
   let problem = null;
@@ -14,6 +15,7 @@
   let lost = false;
   let restored = false;
   let unsaved = false;
+  let leaving = false;
   let tappedAt = null;
   let results = new Map();
 
@@ -46,7 +48,7 @@
   function resultFrom({ state, text, at }) {
     if (state === "stopped" && Number.isFinite(at)) return { state, text: "stopped", at: at - clockGap() };
     if (["failed", "active", "unsent"].includes(state) && typeof text === "string") return { state, text };
-    return { state: "failed", text: "NOT CONFIRMED, the page was left before the answer" };
+    return UNANSWERED;
   }
 
   function restore() {
@@ -113,7 +115,7 @@
       read: (r) => r.json().catch(() => null),
     });
     if (mine !== results) return;
-    results.set(name, outcomeOf(reply));
+    results.set(name, leaving && reply.error ? UNANSWERED : outcomeOf(reply));
     if (!named("sending").length) holdPictures(false);
     paint();
   }
@@ -208,7 +210,11 @@
   node("stop-retry").addEventListener("click", () => send(named("failed")));
   node("stop-all").disabled = false;
   restore();
+  window.addEventListener("pagehide", () => {
+    leaving = true;
+  });
   window.addEventListener("pageshow", (event) => {
+    leaving = false;
     if (event.persisted && !waiting && !unsaved) restore();
   });
   window.stopAll = { update, close };
