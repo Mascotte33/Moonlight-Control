@@ -51,6 +51,7 @@ What changed in the agent process, newest first. Add a row when a PR changes how
 
 | Date | Phase | Change | Why | Metric |
 | --- | --- | --- | --- | --- |
+| 2026-12-31 | 7 | #568 follow-up issues hold whole findings, a safety term on any line adds `safety-critical`, and "none" and pure fix reports are not filed (#530) | A safety term below the first line was missed, and closed findings came back as issues | PRs per phase in the report |
 | 2026-12-30 | 7 | #493 builders test parsers with real samples, prove workflow changes on their real trigger, test bad outside input, and never push a bare rebase after a FAIL (#486) | The same kinds of finding kept coming back | functional FAILs |
 | 2026-12-29 | 7 | #453 the second reviewer or tester attempt uses the token of another account; a tester that left no evidence gets a full second run (#452) | One account at its usage limit left PRs without a verdict | infra failures |
 | 2026-12-29 | 7 | #451 the CI suite runs in two parallel jobs with work stealing behind the `python` gate; the builder stop hook and rebase prompt use the same test command (#444) | One job hit its 15 minute limit and cancelled green PRs | issue to merge time |
