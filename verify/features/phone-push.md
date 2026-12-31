@@ -16,6 +16,9 @@ Prometheus alerts reach the phone as Web Push notifications, also with the app c
   off" ends late, the hub is told then and the app says alerts are off.
 - `push-token-refused`: when the hub refuses the token (401) the open app, on the fleet page or a worker page, forgets
   the token, turns alerts off on that phone and says so, unless a newer token was saved in the meantime. The worker page stays open, so an E-STOP result stays visible.
+- `push-late-subscribe`: if the token is forgotten or refused while "Turn alerts on" is still working, the phone drops the
+  subscription as soon as the browser or the hub answers, and never says alerts are on. A login in that moment waits for
+  it with the `push-browser-hang` text, so the late drop never removes a newer subscription.
 - `push-alert`: each firing and each resolved alert shows the worker and the alert name, for example
   `Firing: MlcNoBot`. A repeat of the same alert within an hour is not sent again.
 - `push-source`: `POST /api/alertmanager` answers only 127.0.0.1 with the alert secret; the hub token does not work
@@ -39,6 +42,7 @@ Prometheus alerts reach the phone as Web Push notifications, also with the app c
   and posts alerts as Alertmanager does. It saves JSON and two PNGs and stops everything it started.
 - **Notification text, denied permission, reload, forget token.** `uv run pytest -q tests/e2e/test_phone_alerts.py`.
 - **Hung browser, late turn-off, changed hub key, refused token on both pages, E-STOP result kept.** `uv run pytest -q tests/e2e/test_phone_push_leave.py`.
+- **Token gone while alerts are being turned on.** `uv run pytest -q tests/e2e/test_phone_push_turn.py`.
 - **From a real fault to the push.** [Fault simulation](./observability-fault-sim.md).
 
 ## Gotchas
