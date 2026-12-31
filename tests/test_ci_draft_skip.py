@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -5,6 +6,44 @@ import yaml
 
 CI = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml"
 PR_JOBS = ("python-tests", "ansible", "ansible-converge", "ansible-role")
+
+
+FEATURE_DOCS = CI.parent / "feature-docs.yml"
+
+
+def _group(workflow, draft, run_id, number=574):
+    template = yaml.safe_load(workflow.read_text())["concurrency"]["group"]
+    context = {
+        "github.event.pull_request.draft": draft,
+        "github.event.pull_request.number": number,
+        "github.run_id": run_id,
+        "github.ref": f"refs/pull/{number}/merge",
+    }
+
+    def expand(match):
+        expression = match[1].replace("&&", " and ").replace("||", " or ")
+        for name, value in context.items():
+            expression = expression.replace(name, repr(value))
+        functions = {"format": lambda text, *args: text.format(*args)}
+        return str(eval(expression, {"__builtins__": {}}, functions))  # noqa: S307 repo file
+
+    return re.sub(r"\$\{\{(.*?)\}\}", expand, template)
+
+
+@pytest.mark.parametrize("workflow", [CI, FEATURE_DOCS], ids=lambda p: p.name)
+def test_a_draft_run_never_shares_the_group_of_a_ready_run(workflow):
+    ready = _group(workflow, draft=False, run_id=52811841935)
+    draft = _group(workflow, draft=True, run_id=52811841950)
+    assert draft != ready
+    assert draft != _group(workflow, draft=True, run_id=52811841951)
+
+
+@pytest.mark.parametrize("workflow", [CI, FEATURE_DOCS], ids=lambda p: p.name)
+def test_two_ready_runs_of_one_pr_replace_each_other(workflow):
+    assert yaml.safe_load(workflow.read_text())["concurrency"]["cancel-in-progress"] is True
+    first = _group(workflow, draft=False, run_id=1)
+    assert first == _group(workflow, draft=False, run_id=2)
+    assert first != _group(workflow, draft=False, run_id=3, number=575)
 
 
 def _ci():

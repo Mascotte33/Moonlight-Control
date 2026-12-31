@@ -20,7 +20,9 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   15 s between tries. All of it, the wait included, fits in 390 s, so the script ends before the step limit and
   can always name what is missing. If the lock is never released, packages are still missing, or the check cannot tell, the step fails with
   `::error title=Chromium system packages::... Missing: ...` and no test runs.
-- `feature-docs-gate` `feature-docs.yml` fails a ready PR that changes user-facing paths (`src/mlc/`, ansible roles, group_vars and top-level playbooks, `contract/`, workflows, `mlc-verify`, `phase-report.py`, `phase-close.py`) without touching `verify/features/`. The `no-feature-change` label skips it; the workflow also runs on `labeled`/`unlabeled`, so adding the label re-runs only this check.
+- `feature-docs-gate` `feature-docs.yml` fails a ready PR that changes user-facing paths (`src/mlc/`, ansible roles, group_vars and top-level playbooks, `contract/`, workflows, `mlc-verify`, `phase-report.py`, `phase-close.py`) without touching `verify/features/`. The `no-feature-change` label skips it; the workflow also runs on `labeled`/`unlabeled`, so adding the label re-runs only this check. A draft run
+  gets its own concurrency group (`feature-docs-draft-<run_id>`), so its skipped job never cancels the run of the
+  ready PR; ready runs of one PR (label changes included) still replace each other.
 - `ci-main-smoke` a push to main runs only the `smoke` job (`uv sync --locked`, import every console-script
   module). The full suite already passed on the PR head, which postman updates to main before it merges.
 - `ai-green-head` `pr-gate.sh` gets `RUN_ID`/`RUN_SHA` of the triggering CI run and reports `ci_green=true` only
@@ -155,6 +157,7 @@ Preconditions:
   A head without green CI for itself (`ci_green` not true) gets `none` like a draft, so no step fires.
 - **Draft skip.** `uv run pytest -q tests/test_ci_draft_skip.py` evaluates each `ci.yml` job `if` for draft and
   ready events and a push to main, and checks the trigger types, the draft concurrency group and the smoke job.
+  It also expands the concurrency group of `ci.yml` and `feature-docs.yml` for draft and ready events.
 - **Gate outputs.** `uv run pytest -q tests/test_pr_gate_functional.py` covers `reviewed`, `tested`, `own_head`
   (any `tests/` directory), `bot_head` and `ci_green`.
 - **Gate decision.** `uv run pytest -q tests/test_pr_gate_decision.py` builds real git repos and checks every

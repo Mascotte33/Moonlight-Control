@@ -3,7 +3,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
 concurrency:
-  group: feature-docs-${{ github.event.pull_request.number }}
+  group: feature-docs-${{ github.event.pull_request.draft && format('draft-{0}', github.run_id) || github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
   feature-docs:
