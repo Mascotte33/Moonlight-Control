@@ -183,9 +183,7 @@ def test_the_phone_gets_estop_back_without_a_reload(
     assert len(sent) == 1
     assert "/api/worker/command?worker=" in sent[0]
     assert len(released(phone_hub.bots)) == before + 1
-    phone_page.problems[:] = [
-        p for p in phone_page.problems if "workerName" not in p and "phoneToken" not in p
-    ]
+    phone_page.problems[:] = [p for p in phone_page.problems if "workerName" not in p]
 
 
 @WITHOUT_SW
@@ -326,7 +324,6 @@ def test_the_card_works_without_the_token_script_and_shows_a_refusal(
     expect(phone_page.locator("#hub-status")).to_be_hidden(timeout=WAIT_MS)
     expect(card).to_have_attribute("data-kind", "running")
     assert phone_page.evaluate("localStorage.getItem('mlc.token')") == phone_hub.token
-    phone_page.problems[:] = [p for p in phone_page.problems if "phoneToken" not in p]
 
 
 @pytest.mark.parametrize("answer", ["dropped", "503"])

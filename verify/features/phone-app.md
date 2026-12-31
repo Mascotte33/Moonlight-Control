@@ -63,7 +63,9 @@ never sends game input and has no `live_mode` switch and no resume.
   a lost script needs a reload, and so does one that loaded but did not run. After a lost `relay.js` only the bar
   recovers: the card stays STALE until a reload. A lost `token.js` does not stop the card: a tab that
   already has the token keeps showing the worker, and one without it says "the app is still loading its token",
-  asks the hub again every second and recovers too.
+  asks the hub again every second and recovers too. After 10 such refusals in a row it says "the app could not load
+  its token, reload the page" and asks every 2 s; the saved token is kept and the card still recovers if the script
+  comes back. Test: `tests/e2e/test_phone_token_script_lost.py`.
 - `phone-stop-pause` stops or pauses the bot; both release all inputs.
 
 ## How to get to it (user POV)
