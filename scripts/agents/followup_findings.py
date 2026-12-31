@@ -7,7 +7,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts" / "ci"), str(ROOT / "scripts" / "agents")]
 
 from followup_fix_report import only_reports_a_fix  # noqa: E402
-from followup_safety import names_safety  # noqa: E402
 from verdict import TRUSTED, verdict_lines  # noqa: E402
 
 NAMED = re.compile(
@@ -36,9 +35,13 @@ ALL_FIXED = re.compile(
 )
 CARRIED = re.compile(r"^REVIEW:.*\(carried over from ([0-9a-f]{40})\b", re.M)
 ITEM = re.compile(r"^\s*(?:\d+\.|[-*])\s+(\S.*)$")
-OTHER_SECTION = re.compile(r"^\s*(?:#+\s|\**BLOCKING\b)", re.I)
-LABEL = re.compile(r"\*\*[^*]+:\*\*.*|\*\*[^*]+\*\*:.*")
-TITLE = re.compile(r"\*\*[^*]+\*\*|\w+(?: \w+)?:?")
+OTHER_SECTION = re.compile(r"^\s*(?:#+\s|\**BLOCKING\b|\*\*Blocking:?\*\*)")
+CLOSING_HEADING = re.compile(
+    r"\**(?:Checked(?:, no findings?)?|(?:Other )?checks|What I (?:ran|checked)|Scope"
+    r"|Safety(?: and security)?|Security|Correctness|Tests|Feature map|Hard rules"
+    r"|(?:Docs and )?code rules)(?:: pass)?[.:]?\**:?",
+    re.I,
+)
 
 
 def is_none(text):
@@ -49,6 +52,10 @@ def is_none(text):
         return False
     rest = found["rest"]
     return not rest or bool(ALL_FIXED.fullmatch(rest))
+
+
+def is_indented(line):
+    return line.startswith("\t") or line[:2].isspace()
 
 
 def section_header(line):
@@ -73,17 +80,24 @@ def list_kind(line):
     return "numbered" if line.lstrip()[0].isdigit() else "bullet"
 
 
-def starts_other_text(line):
-    text = line.strip()
-    return bool(LABEL.fullmatch(text) or (TITLE.fullmatch(text) and not names_safety(text)))
+def opens_a_paragraph(line):
+    return not is_indented(line) and not list_kind(line)
 
 
 def belongs_to(lines, line, blank):
-    if line[:2].isspace():
+    if is_indented(line):
         return True
+    report = only_reports_a_fix(finding_text(lines[0]))
     if list_kind(line):
-        return list_kind(line) != list_kind(lines[0])
-    return not blank or (only_reports_a_fix(finding_text(lines[0])) and not starts_other_text(line))
+        below_text = report and any(opens_a_paragraph(lower) for lower in lines[1:])
+        return below_text or list_kind(line) != list_kind(lines[0])
+    return not blank or (report and not CLOSING_HEADING.fullmatch(line.strip()))
+
+
+def continues_finding(line):
+    return is_indented(line) and not (
+        "NON-BLOCKING" in line and (section_header(line) or INLINE.match(line))
+    )
 
 
 def finding_text(line):
@@ -103,9 +117,10 @@ def read_blocks(body):
             continue
         after_blank, blank = blank, False
         listed = bool(ITEM.match(line))
-        if inside and line[:2].isspace() and (current or not listed):
-            if current:
-                current.append(line)
+        if current and (continues_finding(line) or (inside and is_indented(line))):
+            current.append(line)
+            continue
+        if inside and is_indented(line) and not listed:
             continue
         if after_blank and not listed:
             inside = False
@@ -136,7 +151,7 @@ def whole_findings(body):
     findings = []
     for first, *below in read_blocks(body):
         text = finding_text(first)
-        indented = any(line[:2].isspace() for line in below)
+        indented = any(is_indented(line) for line in below)
         if (is_none(text) and not indented) or (only_reports_a_fix(text) and not below):
             continue
         lower = indent(dedent("\n".join(line.rstrip() for line in below)), "  ")

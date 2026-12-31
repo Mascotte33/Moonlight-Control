@@ -43,10 +43,14 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
 - `followup-whole-finding` a finding is its first line plus the lines below it: indented text, sub-points and text that
   follows directly. They are filed with it. A paragraph after a blank line that is not indented is not part of it.
   The acceptance box, `## Files` and the split over issues use the first line only.
+  An indented line never ends a finding, also when it starts with `#` or `blocking`; the section header is upper-case
+  `BLOCKING`, bold `**Blocking**` or a `#` heading.
 - `followup-fix-report` a line is left out as a fix report only when all of it has a fixed form: it names one earlier
   finding (`NON-BLOCKING 2 (...): fixed`, `NON-BLOCKING, ...: **fixed**`) without a safety term, and after `fixed` comes
   nothing, `with a test`, a pointer (``See `a.py:3`.``, `` `a.md:4` says so.``) or one of the two exact texts from #470.
   With any other text after `fixed`, or text below it (also a paragraph after a blank line), it is filed.
+  Only a known closing heading alone on its line (`**Checked**`, `**Safety: pass.**`, `Tests:`) ends the report. Any
+  other label or title, such as `**Still open:** ...`, is filed with it.
 - `followup-queueable` the issue has `## Acceptance criteria` (one box per finding and a regression test) and
   `## Files` (paths named in the findings and their test files, at most 8), so `board-sync.ps1` can move it to Ready.
   Findings that mix `scripts|src` with an Ansible role, or name more than 8 paths together, are split over several

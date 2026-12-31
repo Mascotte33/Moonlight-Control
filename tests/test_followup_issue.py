@@ -361,3 +361,25 @@ def test_a_filed_sub_point_does_not_hide_a_finding_with_its_text(monkeypatch):
     point = "It also prints the token."
     [again] = filed(monkeypatch, [point], [earlier(body_of(issue))], "b" * 40)
     assert f"- {point}" in body_of(again)
+
+
+@pytest.mark.parametrize(
+    "review",
+    [
+        "**NON-BLOCKING** the worker hangs.\n   The loop keeps\n   blocking after estop.\n",
+        "NON-BLOCKING 2 (lock): fixed.\n\n**Still open:** the worker ignores estop.\n",
+    ],
+)
+def test_a_safety_term_in_text_that_was_cut_off_adds_the_label(monkeypatch, review):
+    calls = []
+    body = f"{review}\nREVIEW: APPROVE\n<!-- reviewed-sha: {HEAD} -->\n"
+
+    def fake_gh(*argv):
+        calls.append(argv)
+        return json.dumps([comment(body)]) if kind(argv) == "comments" else "[]"
+
+    monkeypatch.setattr(followup, "gh", fake_gh)
+    followup.main("7", HEAD)
+    [issue] = created(calls)
+    assert labels_of(issue) == ["agent-ready", "safety-critical"]
+    assert "estop" in body_of(issue)

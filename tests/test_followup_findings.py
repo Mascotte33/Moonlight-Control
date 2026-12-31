@@ -299,3 +299,61 @@ def test_a_real_checks_list_below_none_files_nothing():
         " change. No input path, stop/pause/estop path, `live_mode` or network binding is touched."
     )
     assert followup.whole_findings(body) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "blocking after estop, so keys stay held.",
+        "# release every key",
+        "Blocking calls keep the keys held.",
+        "non-blocking",
+        "non-blocking mode keeps the keys held.",
+        "BLOCKING is what the log says.",
+    ],
+)
+@pytest.mark.parametrize("pad", ["   ", "\t"])
+def test_an_indented_line_never_cuts_off_an_inline_finding(line, pad):
+    body = f"**NON-BLOCKING** the worker hangs.\n{pad}{line}\n{pad}Fix: add a timeout.\n"
+    assert followup.whole_findings(f"{body}\n**BLOCKING**\n1. other\n") == [
+        f"the worker hangs.\n  {line}\n  Fix: add a timeout."
+    ]
+
+
+def test_a_wrapped_line_starting_with_blocking_stays_with_its_finding():
+    body = "NON-BLOCKING: the loop keeps\nblocking after estop.\nBLOCKING\n1. other\n"
+    assert followup.whole_findings(body) == ["the loop keeps\n  blocking after estop."]
+
+
+def test_indented_inline_findings_stay_separate():
+    body = "  1. **NON-BLOCKING** a\n     Fix: b\n  2. **NON-BLOCKING** c\n"
+    assert followup.whole_findings(body) == ["a\n  Fix: b", "c"]
+
+
+@pytest.mark.parametrize(
+    "remark",
+    [
+        "**Still open:** estop never releases the held keys.",
+        "**Still open:** the writer has no lock.",
+        "**Still open**",
+        "Still broken",
+        "**Tests:** the writer is never tested.",
+        "**Safety:** estop never releases the held keys.",
+        "**Still open:**\n- the writer has no lock.",
+        "**Still open:**\n\n- the writer has no lock.",
+    ],
+)
+@pytest.mark.parametrize("start", ["NON-BLOCKING", "- NON-BLOCKING", "NON-BLOCKING\n1."])
+def test_an_open_remark_below_a_fix_report_is_filed_with_it(remark, start):
+    [finding] = followup.whole_findings(f"{start} 2 (lock): fixed.\n\n{remark}\n")
+    lines = [line.strip() for line in finding.split("\n")]
+    assert lines == ["2 (lock): fixed.", *remark.replace("\n\n", "\n").split("\n")]
+
+
+@pytest.mark.parametrize(
+    "heading",
+    ["**Checked, no finding**", "**Safety: pass.**", "**Tests:**", "Checks:", "**Code rules**"],
+)
+def test_a_known_closing_heading_below_a_fix_report_does_not_file_it(heading):
+    body = f"NON-BLOCKING 2 (lock): fixed.\n\n{heading}\n- no `src/` change\n\nREVIEW: APPROVE\n"
+    assert followup.whole_findings(body) == []
