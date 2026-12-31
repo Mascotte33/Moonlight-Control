@@ -46,6 +46,15 @@ const phonePush = (() => {
     return reply.body;
   }
 
+  async function join(push, existing, key, mine) {
+    try {
+      const subscription = existing || (await push.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
+      if (mine === checks) await hub("/api/push/subscribe", subscription.toJSON());
+    } finally {
+      if (mine !== checks) await pushLeave.leave();
+    }
+  }
+
   async function subscribe(push, existing, mine) {
     const key = keyBytes((await hub("/api/push/key")).key);
     if (mine !== checks) return;
@@ -55,8 +64,8 @@ const phonePush = (() => {
       if (mine !== checks) return;
       subscription = null;
     }
-    subscription ||= await push.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    await hub("/api/push/subscribe", subscription.toJSON());
+    await pushLeave.track(join(push, subscription, key, mine));
+    if (mine !== checks) return;
     show("Alerts are on for this phone.", { active: true });
   }
 
@@ -111,10 +120,12 @@ const phonePush = (() => {
   node("alerts").addEventListener("click", async () => {
     const wanted = !on;
     node("alerts").disabled = true;
+    const work = wanted ? turnOn() : turnOff();
+    const mine = checks;
     try {
-      await (wanted ? turnOn() : turnOff());
+      await work;
     } catch (error) {
-      show(wanted ? `Alerts are not on: ${error.message}.` : `Alerts may still be on: ${error.message}.`, { active: !wanted });
+      if (mine === checks) show(wanted ? `Alerts are not on: ${error.message}.` : `Alerts may still be on: ${error.message}.`, { active: !wanted });
     }
   });
 

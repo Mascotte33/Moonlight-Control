@@ -26,11 +26,12 @@ const pushLeave = (() => {
     return subscription;
   }
 
-  function leave() {
-    const left = unsubscribe();
-    leaving = Promise.allSettled([leaving, left]);
-    return left;
+  function track(work) {
+    leaving = Promise.allSettled([leaving, work]);
+    return work;
   }
+
+  const leave = () => track(unsubscribe());
 
   async function forget(tellHub = async () => {}) {
     if (!SUPPORTED) return "none";
@@ -45,5 +46,5 @@ const pushLeave = (() => {
 
   const finished = (ms) => inTime(leaving, ms, "the browser is still turning alerts off, try again or reload the app");
 
-  return { SUPPORTED, OUTCOME, inTime, leave, forget, finished };
+  return { SUPPORTED, OUTCOME, inTime, track, leave, forget, finished };
 })();
