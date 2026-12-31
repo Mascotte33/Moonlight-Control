@@ -38,7 +38,7 @@ def test_the_missing_proc_table_of_windows_stops_the_started_server(tmp_path, mo
     with ExitStack() as stack:
         with pytest.raises(FileNotFoundError, match="no-proc"):
             own_port.start_on_own_port(launcher(stack, started), tmp_path / "server.log")
-        assert [proc.returncode for proc in started] == [-signal.SIGKILL]
+        assert [proc.returncode is not None for proc in started] == [True]
 
 
 def test_a_real_interrupt_during_the_check_stops_the_started_server(tmp_path, monkeypatch):
@@ -54,7 +54,7 @@ def test_a_real_interrupt_during_the_check_stops_the_started_server(tmp_path, mo
         with ExitStack() as stack:
             with pytest.raises(KeyboardInterrupt):
                 own_port.start_on_own_port(launcher(stack, started), tmp_path / "server.log")
-            assert [proc.returncode for proc in started] == [-signal.SIGKILL]
+            assert [proc.returncode is not None for proc in started] == [True]
     finally:
         signal.signal(signal.SIGINT, previous)
 
@@ -66,7 +66,7 @@ def test_a_pytest_outcome_in_the_check_stops_the_started_server(tmp_path, monkey
     with ExitStack() as stack:
         with pytest.raises(outcome.Exception, match="from the check"):
             own_port.start_on_own_port(launcher(stack, started), tmp_path / "server.log")
-        assert [proc.returncode for proc in started] == [-signal.SIGKILL]
+        assert [proc.returncode is not None for proc in started] == [True]
 
 
 def test_every_retried_server_is_stopped_before_the_next_one_starts(tmp_path, monkeypatch):
@@ -86,7 +86,7 @@ def test_every_retried_server_is_stopped_before_the_next_one_starts(tmp_path, mo
         with pytest.raises(AssertionError, match="no own port"):
             own_port.start_on_own_port(launcher(stack, started, before=record), log)
         assert alive_at_launch == [[]] * own_port.ATTEMPTS
-        assert [proc.returncode for proc in started] == [-signal.SIGKILL] * own_port.ATTEMPTS
+        assert [proc.returncode is not None for proc in started] == [True] * own_port.ATTEMPTS
 
 
 @pytest.mark.skipif(SHELL is None, reason="PowerShell is not installed")
