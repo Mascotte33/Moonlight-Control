@@ -15,6 +15,7 @@ from test_functional_hub import raw_agent
 from test_hub_end_to_end import start_hub, statuses
 
 from mlc.hub.poll import FleetPoller
+from mlc.hub.poll_errors import PollErrorLog
 from mlc.hub.targets import Worker
 
 TRACEBACK = "Traceback (most recent call last)"
@@ -52,6 +53,40 @@ def test_the_agent_token_is_masked_in_every_encoded_form(monkeypatch, caplog, fo
     assert "Error: cannot send " in caplog.text
     assert leaked not in caplog.text
     assert "Error: cannot send [agent token]" in caplog.text
+
+
+def mixed_hex(token):
+    turns = iter(range(len(token)))
+    return re.sub(
+        "%[0-9A-F]{2}",
+        lambda m: m[0].lower() if next(turns) % 2 else m[0],
+        upper_hex(token),
+    )
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "(x|y)[z]*.+?^$" + "e" * 32,
+        "a\\d{2}\\1/:" + "e" * 32,
+        "a%2Fb%zz%/:" + "e" * 32,
+        'it\'s/"q":' + "e" * 32,
+    ],
+    ids=["metacharacters", "backslashes", "literal-percent", "quotes"],
+)
+@pytest.mark.parametrize("form", [str, repr, upper_hex, lower_hex, mixed_hex])
+def test_a_token_with_special_characters_is_masked_everywhere_in_the_text(caplog, token, form):
+    leaked = form(token)
+    PollErrorLog(token).failed("w0", RuntimeError(f"<{leaked}> and <{leaked}>"))
+    masked = "'[agent token]'" if form is repr else "[agent token]"
+    assert leaked not in caplog.text
+    assert f"RuntimeError: <{masked}> and <{masked}>" in caplog.text.replace('"', "'")
+
+
+def test_only_the_percent_escapes_ignore_case(caplog):
+    other = upper_hex(TOKEN).replace("e" * 32, "E" * 32)
+    PollErrorLog(TOKEN).failed("w0", RuntimeError(f"cannot send {other}"))
+    assert f"RuntimeError: cannot send {other}" in caplog.text
 
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
