@@ -33,17 +33,27 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   check's workflow from `actions/runs?head_sha=` (matched on `check_suite_id`), one REST call per open PR.
 - `followup-non-blocking` a head with `REVIEW: APPROVE` and `FUNCTIONAL-TEST: PASS` starts no fix round. Before the
   merge, `scripts/agents/followup-issue.py` lists the NON-BLOCKING items of that head's review comment (a carried-over review: the original it points to) in an
-  `agent-ready` issue (also `safety-critical` when an item names a safety path or the PR carries that label; marker
+  `agent-ready` issue (also `safety-critical` when any line of an item has a safety term, such as `estop`, `release`,
+  `live_mode`, `bind` or `token`, or the PR carries that label; marker
   `followup-of: PR #n head <sha>`). It uses only `gh api` (REST). `REVIEW: CHANGES-REQUESTED` still starts a round.
   A remark in brackets after the header, such as `**NON-BLOCKING** (all still open)`, is not a finding: the items
   below it are listed. The bracket itself is the finding when it holds a backtick or a file name with a known
-  extension, such as `(a.py:1)`, or when no list follows it. `(none)` files nothing and opens no list.
+  extension, such as `(a.py:1)`, or when no list follows it. `(none)` files nothing and opens no list;
+  `(none this round)` files nothing, but a list below it is kept. `None at this time` and `No findings` file nothing.
+- `followup-whole-finding` a finding is its first line plus the lines below it: indented text, sub-points and text that
+  follows directly. They are filed with it. A paragraph after a blank line that is not indented is not part of it.
+  The acceptance box, `## Files` and the split over issues use the first line only.
+- `followup-fix-report` a line is left out as a fix report only when all of it has a fixed form: it names one earlier
+  finding (`NON-BLOCKING 2 (...): fixed`, `NON-BLOCKING, ...: **fixed**`) without a safety term, and after `fixed` comes
+  nothing, `with a test`, a pointer (``See `a.py:3`.``, `` `a.md:4` says so.``) or one of the two exact texts from #470.
+  With any other text after `fixed`, or text below it (also a paragraph after a blank line), it is filed.
 - `followup-queueable` the issue has `## Acceptance criteria` (one box per finding and a regression test) and
   `## Files` (paths named in the findings and their test files, at most 8), so `board-sync.ps1` can move it to Ready.
   Findings that mix `scripts|src` with an Ansible role, or name more than 8 paths together, are split over several
   issues (all but the last marked `followup-part-of:`). A finding that names a `.claude/` path stays in Backlog.
 - `followup-once` never filed twice for a head; a finding with the same text already filed for that PR (open or closed
-  issue) is left out on a newer head, and no issue is opened when none is new.
+  issue) is left out on a newer head, and no issue is opened when none is new. A finding filed on its first line only
+  counts as filed; when lower lines were filed too, changed lower lines file it again.
 - `followup-failed` when the script exits non-zero, postman reports `FAILED | follow-up issue not created`, appends
   the script's output (with gh's error line) to `followup.log` in its state folder and still merges.
 - `ai-any-actor` the job condition has no actor filter; bot pushes and reruns trigger both jobs.

@@ -3,6 +3,7 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
 from followup_rest import body_of, created, kind, labels_of
 
 SPEC = importlib.util.spec_from_file_location(
@@ -302,3 +303,61 @@ def test_findings_that_one_issue_may_not_hold_are_split(monkeypatch):
     assert "- tests/test_base.py" in body_of(last)
     assert filed(monkeypatch, items, [earlier(body_of(first))]) != []
     assert filed(monkeypatch, items, [earlier(body_of(first)), earlier(body_of(last))]) == []
+
+
+DETAILED = [
+    "`scripts/run.py:31`: the exit path skips the cleanup.\n   Keys stay held after estop.",
+    "`scripts/run.py:31`: the exit path skips the cleanup.\n   Fix: release all keys first.",
+    "`scripts/run.py:31`: the error text is too long.\n   - It also prints the token.",
+    "`scripts/run.py:31`: the default is wrong.\n   Fix: test it.\n\n   It is `0.0.0.0`.",
+    "`scripts/run.py:31`: the default is wrong.\n   It turns live mode on.",
+    "`scripts/run.py:31`: the exit path skips the cleanup.\nA key stays held.",
+]
+
+
+@pytest.mark.parametrize("item", DETAILED)
+def test_a_safety_term_on_a_lower_line_adds_the_label_and_is_filed(monkeypatch, item):
+    [issue] = filed(monkeypatch, ["`scripts/a.py:3`: rename the helper", item])
+    assert labels_of(issue) == ["agent-ready", "safety-critical"]
+    findings, criteria = body_of(issue).split("## Acceptance criteria\n")
+    assert all(line.strip() in findings for line in item.splitlines())
+    assert f"- [ ] Fixed: {item.splitlines()[0]}\n- [ ] A regression" in criteria
+
+
+def test_lower_lines_without_a_safety_term_add_no_label(monkeypatch):
+    [issue] = filed(monkeypatch, ["`scripts/a.py:3`: rename the helper\n   Fix: use `run`."])
+    assert labels_of(issue) == ["agent-ready"]
+
+
+def test_paths_on_lower_lines_do_not_change_where_a_finding_is_filed(monkeypatch):
+    item = "scripts/a.py:1 x\n   See infra/ansible/roles/base/tasks/main.yml and .claude/x.md"
+    [issue] = filed(monkeypatch, [item, "scripts/b.py:2 y"])
+    files = body_of(issue).split("## Files\n")[1].split("\n\n")[0].splitlines()
+    assert files[:2] == ["- scripts/a.py", "- scripts/b.py"]
+    assert not any("infra/" in f or ".claude/" in f for f in files)
+
+
+def test_a_finding_filed_on_its_first_line_only_is_not_filed_again(monkeypatch):
+    first = DETAILED[0].splitlines()[0]
+    old = f"- {first}\r\n\r\n<!-- followup-of: PR #7 head {HEAD} -->"
+    assert filed(monkeypatch, [DETAILED[0]], [earlier(old)], "b" * 40) == []
+
+
+@pytest.mark.parametrize("head", [HEAD, "b" * 40])
+def test_a_whole_finding_is_not_filed_twice(monkeypatch, head):
+    [issue] = filed(monkeypatch, DETAILED[2:4])
+    body = body_of(issue).replace("\n", "\r\n")
+    assert filed(monkeypatch, DETAILED[2:4], [earlier(body)], head) == []
+
+
+def test_new_lower_lines_below_a_filed_first_line_are_filed(monkeypatch):
+    [issue] = filed(monkeypatch, [DETAILED[1]])
+    [again] = filed(monkeypatch, [DETAILED[0]], [earlier(body_of(issue))], "b" * 40)
+    assert "Keys stay held after estop." in body_of(again)
+
+
+def test_a_filed_sub_point_does_not_hide_a_finding_with_its_text(monkeypatch):
+    [issue] = filed(monkeypatch, [DETAILED[2]])
+    point = "It also prints the token."
+    [again] = filed(monkeypatch, [point], [earlier(body_of(issue))], "b" * 40)
+    assert f"- {point}" in body_of(again)
