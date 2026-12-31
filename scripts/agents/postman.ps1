@@ -6,7 +6,7 @@ New-Item -ItemType Directory -Force $inbox | Out-Null
 & (Join-Path $PSScriptRoot "deadline.ps1") -Seconds $DeadlineSec -Inbox $inbox
 $dbFile = Join-Path $StateDir "postman.json"
 $db = if (Test-Path $dbFile) { Get-Content $dbFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-foreach ($key in "issues", "openPrs", "pausedUntil", "limited", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown", "boardSig", "answered", "rotated", "logins") {
+foreach ($key in "issues", "openPrs", "pausedUntil", "limited", "auditedWindow", "needsHuman", "finished", "wslDown", "boardDown", "boardSig", "answered", "rotated", "logins", "pauseNote") {
     if (-not ($db.PSObject.Properties.Name -contains $key)) { $db | Add-Member $key $null }
 }
 if (-not $db.issues) { $db.issues = [pscustomobject]@{} }
@@ -47,7 +47,11 @@ function Invoke-Action($a, $n, $pr, $facts) {
             $target = @{ Issue = $n -replace '^ml'; Round = $a.round }
             if ("$n" -match '^ml') { $target.Repo = "Mascotte33/Moonlight" }
             $target.Login = Get-LaunchLogin
-            if (-not $target.Login) { $db.limited = @(@($db.limited) + "$n" | Where-Object { $_ } | Select-Object -Unique); return }
+            if (-not $target.Login) {
+                $db.limited = @(@($db.limited) + "$n" | Where-Object { $_ } | Select-Object -Unique)
+                Set-IssueState (Get-IssueState $n) ([pscustomobject]@{ heldRound = $a.round })
+                return
+            }
             & (Join-Path $PSScriptRoot "start-builder.ps1") @target
         }
         "followup" { $py = @(Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue)[0].Source; $out = & $py (Join-Path $PSScriptRoot "followup-issue.py") $pr.number $pr.headRefOid 2>&1; if ($LASTEXITCODE -ne 0) { $out | ForEach-Object { Add-Content (Join-Path $StateDir "followup.log") "$(Get-Date -Format o) PR #$($pr.number) $_" }; Send-Message "postman" "PR #$($pr.number)" "FAILED" "follow-up issue not created" $pr.url } }
@@ -64,18 +68,29 @@ function Get-LaunchLogin { & (Join-Path $PSScriptRoot "launch-login.ps1") -State
 
 function Get-Token { & (Join-Path $PSScriptRoot "fallback-token.ps1") -State $db -Gate $gate -TimeoutSec $WslTimeoutSec }
 
-function Suspend-Starts {
+function Set-Pause {
     $both = (Get-Token) -and $db.logins.fallback -gt $now
     $end = if ($both) { [Math]::Min([long]$gate.mainUntil, [long]$db.logins.fallback) } else { [long]$gate.mainUntil }
     $known = $db.pausedUntil -gt $now -or ($both -and $db.logins.quiet)
     $db.pausedUntil = $end
     if ($known) { return }
     $until = [DateTimeOffset]::FromUnixTimeSeconds($end).LocalDateTime
-    $why = if ($both) { "both logins are limited" } else { "builder hit the usage limit" }
-    Send-Message "postman" "usage" "PAUSED" "$why, nothing starts until $until" ""
+    $why = if ($both -and $db.logins.unread) { "main login limited, fallback could not be checked" } elseif ($both) { "both logins are limited" } else { "builder hit the usage limit" }
+    $db.pauseNote = "$why, nothing starts until $until"
 }
 
 function Save-Db { $db | ConvertTo-Json -Depth 6 | Set-Content $dbFile }
+
+function Send-PauseNote {
+    if (-not $db.pauseNote) { return }
+    if ($db.pausedUntil -gt $now) { Send-Message "postman" "usage" "PAUSED" $db.pauseNote "" }
+    $db.pauseNote = $null
+    Save-Db
+}
+
+function Suspend-Starts { Set-Pause; Send-PauseNote; Save-Db }
+
+Send-PauseNote
 
 & (Join-Path $PSScriptRoot "update-checkout.ps1") -State $db -Send ${function:Send-Message}
 & (Join-Path $PSScriptRoot "ci-runner-switch.ps1") -State $db -Send ${function:Send-Message}
@@ -100,7 +115,7 @@ $gate.mainUntil = (@($(if ($rejected) { $usage.resetsAt }), $db.logins.main, $db
 $mainLimited = $gate.mainUntil -gt $now
 if ($mainLimited -and (Get-Token)) {
     $db.logins.main = [long]$gate.mainUntil
-    if ($db.logins.fallback -gt $now) { Suspend-Starts; Save-Db; exit 0 }
+    if ($db.logins.fallback -gt $now) { Suspend-Starts; exit 0 }
     $db.pausedUntil = $null
 }
 elseif ($rejected) {
@@ -112,7 +127,7 @@ elseif ($rejected) {
     Save-Db
     exit 0
 }
-elseif ($mainLimited) { Suspend-Starts; Save-Db; exit 0 }
+elseif ($mainLimited) { Suspend-Starts; exit 0 }
 elseif ($db.logins) { $db.logins.main = 0; $db.logins.told = $false }
 
 $runningCall = & $wsl "pgrep -af 'claude -p.*--agent builder' | grep -o 'issue \(Moonlight\)\?#[0-9]\+' | sed 's/issue Moonlight#/ml/; s/issue #//' | sort -u" $WslTimeoutSec
@@ -148,7 +163,7 @@ $db.limited = @(@($db.limited) + $limited | Where-Object { $_ } | Select-Object 
 $gate.mainUntil = [Math]::Max([long]$gate.mainUntil, $until.main)
 if ($until.fallback -gt $now -or $until.refused) {
     $token = Get-Token
-    if ($token -and $until.fallback -gt $db.logins.fallback) { $db.logins.fallback = $until.fallback; $db.logins.quiet = $false }
+    if ($token -and $until.fallback -gt $db.logins.fallback) { $db.logins.fallback = $until.fallback; $db.logins.quiet = $false; $db.logins | Add-Member unread $false -Force }
     if ($token -and $token -le $until.refused) { & (Join-Path $PSScriptRoot "refuse-token.ps1") -State $db -Token $token -Send ${function:Send-Message} }
 }
 $waiting = @($db.limited).Count -or @($restarts | Where-Object { $_.actions.do -contains "start-builder" }).Count
@@ -158,10 +173,14 @@ if ($paused) {
         if ($r.actions.do -contains "start-builder") { $db.limited = @(@($db.limited) + $r.n | Select-Object -Unique) }
         $r.actions = @($r.actions | Where-Object { $_.do -ne "start-builder" })
     }
+    Set-Pause
 }
 else {
     foreach ($n in $db.limited) {
-        $restarts += [pscustomobject]@{ n = $n; actions = @([pscustomobject]@{ do = "start-builder"; round = [Math]::Min([int](Find-IssueState $n).rung, 2) }) }
+        $s = Find-IssueState $n
+        $round = if ($null -ne $s.heldRound) { [int]$s.heldRound } else { [Math]::Min([int]$s.rung, 2) }
+        if ($null -ne $s.heldRound) { $s.heldRound = $null }
+        $restarts += [pscustomobject]@{ n = $n; actions = @([pscustomobject]@{ do = "start-builder"; round = $round }) }
         $running += "$n"
     }
     $db.limited = $null
@@ -170,12 +189,11 @@ $db.finished = @(@($db.finished) + $finished | Where-Object { $_ } | Select-Obje
 Save-Db
 if ($exits.Count) {
     $removeCall = & $wsl ("rm -f " + (@($exits | ForEach-Object { '~/mlc-builder-' + ($_ -split " ")[0] + '.exit.taken' }) -join " ")) $WslTimeoutSec
-    if (-not $removeCall.ok) { $db.issues = $before.issues; $db.finished = $before.finished; $db.limited = $before.limited; $db.pausedUntil = $before.pausedUntil; Stop-WslDown $removeCall }
+    if (-not $removeCall.ok) { $db.issues = $before.issues; $db.finished = $before.finished; $db.limited = $before.limited; $db.pausedUntil = $before.pausedUntil; $db.pauseNote = $null; Stop-WslDown $removeCall }
 }
 foreach ($r in $restarts) { foreach ($a in $r.actions) { Invoke-Action $a $r.n $null @{} } }
 if ($paused) {
-    Suspend-Starts
-    Save-Db
+    Send-PauseNote
     exit 0
 }
 & (Join-Path $PSScriptRoot "dispatch.ps1") -Running $running -Send ${function:Send-Message} -GetLogin ${function:Get-LaunchLogin}

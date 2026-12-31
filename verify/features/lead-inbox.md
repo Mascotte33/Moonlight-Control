@@ -136,17 +136,23 @@ STALLED, an INFRA verdict gets one tester rerun and a STALLED 30 min later, and 
   nothing starts and PR merges, verdict handling and READY/STALLED messages also wait. Once the pause has passed, or at
   once when the reset is already past, it restarts each limited issue at its current rung. Other exits in the same batch
   keep their ladder decision: only their builder start waits, their messages are sent. A failed `.taken` removal keeps
-  no pause and sends no PAUSED until a later run succeeds.
+  no pause and sends no PAUSED until a later run succeeds. The pause end and its text (`pauseNote`) are saved before the
+  `.taken` files are removed, so a run killed after that keeps the pause and the next run sends the `PAUSED`.
 - `builder-fallback-login` with a token (`claude setup-token`) in WSL at `/root/.config/mlc/builder-fallback-token`
   (mode 600), a main-login limit no longer pauses the postman: limited builders resume and new ones start on the
   fallback login, merges, verdicts and messages go on, and one `postman | usage | FALLBACK` is sent. Main is used again
   after its reset. Just before the first launch of a run, `probe-fallback.sh` makes one minimal request on the fallback;
   at 80% or more of its five-hour or weekly window nothing starts there until that window resets (an unreadable answer:
-  15 min). Both limited: pause until the earlier reset, one `PAUSED`. A refused token (401 or 403, in the probe or in a
+  15 min, and `PAUSED` says `main login limited, fallback could not be checked`). Both limited: pause until the earlier
+  reset, one `PAUSED`. A launch refused after a PR decision keeps its round (`heldRound` of the issue in `postman.json`),
+  so a rebase round (3) comes back as a rebase round. A refused token (401 or 403, in the probe or in a
   running builder: `<n> <code> refused:<start>`) sends one `FAILED`, counts no crash and is not tried again until the
   file changes. No, empty or unreadable file: `usage-limit-pause` as above. `postman.json` `logins` keeps the reset
   times; the log's START line names `main` or `fallback`, `read-usage.sh` skips fallback events, and fallback logs
   show `[fallback-token]` in place of the value. The weekly auditor waits while main is limited.
+  Claude Code 2.1.358 keeps `CLAUDE_CODE_OAUTH_TOKEN` out of its tool subprocesses by itself; a root builder can still
+  read it in `/proc` or in the file. `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` is not set: without `bubblewrap` Claude does
+  not start, and with `bubblewrap` and `socat` its sandbox failed under WSL and ran no command.
 - `fresh-fix-round` `start-builder.ps1 -Round 1`, `2` or `3` starts a new session (no `--continue`). The prompt names
   the issue; `round-context.py` adds on stdin the open PR, the verdict comments by trusted bots since the last builder
   push (if none, the newest earlier ones; for Moonlight also owner comments) and `git diff` of the last builder
@@ -186,7 +192,8 @@ Preconditions:
 - **Lead rotation.** `uv run pytest -q tests/test_functional_postman_lead_rotate.py`: 7.9M sends nothing, 8.1M sends
   one `ROTATE`, the next run none. On the PC, `wsl -d Ubuntu-24.04 python3 scripts/agents/lead-session-tokens.py`
   prints the current Lead chat's total.
-- **Fallback login.** `uv run pytest -q tests/test_functional_builder_fallback_login.py` (pwsh required, fake token only).
+- **Fallback login.** `uv run pytest -q tests/test_functional_builder_fallback_login.py
+  tests/test_functional_fallback_followup_522.py` (pwsh required, fake token only).
 - **Fresh fix rounds.** `uv run pytest -q tests/test_functional_builder_continue.py` (pwsh required).
 - **Round reason and reruns.** `uv run pytest -q tests/test_escalation_policy.py -k "round or rerun"`.
 - **Moonlight builders.** `uv run pytest -q tests/test_moonlight_builder_launch.py tests/test_moonlight_builder_postman.py`.
