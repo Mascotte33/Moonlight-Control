@@ -1,15 +1,18 @@
 import re
 import secrets
+import signal
 import socket
 import subprocess
 import sys
 from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import own_port
 import pytest
+import test_functional_own_port_cleanup_508 as cleanup
 from hub_fake_agent import fake_agent
 from hub_push_kit import start_hub
 from test_agent_end_to_end import start_agent
@@ -144,6 +147,23 @@ def test_a_server_that_never_listens_is_stopped(tmp_path, monkeypatch):
         with pytest.raises(AssertionError, match="never listened"):
             own_port.start_on_own_port(launch, tmp_path / "server.log")
         assert started[0].returncode is not None
+
+
+@pytest.mark.parametrize(
+    "case, extra",
+    [
+        (cleanup.test_the_missing_proc_table_of_windows_stops_the_started_server, ()),
+        (cleanup.test_a_real_interrupt_during_the_check_stops_the_started_server, ()),
+        (cleanup.test_a_pytest_outcome_in_the_check_stops_the_started_server, (pytest.fail,)),
+        (cleanup.test_a_pytest_outcome_in_the_check_stops_the_started_server, (pytest.skip,)),
+        (cleanup.test_every_retried_server_is_stopped_before_the_next_one_starts, ()),
+    ],
+)
+def test_cleanup_cases_pass_without_sigkill(tmp_path, monkeypatch, case, extra):
+    names = ("SIGINT", "default_int_handler", "raise_signal", "signal")
+    windows = SimpleNamespace(**{name: getattr(signal, name) for name in names})
+    monkeypatch.setattr(cleanup, "signal", windows)
+    case(tmp_path, monkeypatch, *extra)
 
 
 def test_panel_tests_skip_before_starting_a_server_without_owner_proof(
