@@ -89,7 +89,8 @@ def test_page_only_reads_from_the_agent_through_a_whole_walk(dashboard_stack, br
     finally:
         bot.send_signal(signal.SIGCONT)
     expect_level(page, "LIVE")
-    page.evaluate("socket.close()")
+    with page.expect_websocket(timeout=LIVE_S):
+        page.evaluate("socket.close()")
     expect_level(page, "LIVE")
     dashboard_stack.procs[1].kill()
     dashboard_stack.procs[1].wait(5)

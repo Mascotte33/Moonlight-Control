@@ -100,6 +100,8 @@ def path_filter(tmp_path: Path, changed: str, base: str | None = None) -> str:
         "verify/scripts/mlc-verify",
         "src/mlc/observability/teardown.py",
         "tests/test_observability_stack_verify.py",
+        "scripts/observability/render-alertmanager.py",
+        ".github/workflows/ci.yml",
     ],
 )
 def test_path_filter_starts_the_stack_for_a_stack_change(tmp_path: Path, changed: str) -> None:
@@ -142,6 +144,36 @@ def test_ci_runs_the_real_docker_tests_only_when_the_stack_changed() -> None:
     assert tests["env"]["MLC_VERIFY_RUN_ID"] == cleanup["env"]["MLC_VERIFY_RUN_ID"]
     for case in ("crash", "unset", "cancel"):
         assert f"-{case}" in cleanup["run"]
+
+
+@pytest.mark.parametrize("failing", [None, 1, 4])
+def test_cleanup_tries_every_project_and_reports_a_failed_one(
+    tmp_path: Path, failing: int | None
+) -> None:
+    calls = tmp_path / "calls"
+    calls.touch()
+    stub = tmp_path / "docker"
+    stub.write_text(f'#!/bin/sh\necho "$3" >> {calls}\n[ "$(wc -l < {calls})" != "{failing}" ]\n')
+    stub.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "MLC_VERIFY_RUN_ID": "7-1",
+    }
+    done = subprocess.run(  # noqa: S603
+        ["bash", "-e", "-c", stack_job()["steps"][-1]["run"]],  # noqa: S607
+        env=env,
+    )
+    assert calls.read_text().split() == [
+        f"mlc-obs-verify-7-1{case}" for case in ("", "-crash", "-unset", "-cancel")
+    ]
+    assert done.returncode == (0 if failing is None else 1)
+
+
+def test_the_job_limit_leaves_room_beyond_the_step_limits() -> None:
+    job = stack_job()
+    limits = sum(step.get("timeout-minutes", 0) for step in job["steps"])
+    assert job["timeout-minutes"] >= limits + 5
 
 
 def test_override_moves_published_ports_to_free_loopback_ports() -> None:

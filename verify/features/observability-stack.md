@@ -30,11 +30,13 @@ under `/run/secrets/`.
   unpinned image, a literal password or token, a secret file not taken from an env var, or an admin flag.
   CI's `observability-compose` job runs `docker compose config` with `.env.example` in a pinned `docker:cli`
   container; the python job runs the test.
-- `obs-ci-real-up`: when a PR changes `infra/observability/`, `verify/scripts/mlc-verify` or
-  `src/mlc/observability/`, the same job also runs `mlc-verify observability ci` (throwaway secrets, project
+- `obs-ci-real-up`: when a PR changes `infra/observability/`, `verify/scripts/mlc-verify`,
+  `src/mlc/observability/`, `scripts/observability/render-alertmanager.py` or `.github/workflows/ci.yml`, the same job also runs `mlc-verify observability ci` (throwaway secrets, project
   `mlc-obs-verify-<run id>-<attempt>`, free 127.0.0.1 ports, no hub socket so no alert leaves the stack), then
   the real-Docker tests in `tests/test_observability_stack_verify.py` with `MLC_DOCKER_TESTS=1` (a change to that
-  file starts them too), and removes every project in an `always()` step. Other PRs only get `config -q`; a plain
+  file starts them too), and removes every project in an `always()` step (one failed
+  `down` does not skip the rest, and still fails the step). Step limits are 3 (verify), 2 (browser) and 5
+  minutes (tests), under a 15 minute job limit. Other PRs only get `config -q`; a plain
   pytest run skips the real-Docker tests. On failure the last 100 log lines
   per container are printed in the job log, with the generated secrets replaced by `[redacted]`.
 
