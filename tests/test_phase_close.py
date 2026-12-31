@@ -12,7 +12,7 @@ SCRIPT = ROOT / "scripts" / "ci" / "phase-close.py"
 WORKFLOW = ROOT / ".github" / "workflows" / "phase-close.yml"
 REPO = "Mascotte33/Moonlight-Control"
 FAKE_GH = """#!{python}
-import json, sys
+import json, os, sys
 from pathlib import Path
 
 data = Path({data!r})
@@ -44,6 +44,8 @@ elif args[:2] == ["pr", "create"] and not (data / "no-prs").exists():
     print("https://example.test/pull/77")
 else:
     sys.stderr.buffer.write(b"GraphQL: not permitted to create pull requests \\xff\\n")
+    for name in ("GH_TOKEN", "GITHUB_TOKEN"):
+        sys.stderr.write("%s=%s\\n" % (name, os.environ.get(name, "")))
     sys.exit(1)
 """
 
@@ -477,17 +479,22 @@ def test_failed_pr_step_queues_a_builder_with_the_manual_checklist(tmp_path, fai
     kept = git(tmp_path / "origin.git", "branch", "--list", "claude/*").split()
     assert kept == (["claude/issue-902"] if failure == "no-prs" else [])
     assert len(lines(tmp_path / "comments.jsonl")) == (failure == "no-prs")
+    assert ("`claude/issue-902` is pushed" in edit[-1]) == (failure == "no-prs")
 
 
+@pytest.mark.parametrize("variable", ["GH_TOKEN", "GITHUB_TOKEN"])
 def test_failed_pr_create_shows_stderr_keeps_the_branch_and_comments_the_command(
-    tmp_path, capfd, monkeypatch
+    tmp_path, capfd, monkeypatch, variable
 ):
-    monkeypatch.setenv("GH_TOKEN", "ghs_secretsecret")
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setenv(variable, "ghs_secretsecret")
     (tmp_path / "no-prs").touch()
     with pytest.raises(subprocess.CalledProcessError):
         close_with_pr(tmp_path)
     log = "".join(capfd.readouterr())
     assert "gh pr create failed: GraphQL: not permitted to create pull requests" in log
+    assert f"{variable}=***" in log
     assert "ghs_secretsecret" not in log
     origin = tmp_path / "origin.git"
     assert "| Phase 5 | 1 |" in git(origin, "show", "claude/issue-902:README.md")
@@ -531,6 +538,8 @@ def test_failed_comment_still_queues_a_builder_and_fails_the_run(tmp_path, capfd
     assert "gh issue comment failed: GraphQL" in log
     [edit] = lines(tmp_path / "edited.jsonl")
     assert edit[1:3] == ["--add-label", "agent-ready"]
+    assert "`claude/issue-902` is pushed" in edit[-1]
+    assert "## Acceptance criteria" in edit[-1]
 
 
 READY = ROOT / "scripts" / "agents" / "ready-close-out.ps1"

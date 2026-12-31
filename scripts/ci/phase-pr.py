@@ -1,3 +1,4 @@
+import contextlib
 import importlib.util
 import json
 import shlex
@@ -54,11 +55,13 @@ def open_pr(root, repo, number, issue, phases, rows, closes, gh):
     args += ["--label", "phase-close", "--body", body]
     try:
         return gh(*args).strip()
-    except subprocess.CalledProcessError:
+    except subprocess.CalledProcessError as error:
         note = (
             f"`gh pr create` failed, see the workflow run log. Branch `{branch}` is pushed and "
             "already holds the generated report files: do not regenerate or overwrite it. "
             f"Open the PR by hand:\n\n```\n{shlex.join(['gh', *args])}\n```\n"
         )
-        gh("issue", "comment", str(issue), "--repo", repo, "--body", note)
+        error.kept_branch = note
+        with contextlib.suppress(subprocess.CalledProcessError):
+            gh("issue", "comment", str(issue), "--repo", repo, "--body", note)
         raise
