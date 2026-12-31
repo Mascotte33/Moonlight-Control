@@ -14,7 +14,7 @@ read-only and is never changeable here.
   only, never in `localStorage`, cookies, the URL or the console. The field has no `name` and the CSP
   sets `form-action 'none'`, so a submit without JS cannot put it in a URL. "Forget token" clears it.
 - `dashboard-wrong-token`: a token the agent refuses (401 on `/state`) shows "Wrong token: the agent
-  refused it." and is not stored.
+  refused it." and is not stored. A saved token stays (see `dashboard-reconnect`).
 - `dashboard-stream`: after `/state` succeeds the page opens `/ws/state` and shows the bot status.
 - `dashboard-state-view`: the board shows the agent status, bot state, uptime (`h:mm:ss`), `live_mode`
   and version from the WS stream (first frame from `/state`).
@@ -31,7 +31,10 @@ read-only and is never changeable here.
   the token and shows "Wrong token"), then the WS. "Forget token" stops the retries.
   A page loaded with a saved token while the agent does not answer (network down, error answer) keeps the token,
   says "Agent does not answer. Trying again with the saved token." and retries the same way, so E-STOP still has
-  its token when the network is back. Only a 401 or "Forget token" clears a saved token there.
+  its token when the network is back. The login form is shown meanwhile ("Forget token" is not). A login from it
+  that fails (agent unreachable, error answer, or a 401 for another token) names the reason, keeps the saved token
+  and goes on trying with it. In that state only a 401 for the saved token itself clears it; a login that succeeds
+  replaces it. Test: `tests/e2e/test_dashboard_login_while_retrying.py`.
 - `dashboard-estop`: a red E-STOP button in a bar fixed to the top of every page state (before
   login, logged in, after "Forget token") and every screen size. One click, no confirm dialog, sends
   `POST /command {"cmd":"estop"}` with the token. It does not use the WebSocket or the shown state, so

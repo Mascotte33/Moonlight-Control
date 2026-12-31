@@ -4,7 +4,9 @@ function fleetFeed({ render, refused }) {
   const TIMEOUT_MS = 8000;
   const PAUSE_MS = 2000;
   const TOKEN_SCRIPT_RETRY_MS = 1000;
+  const TOKEN_SCRIPT_TRIES = 10;
   let generation = 0;
+  let unjudged = 0;
   let view = { rows: [], askedAt: null, receivedAt: null, problem: null };
 
   const show = () => render(view, Date.now());
@@ -21,11 +23,17 @@ function fleetFeed({ render, refused }) {
     });
     if (mine !== generation) return;
     if (reply.status === 401 && tokenScriptLost()) {
-      view = { ...view, problem: "the app is still loading its token" };
+      unjudged += 1;
+      const gone = unjudged > TOKEN_SCRIPT_TRIES;
+      view = {
+        ...view,
+        problem: gone ? "the app could not load its token, reload the page" : "the app is still loading its token",
+      };
       show();
-      again(mine, TOKEN_SCRIPT_RETRY_MS);
+      again(mine, gone ? PAUSE_MS : TOKEN_SCRIPT_RETRY_MS);
       return;
     }
+    unjudged = 0;
     if (reply.status === 401 && phoneToken.present() && phoneToken.stored() !== sent) {
       poll(mine);
       return;

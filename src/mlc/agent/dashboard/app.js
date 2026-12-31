@@ -4,6 +4,7 @@ const TOKEN_KEY = "mlc.token";
 const WS_PROTOCOL = "mlc.bearer";
 const TICK_MS = 250;
 const RETRY_MS = 1000;
+const REFUSED = "Wrong token: the agent refused it.";
 const REASONS = { agent: "agent unreachable", bot: "bot down", age: "no new state", "": "" };
 
 const el = (id) => document.getElementById(id);
@@ -67,8 +68,8 @@ function reset() {
   return session;
 }
 
-function later(token, mine) {
-  if (el("board").hidden) showError("Agent does not answer. Trying again with the saved token.");
+function later(token, mine, text = "Agent does not answer.") {
+  if (el("board").hidden) showError(`${text} Trying again with the saved token.`);
   retry = setTimeout(() => connect(token, mine, true), RETRY_MS);
 }
 
@@ -95,6 +96,12 @@ function forget(text) {
   if (text) showError(text);
 }
 
+function loginFailed(text, mine) {
+  const kept = sessionStorage.getItem(TOKEN_KEY);
+  if (kept) later(kept, mine, text);
+  else forget(text);
+}
+
 async function connect(token, mine, retrying) {
   let reply;
   let payload;
@@ -104,17 +111,18 @@ async function connect(token, mine, retrying) {
   } catch {
     if (mine !== session) return;
     if (retrying) later(token, mine);
-    else forget("Agent unreachable.");
+    else loginFailed("Agent unreachable.", mine);
     return;
   }
   if (mine !== session) return;
   if (reply.status === 401) {
-    forget("Wrong token: the agent refused it.");
+    if (token === sessionStorage.getItem(TOKEN_KEY)) forget(REFUSED);
+    else loginFailed(REFUSED, mine);
     return;
   }
   if (!reply.ok) {
     if (retrying) later(token, mine);
-    else forget(`Agent error ${reply.status}.`);
+    else loginFailed(`Agent error ${reply.status}.`, mine);
     return;
   }
   sessionStorage.setItem(TOKEN_KEY, token);
