@@ -188,9 +188,9 @@ Preconditions:
   event with other numbers (0.79, 0.80, each window, unreadable values, a hang) and checks that a skipped retry ends in `INFRA`.
   By hand: `GITHUB_OUTPUT=/dev/stdout CLAUDE_CODE_OAUTH_TOKEN=bogus python3 -I scripts/ci/fallback-usage.py` prints `allowed=false`.
 - **Reviewer test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k reviewer_prompts` pins both prompts.
-- **Parallel suite.** CI's two `python-tests` jobs each run `uv run pytest -q -n auto --dist worksteal` (pytest-xdist) on their half of
-  the tests, picked by `MLC_TEST_SHARD` (`1/2`, `2/2`) in `tests/conftest.py`; the required `python` check passes only when both
-  halves succeed. Plain `uv run pytest -q` stays serial and runs everything. The passed and skipped counts of the halves add up to
+- **Parallel suite.** CI's three `python-tests` jobs each run `uv run pytest -q -n auto --dist worksteal` (pytest-xdist) on their third of
+  the tests, picked by `MLC_TEST_SHARD` (`1/3`, `2/3`, `3/3`) in `tests/conftest.py`; the required `python` check passes only when all
+  three succeed. Plain `uv run pytest -q` stays serial and runs everything. The passed and skipped counts of the three add up to
   it; `uv run pytest -q tests/test_ci_parallel_pytest.py tests/test_ci_test_shards.py` pins the wiring.
 - **Builder suite.** The builder stop hook (`scripts/hooks/stop-check.sh`) and the rebase-round prompt of
   `start-builder.ps1` run the `uv run` commands of CI's `python-tests` jobs; the hook only adds `-k "not udevadm_verify"`

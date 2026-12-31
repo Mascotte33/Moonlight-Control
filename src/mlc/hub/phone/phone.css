@@ -65,6 +65,7 @@ body.fleet { padding: calc(0.75rem + env(safe-area-inset-top)) var(--right) 0 va
 .worker { padding: calc(0.75rem + env(safe-area-inset-top)) var(--right) calc(var(--bar, 11rem) + 1rem) var(--left); }
 .worker button { border: 0; color: inherit; cursor: pointer; }
 .worker :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.worker #estop:focus-visible, .worker #estop-retry:focus-visible { outline-color: var(--ink); }
 .worker header { display: flex; justify-content: space-between; margin-bottom: 1.25rem; }
 .worker .round { display: grid; place-items: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0; border-radius: 22px; background: var(--panel); color: var(--ink); }
 

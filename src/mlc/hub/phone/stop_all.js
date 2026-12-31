@@ -6,13 +6,62 @@
   // A browser allows six connections to one host and the fleet poll uses one, so a long list waits in line.
   const AT_ONCE = 5;
   const ACTIVE = ["starting", "running"];
+  const KEY = "mlc.stop-all";
+  const UNANSWERED = { state: "failed", text: "NOT CONFIRMED, the page was left before the answer" };
   const node = (id) => document.getElementById(id);
   let names = null;
   let problem = null;
   let waiting = false;
+  let lost = false;
+  let restored = false;
+  let unsaved = false;
+  let leaving = false;
+  let tappedAt = null;
   let results = new Map();
 
   const named = (state) => [...results.keys()].filter((name) => results.get(name).state === state);
+  const clockGap = () => Date.now() - performance.now();
+  const since = () => (restored ? `. Tapped ${new Date(tappedAt).toLocaleString()}, before this page was opened` : "");
+
+  function remember() {
+    const open = waiting || lost || named("stopped").length < results.size;
+    const rows = [...results].map(([name, { state, text, at }]) => ({ name, state, text, at: at + clockGap() }));
+    try {
+      if (open) localStorage.setItem(KEY, JSON.stringify({ tappedAt, unsent: waiting || lost, rows }));
+      else localStorage.removeItem(KEY);
+      unsaved = false;
+    } catch {
+      unsaved = true;
+    }
+  }
+
+  function remembered() {
+    try {
+      const { tappedAt: at, unsent, rows } = JSON.parse(localStorage.getItem(KEY));
+      const usable = Number.isFinite(at) && Array.isArray(rows) && rows.every((row) => typeof row?.name === "string");
+      return usable ? { at, unsent: unsent === true, rows } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function resultFrom({ state, text, at }) {
+    if (state === "stopped" && Number.isFinite(at)) return { state, text: "stopped", at: at - clockGap() };
+    if (["failed", "active", "unsent"].includes(state) && typeof text === "string") return { state, text };
+    return UNANSWERED;
+  }
+
+  function restore() {
+    const record = remembered();
+    waiting = false;
+    lost = Boolean(record?.unsent);
+    restored = Boolean(record);
+    tappedAt = record ? record.at : null;
+    results = new Map((record?.rows ?? []).map((row) => [row.name, resultFrom(row)]));
+    holdPictures(false);
+    if (lost || results.size) paint();
+    else report("idle", "");
+  }
 
   function report(outcome, text) {
     const failed = named("failed");
@@ -27,15 +76,24 @@
       line.textContent = `${name}: ${results.get(name).text}`;
       return line;
     }));
+    remember();
   }
 
   function paint() {
+    if (waiting) {
+      reportWaiting();
+      return;
+    }
+    if (lost) {
+      report("failed", `STOP ALL FAILED: it was not sent, the page was left too early. Tap Stop all again${since()}`);
+      return;
+    }
     const failed = named("failed").length;
     const sending = named("sending").length;
     const stopped = `${named("stopped").length} of ${results.size} stopped`;
-    if (failed) report("failed", `STOP ALL FAILED for ${failed}: ${stopped}${sending ? `, waiting for ${sending}` : ""}`);
+    if (failed) report("failed", `STOP ALL FAILED for ${failed}: ${stopped}${sending ? `, waiting for ${sending}` : ""}${since()}`);
     else if (sending) report("sending", `Stop all sent: ${stopped}, waiting for ${sending}`);
-    else if (named("stopped").length < results.size) report("failed", `NOT ALL STOPPED: ${stopped}. Tap Stop all to stop every worker`);
+    else if (named("stopped").length < results.size) report("failed", `NOT ALL STOPPED: ${stopped}. Tap Stop all to stop every worker${since()}`);
     else report("confirmed", `All stopped at ${new Date().toLocaleTimeString()}`);
   }
 
@@ -57,7 +115,7 @@
       read: (r) => r.json().catch(() => null),
     });
     if (mine !== results) return;
-    results.set(name, outcomeOf(reply));
+    results.set(name, leaving && reply.error ? UNANSWERED : outcomeOf(reply));
     if (!named("sending").length) holdPictures(false);
     paint();
   }
@@ -72,11 +130,14 @@
     const timeoutMs = TIMEOUT_MS * Math.ceil(named("sending").length / AT_ONCE);
     idle.forEach((name) => stop(name, timeoutMs, results));
     holdPictures(true);
+    restored = false;
+    tappedAt = Date.now();
     paint();
   }
 
   function sendToAll() {
     waiting = false;
+    lost = false;
     for (const name of results.keys()) if (!names.includes(name) && results.get(name).state !== "sending") results.delete(name);
     if (names.length) send(names);
     else report("failed", "STOP ALL FAILED: the hub has no workers, nothing was sent");
@@ -93,6 +154,9 @@
       return;
     }
     waiting = true;
+    lost = false;
+    restored = false;
+    tappedAt = Date.now();
     reportWaiting();
   }
 
@@ -130,20 +194,28 @@
 
   function close() {
     const open = ["failed", "active", "unsent", "sending"].flatMap(named);
-    const lost = waiting ? "STOP ALL FAILED: it was not sent." : "";
+    const unsent = waiting || lost ? "STOP ALL FAILED: it was not sent." : "";
     const unsure = open.length ? `STOP ALL not confirmed for: ${open.join(", ")}.` : "";
     names = null;
     problem = null;
     waiting = false;
+    lost = false;
     results = new Map();
     holdPictures(false);
     report("idle", "");
-    return lost || unsure;
+    return [unsent, unsure].filter(Boolean).join(" ");
   }
 
   node("stop-all").addEventListener("click", tap);
   node("stop-retry").addEventListener("click", () => send(named("failed")));
   node("stop-all").disabled = false;
-  report("idle", "");
+  restore();
+  window.addEventListener("pagehide", () => {
+    leaving = true;
+  });
+  window.addEventListener("pageshow", (event) => {
+    leaving = false;
+    if (event.persisted && !waiting && !unsaved) restore();
+  });
   window.stopAll = { update, close };
 })();

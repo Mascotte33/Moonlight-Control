@@ -40,6 +40,12 @@ def test_ci_shards_together_run_every_test_once():
     assert sorted(sum(parts, [])) == sorted(_collect(None))
 
 
+def test_a_slow_runner_has_room_to_finish_its_shard():
+    job = _jobs()["python-tests"]
+    assert len(job["strategy"]["matrix"]["shard"]) >= 3
+    assert job["timeout-minutes"] >= 15
+
+
 @pytest.mark.parametrize("result", ["success", "failure", "cancelled", "skipped", ""])
 def test_required_python_check_passes_only_when_every_shard_succeeded(result):
     gate = _jobs()["python"]

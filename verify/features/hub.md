@@ -21,6 +21,7 @@ pause, stop and E-STOP to the agent of one worker, which sends them to the bot's
 - `hub-command` takes `POST /api/worker/command?worker=<name>` with `{"cmd": "pause"|"stop"|"estop"}` only;
   anything else (`resume`, `live_mode`, extra fields) is 422, an unknown worker 404. An agent that does not answer
   in time is 504, one that refuses the connection 502.
+  A page reload can cancel a request before the hub gets it, so the phone app shows a stop with no answer as not confirmed.
 - `hub-logs` and `hub-screenshot` read `GET /api/worker/logs?worker=&lines=1..200` and
   `GET /api/worker/screenshot?worker=` from the agent, never cached.
 - `hub-bind` binds 127.0.0.1 only; `MLC_HUB_BIND=0.0.0.0` or a Tailscale IP stops it at start.
