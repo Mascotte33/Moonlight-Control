@@ -520,7 +520,19 @@ def hil(evidence: str, live: str = "false", agent: str = "") -> None:
     print(f"exit={result.returncode}\n{result.stdout}{result.stderr}evidence: {out}")
 
 
-def hil_busy(evidence: str) -> None:
+def hil_desktop(folder: Path, locked: str) -> str:
+    folder.mkdir(exist_ok=True)
+    (folder / "systemctl").write_text("#!/bin/sh\necho inactive\n")
+    (folder / "loginctl").write_text('#!/bin/sh\n[ "$1" = list-sessions ] && echo "1 1000 bot seat0" && exit 0\n'
+                                     f"echo Type=x11\necho LockedHint={locked}\n")
+    for name in ("systemctl", "loginctl"):
+        (folder / name).chmod(0o755)
+    return f"{folder}{os.pathsep}{os.environ['PATH']}"
+
+
+def hil_busy(evidence: str, locked: str = "no") -> None:
+    if locked not in ("no", "yes"):
+        sys.exit(USAGE)
     m = meta()
     out = EVIDENCE / m["run_id"] / evidence
     out.mkdir(parents=True, exist_ok=True)
@@ -531,7 +543,8 @@ def hil_busy(evidence: str) -> None:
         tty = holder.stdout.readline().strip()
         result = subprocess.run(  # noqa: S603 - fixed argv, no shell
             ["uv", "run", "--quiet", "mlc-hil-smoke", "--port", tty, "--out", str(out), "--agent", f"http://127.0.0.1:{m['port']}"],
-            cwd=REPO, env={**os.environ, "MLC_LIVE_MODE": "false", "MLC_TOKEN": token(m)}, capture_output=True, text=True, check=False,
+            cwd=REPO, env={**os.environ, "MLC_LIVE_MODE": "false", "MLC_TOKEN": token(m),
+                            "PATH": hil_desktop(run_dir() / "hil-desktop", locked)}, capture_output=True, text=True, check=False,
         )
         received = holder.communicate("done\n", timeout=10)[0].strip()
     finally:
@@ -539,7 +552,8 @@ def hil_busy(evidence: str) -> None:
     text = f"exit={result.returncode}\n{result.stdout}{result.stderr}bytes received on the port: {received}\n"
     (out / "console.txt").write_text(text)
     print(f"{text}evidence: {out}")
-    sys.exit(0 if result.returncode == 3 and received == "b''" else 1)
+    wanted = 1 if locked == "yes" else 3
+    sys.exit(0 if result.returncode == wanted and received == "b''" else 1)
 
 
 def ansible(evidence: str) -> None:
@@ -1411,7 +1425,7 @@ mlc-verify cmd <command> <name>    send a command.v1 to the bot, save evidence
 mlc-verify serial <name> <line>... talk to a fresh firmware emulator, save transcript
 mlc-verify contract <name>         run mlc-contract-check against this run's bot, save evidence
 mlc-verify hil <name> [live] [agent] run mlc-hil-smoke on a fresh emulator against this run's agent
-mlc-verify hil-busy <name>          run mlc-hil-smoke on a port another process holds; no byte may arrive
+mlc-verify hil-busy <name> [locked] run mlc-hil-smoke on a port another process holds; no byte may arrive; locked=yes also locks the stub desktop
 mlc-verify ansible <name>         converge the base role twice in a Mint-like container, verify
 mlc-verify bot-service <name>     install the bot user unit in a systemd container; stop, crash, watchdog each release
 mlc-verify bot-release <name>     install pinned releases from a local bare repo in a systemd container; stop releases, relink, prune
@@ -1452,7 +1466,7 @@ def main(argv: list[str]) -> None:
         "serial": lambda: serial(rest[1:], rest[0]),
         "contract": lambda: contract(rest[0]),
         "hil": lambda: hil(*rest[:3]),
-        "hil-busy": lambda: hil_busy(rest[0]),
+        "hil-busy": lambda: hil_busy(*rest[:2]),
         "ansible": lambda: ansible(rest[0]),
         "bot-service": lambda: container_check("check_bot_service_in_container.py", rest[0]),
         "bot-release": lambda: container_check("check_bot_release_in_container.py", rest[0]),

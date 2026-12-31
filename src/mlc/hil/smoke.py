@@ -7,7 +7,13 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from mlc.hil.firmware_smoke import run_firmware_smoke
-from mlc.hil.port_usage import is_pty, own_open_counted, port_free
+from mlc.hil.port_usage import (
+    is_pty,
+    only_own_open,
+    own_open_counted,
+    own_open_released,
+    port_free,
+)
 from mlc.hil.preflight import live_mode_off, modemmanager_off, port_present, screen_unlocked
 from mlc.hil.serial_line import SerialLine
 from mlc.hil.sigterm import sigterm_raises
@@ -32,6 +38,18 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
+def probe_own_open(port: str, timeout_s: float) -> dict:
+    usage = port_free(port)
+    if not usage["ok"]:
+        return usage
+    with SerialLine(port, timeout_s):
+        counted = own_open_counted(port)
+    if not counted["ok"]:
+        return counted
+    released = own_open_released(port)
+    return counted if released["ok"] else released
+
+
 def run(args: argparse.Namespace) -> dict:
     if urlparse(args.agent).hostname not in LOOPBACK:
         raise SystemExit(f"mlc-hil-smoke: agent must be on 127.0.0.1, got {args.agent}")
@@ -42,12 +60,14 @@ def run(args: argparse.Namespace) -> dict:
     not_tested = None
     if checks[0]["ok"] and checks[1]["ok"]:
         emulator = args.skip_session_checks and is_pty(args.port)
-        usage = None if emulator else port_free(args.port)
-        if usage is None or usage["ok"]:
-            with sigterm_raises(), SerialLine(args.port, args.timeout) as line:
-                usage = None if emulator else own_open_counted(args.port)
-                if usage is None or usage["ok"]:
-                    transcript = run_firmware_smoke(line.exchange)
+        with sigterm_raises():
+            usage = None if emulator else probe_own_open(args.port, args.timeout)
+            if usage is None or usage["ok"]:
+                with SerialLine(args.port, args.timeout) as line:
+                    if usage is not None:
+                        usage = only_own_open(args.port, usage["use_count"])
+                    if usage is None or usage["ok"]:
+                        transcript = run_firmware_smoke(line.exchange)
         if usage is not None:
             checks.append(usage)
             not_tested = usage["reason"]
@@ -77,7 +97,8 @@ def main(argv: list[str] | None = None) -> None:
     print(f"released: {report['released']}  evidence: {args.out / 'hil-smoke.json'}")
     if report["not_tested"]:
         print(f"not tested: {report['not_tested']}")
-        sys.exit(EXIT_NOT_TESTED)
+        if all(c["ok"] or c.get("reason") for c in report["checks"]):
+            sys.exit(EXIT_NOT_TESTED)
     sys.exit(0 if report["ok"] else 1)
 
 
