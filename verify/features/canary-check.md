@@ -13,7 +13,9 @@ bot, and waits for the resolve and the RESOLVED send. `live_mode` stays false an
   the inventory, and the `.env` file must exist.
 - `canary-check-listeners`: `ss -ltn` must show 9090, 9093 and 3000, each on 127.0.0.1 or a Tailscale IP only.
 - `canary-check-alert`: before the stop `/health` and `/state` must pass and no bot-down alert may be firing for
-  the canary, else the check fails without stopping the bot. Then `MlcBotStale`, `MlcNoBot` or `MlcBotStopped`
+  the canary, else the check fails without stopping the bot. It also fails without stopping the bot when a bot-down
+  alert fired for the canary in the last 360 s (`ALERTS` history), because its RESOLVED send may still be held by
+  the 5 min group interval and would pass for the new FIRING send; run it again later. Then `MlcBotStale`, `MlcNoBot` or `MlcBotStopped`
   fires for the canary's `worker` label within 180 s (a clean stop of the bot raises `MlcBotStale`), and
   Alertmanager's `alertmanager_notifications_total{integration="webhook"}` rises with no rise in
   `alertmanager_notifications_failed_total`. The resolve and the RESOLVED send follow. Each send is waited for up to
@@ -46,8 +48,8 @@ Rollback: `docker compose -f infra/observability/compose.yml down`.
 
 - `uv run pytest -q tests/test_canary_check.py` drives every step with a fake canary: full pass, live-mode refusal
   before any action, wildcard and LAN listeners, a kept state file raising `MlcBotStale`, a send held by the group
-  interval, an already stale canary or an already firing alert, an alert that never
-  fires, a failed phone send, Ctrl-C after the stop, failed stop and restart.
+  interval, an already stale canary, an already firing or just resolved alert, a bad Prometheus answer, an alert
+  that never fires, a failed phone send, Ctrl-C after the stop, failed stop and restart.
 
 ## Gotchas
 

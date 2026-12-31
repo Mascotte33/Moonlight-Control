@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import urllib.parse
 import urllib.request
 from typing import Any
 
@@ -26,6 +27,15 @@ class PrometheusApi:
             for a in self._get("/api/v1/alerts")["alerts"]
             if a["labels"].get("host") == host and a["state"] == state
         }
+
+    def recent_alerts(self, host: str, window_s: float) -> set[str]:
+        selector = f'ALERTS{{alertstate="firing",host={json.dumps(host)}}}'
+        query = urllib.parse.urlencode({"query": f"count_over_time({selector}[{window_s:.0f}s])"})
+        data = self._get(f"/api/v1/query?{query}")
+        try:
+            return {series["metric"]["alertname"] for series in data["result"]}
+        except TypeError as exc:
+            raise ValueError(f"unexpected Prometheus query answer: {exc}") from None
 
     def target_up(self, instance: str) -> bool:
         targets = self._get("/api/v1/targets?state=active")["activeTargets"]

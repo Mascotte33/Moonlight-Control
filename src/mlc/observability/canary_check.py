@@ -33,6 +33,7 @@ TARGET_UP_S = 90.0
 FIRE_S = 180.0
 GROUP_INTERVAL_S = 300.0
 SEND_S = GROUP_INTERVAL_S + 120.0
+RECENT_S = GROUP_INTERVAL_S + 60.0
 BOT_BACK_S = 120.0
 RESOLVE_S = 180.0
 RESOLVED_SEND_S = 420.0
@@ -185,6 +186,13 @@ class CanaryCheck:
         if firing:
             names = ", ".join(sorted(firing))
             raise CheckFailed(f"{names} already firing for {worker} before the stop")
+        recent = self.m.prometheus.recent_alerts(worker, RECENT_S) & BOT_DOWN_ALERTS
+        if recent:
+            names = ", ".join(sorted(recent))
+            raise CheckFailed(
+                f"{names} fired for {worker} in the last {RECENT_S:g} s and its RESOLVED send "
+                "may still be pending; run the check again later"
+            )
 
     def real_alert(self, worker: str) -> None:
         self._require_healthy_bot(worker)

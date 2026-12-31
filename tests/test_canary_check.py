@@ -2,21 +2,29 @@ from __future__ import annotations
 
 import argparse
 import subprocess
+import threading
 import time
+from collections.abc import Callable
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import yaml
 from fastapi.testclient import TestClient
+from own_port import serving
 
 from mlc.agent.app import STALE_AFTER_S, create_app
 from mlc.deploy.ansible_run import START_BOT, STOP_BOT
+from mlc.deploy.checks import failed_check
 from mlc.deploy.hosts import Host
 from mlc.observability import canary_check
 from mlc.observability.canary_check import Machine, Report, check
 from mlc.observability.errors import FaultSimError
 from mlc.observability.listeners import listener_problems
 from mlc.observability.notifications import PhoneSends, phone_sends
+from mlc.observability.prometheus_api import PrometheusApi
 from mlc.sim.fake_bot import FakeBot, write_state_file
 
 CANARY = Host("canary", "100.64.0.10", 8787)
@@ -72,6 +80,10 @@ class Canary:
         assert host == WORKER
         return {"MlcBotStale"} if self.fires and not self.running and state == "firing" else set()
 
+    def recent_alerts(self, host: str, window_s: float) -> set[str]:
+        assert host == WORKER
+        return set()
+
     def target_up(self, instance: str) -> bool:
         return instance == "100.64.0.10:8787"
 
@@ -103,7 +115,10 @@ def machine(c: Canary) -> Machine:
 
 
 def go(
-    c: Canary, tmp_path, skip_fault_sim: bool = False, failure: str | None = None
+    c: Canary,
+    tmp_path,
+    skip_fault_sim: bool = False,
+    agent_failure: Callable[[Host, str], str | None] | None = None,
 ) -> tuple[int, Report]:
     env = tmp_path / ".env"
     env.write_text("MLC_OBS_RETENTION=30d\n")
@@ -112,8 +127,8 @@ def go(
     report = Report(out)
     args = argparse.Namespace(env_file=env, skip_fault_sim=skip_fault_sim)
     m = machine(c)
-    if failure:
-        m.agent_failure = lambda host, token: failure
+    if agent_failure:
+        m.agent_failure = agent_failure
     return check(args, m, CANARY, report), report
 
 
@@ -217,11 +232,147 @@ def route_seconds(value: str) -> int:
 def test_already_stale_canary_fails_without_stopping_the_bot(tmp_path):
     canary = KeptStateCanary(tmp_path / "state.json")
     canary.write_state(age_s=STALE_AFTER_S + 60)
-    m_failure = "state: status is 'stale', not fresh"
-    code, report = go(canary, tmp_path, skip_fault_sim=True, failure=m_failure)
+    with serving(create_app(canary.state_file, token="t")) as port:  # noqa: S106 - test token
+        probed = Host("canary", "127.0.0.1", port)
+        code, report = go(
+            canary,
+            tmp_path,
+            skip_fault_sim=True,
+            agent_failure=lambda host, token: failed_check(probed, token),
+        )
     assert code == 1
-    assert any(m_failure in line for line in report.lines), report.lines
+    assert any("status is 'stale'" in line for line in report.lines), report.lines
     assert not any(c.startswith(("stop", "start")) for c in canary.calls)
+
+
+def recent_window(seconds_since_firing: float):
+    def recent_alerts(host: str, window_s: float) -> set[str]:
+        return {"MlcBotStale"} if seconds_since_firing <= window_s else set()
+
+    return recent_alerts
+
+
+@pytest.mark.parametrize("alert", ["MlcBotStale", "MlcNoBot", "MlcBotStopped"])
+def test_bot_down_alert_resolved_just_before_fails_without_stopping(canary, tmp_path, alert):
+    canary.recent_alerts = lambda host, window_s: {alert}
+    code, report = go(canary, tmp_path, skip_fault_sim=True)
+    assert code == 1
+    assert any(f"{alert} fired for {WORKER}" in line for line in report.lines), report.lines
+    assert not any(c.startswith(("stop", "start")) for c in canary.calls)
+
+
+@pytest.mark.parametrize(("ago_s", "code"), [(1, 1), (300, 1), (330, 1), (600, 0)])
+def test_recent_window_covers_the_group_interval(canary, tmp_path, ago_s, code):
+    canary.recent_alerts = recent_window(ago_s)
+    got, report = go(canary, tmp_path, skip_fault_sim=True)
+    assert got == code, report.lines
+
+
+def test_unrelated_recent_alert_does_not_block_the_stop(canary, tmp_path):
+    canary.recent_alerts = lambda host, window_s: {"MlcBotInvalid"}
+    code, report = go(canary, tmp_path, skip_fault_sim=True)
+    assert code == 0, report.lines
+
+
+@contextmanager
+def prometheus_answering(
+    body: bytes,
+    status: int = 200,
+    seen: list[str] | None = None,
+    hang: threading.Event | None = None,
+):
+    class Stub(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if seen is not None:
+                seen.append(self.path)
+            if hang is not None:
+                hang.wait(30)
+                return
+            self.send_response(status)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Stub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield PrometheusApi(server.server_port)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+RESOLVED_ALERT_HISTORY = (
+    b'{"status":"success","data":{"resultType":"vector","result":[{"metric":{'
+    b'"alertname":"MlcBotStopped","alertstate":"firing","host":"fault-sim",'
+    b'"instance":"127.0.0.1:42387","job":"mlc-agent","severity":"warning",'
+    b'"state":"stopped","worker":"fault-sim"},"value":[1798672990.401,"1"]}]}}'
+)
+
+
+def test_real_prometheus_history_of_a_resolved_alert_blocks_the_stop(canary, tmp_path):
+    seen: list[str] = []
+    with prometheus_answering(RESOLVED_ALERT_HISTORY, seen=seen) as api:
+        canary.recent_alerts = api.recent_alerts
+        code, report = go(canary, tmp_path, skip_fault_sim=True)
+    assert code == 1
+    assert any("MlcBotStopped fired for" in line for line in report.lines), report.lines
+    assert not any(c.startswith(("stop", "start")) for c in canary.calls)
+    assert parse_qs(urlsplit(seen[0]).query)["query"] == [
+        'count_over_time(ALERTS{alertstate="firing",host="worker-example"}[360s])'
+    ]
+
+
+@pytest.mark.parametrize(
+    ("body", "status", "reason"),
+    [
+        (b"not json", 200, "Expecting value"),
+        (b"{}", 200, "'data'"),
+        (b'{"data": null}', 200, "unexpected Prometheus query answer"),
+        (b'{"data": {}}', 200, "'result'"),
+        (b'{"data": {"result": null}}', 200, "unexpected Prometheus query answer"),
+        (b'{"data": {"result": [7]}}', 200, "unexpected Prometheus query answer"),
+        (b'{"data": {"result": [{}]}}', 200, "'metric'"),
+        (b'{"data": {"result": [{"metric": {}}]}}', 200, "'alertname'"),
+        (b'{"status": "error"}', 400, "HTTP Error 400"),
+    ],
+)
+def test_bad_prometheus_history_answer_fails_without_stopping(
+    canary, tmp_path, body, status, reason
+):
+    with prometheus_answering(body, status) as api:
+        canary.recent_alerts = api.recent_alerts
+        code, report = go(canary, tmp_path, skip_fault_sim=True)
+    assert code == 1
+    assert any(x.startswith("FAIL check") and reason in x for x in report.lines), report.lines
+    assert not any(c.startswith(("stop", "start")) for c in canary.calls)
+
+
+def test_hung_prometheus_history_query_fails_without_stopping(canary, tmp_path):
+    release = threading.Event()
+    with prometheus_answering(b"{}", hang=release) as api:
+        canary.recent_alerts = api.recent_alerts
+        try:
+            code, report = go(canary, tmp_path, skip_fault_sim=True)
+        finally:
+            release.set()
+    assert code == 1
+    assert "FAIL check: timed out" in report.lines
+    assert not any(c.startswith(("stop", "start")) for c in canary.calls)
+
+
+def test_bot_down_alert_listed_after_other_alerts_blocks_the_stop(canary, tmp_path):
+    body = (
+        b'{"data": {"result": [{"metric": {"alertname": "MlcBotInvalid"}},'
+        b' {"metric": {"alertname": "MlcNoBot"}}]}}'
+    )
+    with prometheus_answering(body) as api:
+        canary.recent_alerts = api.recent_alerts
+        code, report = go(canary, tmp_path, skip_fault_sim=True)
+    assert code == 1
+    assert any("MlcNoBot fired for" in line for line in report.lines), report.lines
 
 
 @pytest.mark.parametrize("alert", ["MlcBotStale", "MlcNoBot", "MlcBotStopped"])
