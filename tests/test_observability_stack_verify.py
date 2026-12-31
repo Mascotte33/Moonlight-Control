@@ -167,7 +167,7 @@ def test_cleanup_tries_every_project_and_reports_a_failed_one(
     assert calls.read_text().split() == [
         f"mlc-obs-verify-7-1{case}" for case in ("", "-crash", "-unset", "-cancel")
     ]
-    assert (done.returncode == 0) is (failing is None)
+    assert done.returncode == (0 if failing is None else 1)
 
 
 def test_the_job_limit_leaves_room_beyond_the_step_limits() -> None:
