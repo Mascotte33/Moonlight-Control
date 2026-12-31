@@ -158,4 +158,6 @@ Preconditions:
 - CI installs Playwright chromium before the suite in every job that runs `tests/`.
 - Browser tests run Chromium without netlink (`tests/e2e/no_netlink.py`, wraps the Playwright driver), so an
   interface added or removed on the host cannot abort a page load with `net::ERR_NETWORK_CHANGED`.
+  `tests/e2e/test_network_changes.py` scans every browser process for a netlink socket: a process that cannot be
+  read fails the test, unless it has exited (gone, or state `Z` or `X`).
   `mlc-verify` browsers run unfiltered; rerun a drive that reports that error.
