@@ -45,7 +45,8 @@ pause, stop and E-STOP to the agent of one worker, which sends them to the bot's
   Stop both in one command: a socket left listening starts the service again on the next alert, and systemd refuses
   to start the socket while its service is running.
 - An unexpected error while polling a worker shows it as `unreachable` and logs a warning with the traceback
-  (`journalctl -u mlc-hub.service`).
+  (`journalctl -u mlc-hub.service`), with the agent token replaced by `[agent token]`. The same failure of that worker
+  (same exception type, raised by the same lines) is not logged again until a poll of it succeeds; `GET /api/fleet` keeps showing it.
 - `curl -s -H "Authorization: Bearer $(cat <token file>)" 127.0.0.1:8788/api/fleet`.
 - The phone app reaches it through `tailscale serve`; the hub itself never listens on Tailscale.
 

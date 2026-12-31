@@ -1,7 +1,9 @@
 import asyncio
 import time
 from contextlib import contextmanager
+from urllib.parse import quote
 
+import httpx
 import pytest
 from hub_fake_agent import fake_agent
 from own_port import closed_port
@@ -142,7 +144,94 @@ def test_unexpected_error_is_logged_and_hides_nobody(monkeypatch, caplog):
     assert "worker w0: poll failed with RuntimeError" in caplog.text
     assert "Traceback (most recent call last)" in caplog.text
     assert 'raise RuntimeError("boom")' in caplog.text
-    assert AGENT_TOKEN not in caplog.text
+
+
+@pytest.mark.parametrize("token", [AGENT_TOKEN, "a/b+c%'\\" + "d" * 32])
+@pytest.mark.parametrize(
+    "form",
+    [
+        str,
+        repr,
+        lambda header: quote(header, safe=""),
+        lambda header: quote(header, safe="").replace("%2F", "%2f").replace("%5C", "%5c"),
+    ],
+    ids=["plain", "repr", "percent", "percent-mixed-case"],
+)
+def test_error_text_that_holds_the_agent_token_is_logged_without_it(
+    monkeypatch, caplog, token, form
+):
+    raised = []
+
+    async def send(self, request, **kwargs):
+        raised.append(form(request.headers["Authorization"]))
+        raise RuntimeError(f"cannot send {raised[-1]}")
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    poller = FleetPoller([Worker("w0", "http://127.0.0.1:1")], token)
+    row = asyncio.run(poller.fleet())[0]
+    assert row["error"] == "RuntimeError"
+    assert any(token[-32:] in text for text in raised)
+    assert "RuntimeError: cannot send " in caplog.text
+    assert "[agent token]" in caplog.text
+    assert token[-32:] not in caplog.text
+
+
+def failing_reads(monkeypatch, failures):
+    real = FleetPoller.read
+
+    async def read(self, client, worker):
+        failure = failures.get(worker.name)
+        if failure == "type":
+            raise TypeError("bad kind")
+        if failure == "place":
+            raise RuntimeError("another place")
+        if failure:
+            raise RuntimeError(f"boom {time.monotonic_ns()}")
+        return await real(self, client, worker)
+
+    monkeypatch.setattr(FleetPoller, "read", read)
+
+
+def polls(poller, times=1):
+    for _ in range(times):
+        rows = asyncio.run(poller.fleet())
+    return [row["status"] for row in rows]
+
+
+def test_repeating_failure_is_logged_once_per_worker(monkeypatch, caplog):
+    failing_reads(monkeypatch, {"w1": "boom", "w2": "boom"})
+    with fake_agent() as (url, _):
+        poller = FleetPoller([Worker(f"w{i}", url) for i in range(3)], AGENT_TOKEN)
+        assert polls(poller, 5) == ["ok", "unreachable", "unreachable"]
+    assert caplog.text.count("worker w1: poll failed with RuntimeError") == 1
+    assert caplog.text.count("worker w2: poll failed with RuntimeError") == 1
+    assert caplog.text.count("Traceback (most recent call last)") == 2
+
+
+def test_a_different_failure_is_logged_and_alternating_ones_do_not_repeat(monkeypatch, caplog):
+    failures = {}
+    failing_reads(monkeypatch, failures)
+    poller = FleetPoller([Worker("w0", "http://127.0.0.1:1")], AGENT_TOKEN)
+    for failure in ("boom", "type", "place", "boom", "type", "place"):
+        failures["w0"] = failure
+        assert polls(poller) == ["unreachable"]
+    assert caplog.text.count("Traceback (most recent call last)") == 3
+    assert caplog.text.count("RuntimeError: boom") == 1
+    assert caplog.text.count("TypeError: bad kind") == 1
+    assert caplog.text.count("RuntimeError: another place") == 1
+
+
+def test_the_same_failure_after_a_good_poll_is_logged_again(monkeypatch, caplog):
+    failures = {"w0": "boom"}
+    failing_reads(monkeypatch, failures)
+    with fake_agent() as (url, _):
+        poller = FleetPoller([Worker("w0", url)], AGENT_TOKEN)
+        assert polls(poller, 2) == ["unreachable"]
+        failures.clear()
+        assert polls(poller) == ["ok"]
+        failures["w0"] = "boom"
+        assert polls(poller, 2) == ["unreachable"]
+    assert caplog.text.count("worker w0: poll failed with RuntimeError") == 2
 
 
 def test_malformed_url_does_not_hide_the_last_worker():
@@ -166,3 +255,11 @@ def test_bad_agent_timeouts_are_refused(value):
 
 def test_agent_timeout_accepts_a_positive_number():
     assert agent_timeout("2.5") == 2.5
+
+
+def test_a_real_agent_reply_that_keeps_breaking_the_hub_is_logged_once(caplog):
+    with fake_agent(raw=b"[" * 200_000) as (url, seen):
+        poller = FleetPoller([Worker("w0", url)], AGENT_TOKEN)
+        assert polls(poller, 4) == ["unreachable"]
+    assert len(seen) == 8
+    assert caplog.text.count("worker w0: poll failed with RecursionError") == 1

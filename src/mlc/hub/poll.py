@@ -1,18 +1,17 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import math
 import time
 from collections.abc import Callable
 
 import httpx
 
+from mlc.hub.poll_errors import PollErrorLog
 from mlc.hub.targets import Worker
 
 DEFAULT_TIMEOUT_S = 2.0
 MAX_TIMEOUT_S = 30.0
-log = logging.getLogger(__name__)
 
 
 def agent_timeout(value: str) -> float:
@@ -93,6 +92,7 @@ class FleetPoller:
         self.clock = clock
         self.auth = {"Authorization": f"Bearer {agent_token}"}
         self.last_ok: dict[str, float] = {}
+        self.errors = PollErrorLog(agent_token)
 
     async def fetch(self, client: httpx.AsyncClient, worker: Worker, path: str) -> object:
         reply = await client.get(f"{worker.url}{path}", headers=self.auth)
@@ -131,11 +131,10 @@ class FleetPoller:
         except InvalidReply as exc:
             return self.row(worker, "unreachable", str(exc), EMPTY)
         except Exception as exc:  # noqa: BLE001 - one bad agent must never hide the other workers
-            log.warning(
-                "worker %s: poll failed with %s", worker.name, type(exc).__name__, exc_info=True
-            )
+            self.errors.failed(worker.name, exc)
             return self.row(worker, "unreachable", type(exc).__name__, EMPTY)
         self.last_ok[worker.name] = self.clock()
+        self.errors.recovered(worker.name)
         return self.row(worker, "ok", None, data)
 
     async def fleet(self) -> list[dict]:
