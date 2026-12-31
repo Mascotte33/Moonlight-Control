@@ -147,7 +147,16 @@ def test_unexpected_error_is_logged_and_hides_nobody(monkeypatch, caplog):
 
 
 @pytest.mark.parametrize("token", [AGENT_TOKEN, "a/b+c%'\\" + "d" * 32])
-@pytest.mark.parametrize("form", [str, repr, lambda header: quote(header, safe="")])
+@pytest.mark.parametrize(
+    "form",
+    [
+        str,
+        repr,
+        lambda header: quote(header, safe=""),
+        lambda header: quote(header, safe="").replace("%2F", "%2f").replace("%5C", "%5c"),
+    ],
+    ids=["plain", "repr", "percent", "percent-mixed-case"],
+)
 def test_error_text_that_holds_the_agent_token_is_logged_without_it(
     monkeypatch, caplog, token, form
 ):

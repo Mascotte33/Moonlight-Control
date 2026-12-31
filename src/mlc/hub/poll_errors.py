@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import traceback
 from urllib.parse import quote
 
@@ -14,10 +15,15 @@ def failure_of(exc: BaseException) -> Failure:
     return type(exc), frozenset((frame.f_code.co_filename, line) for frame, line in frames)
 
 
+def masking_pattern(secret: str) -> re.Pattern[str]:
+    forms = {secret, repr(secret)[1:-1], quote(secret, safe="")}
+    longest_first = sorted(map(re.escape, forms), key=len, reverse=True)
+    return re.compile(re.sub("%[0-9A-F]{2}", r"(?i:\g<0>)", "|".join(longest_first)))
+
+
 class PollErrorLog:
     def __init__(self, secret: str) -> None:
-        forms = {secret, repr(secret)[1:-1], quote(secret, safe="")}
-        self.secret_forms = sorted(forms, key=len, reverse=True)
+        self.secret = masking_pattern(secret)
         self.logged: dict[str, set[Failure]] = {}
 
     def failed(self, worker: str, exc: BaseException) -> None:
@@ -27,8 +33,7 @@ class PollErrorLog:
             return
         logged.add(failure)
         cause = "".join(traceback.format_exception(exc)).rstrip()
-        for form in self.secret_forms:
-            cause = cause.replace(form, "[agent token]")
+        cause = self.secret.sub("[agent token]", cause)
         log.warning("worker %s: poll failed with %s\n%s", worker, type(exc).__name__, cause)
 
     def recovered(self, worker: str) -> None:
