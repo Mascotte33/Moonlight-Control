@@ -13,7 +13,8 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   cancel each other.
 - `ci-chromium-deps` the `python-tests` and `ansible` jobs run `scripts/ci/chromium-deps.sh` as its own step
   (`timeout-minutes: 7`). It installs nothing when Chromium's system packages are present (pending upgrades do
-  not count). Otherwise it needs passwordless sudo and waits for a `flock` on `/var/lib/dpkg`, so jobs on one
+  not count). A first check cut off after 20 s on a loaded runner is run once more with up to 60 s, inside the
+  same budget, before anything else is asked for. Otherwise it needs passwordless sudo and waits for a `flock` on `/var/lib/dpkg`, so jobs on one
   machine install one at a time; a job that waited checks again and passes without installing if the other job
   did the work. It then tries `playwright install-deps chromium` up to 3 times, 90 s each, with a pause of up to
   15 s between tries. All of it, the wait included, fits in 390 s, so the script ends before the step limit and
