@@ -71,3 +71,39 @@ def test_a_second_run_adds_nothing_in_every_review_layout(monkeypatch, start, he
     text = f"{start}{FIRST}\n{LOWER['sub-point']}"
     [issue] = run(monkeypatch, text)
     assert run(monkeypatch, text, [body_of(issue)], head) == []
+
+
+FIXED = "2 (lock): fixed."
+REMARK = "**Still open:** the worker ignores estop."
+
+
+@pytest.mark.parametrize("start", LAYOUTS.values(), ids=LAYOUTS)
+def test_a_tab_indented_line_after_a_blank_line_is_filed_and_checked(monkeypatch, start):
+    [issue] = run(monkeypatch, f"{start}{FIRST}\n\n\tKeys stay held after estop.")
+    assert "Keys stay held after estop." in body_of(issue)
+    assert labels_of(issue) == ["agent-ready", "safety-critical"]
+
+
+@pytest.mark.parametrize("start", LAYOUTS.values(), ids=LAYOUTS)
+def test_an_open_remark_below_a_fix_report_is_filed_once(monkeypatch, start):
+    text = f"{start}{FIXED}\n\n{REMARK}"
+    [issue] = run(monkeypatch, text)
+    assert REMARK in body_of(issue)
+    assert labels_of(issue) == ["agent-ready", "safety-critical"]
+    assert run(monkeypatch, text, [body_of(issue)], "f" * 40) == []
+
+
+@pytest.mark.parametrize("start", LAYOUTS.values(), ids=LAYOUTS)
+@pytest.mark.parametrize("below", ["", "\n\n**Checked**\n- estop still releases every key"])
+def test_a_fix_report_with_nothing_open_files_nothing(monkeypatch, start, below):
+    assert run(monkeypatch, f"{start}{FIXED}{below}") == []
+
+
+@pytest.mark.parametrize("start", LAYOUTS.values(), ids=LAYOUTS)
+@pytest.mark.parametrize(
+    "header", ["**BLOCKING**", "BLOCKING:", "**Blocking**", "**Blocking:**", "### Blocking"]
+)
+def test_a_blocking_section_is_not_filed_with_the_finding_above(monkeypatch, start, header):
+    [issue] = run(monkeypatch, f"{start}{FIRST}\n\n{header}\n1. Keys stay held after estop.")
+    assert "Keys stay held" not in body_of(issue)
+    assert labels_of(issue) == ["agent-ready"]
