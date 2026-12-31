@@ -13,6 +13,7 @@ never sends game input and has no `live_mode` switch and no resume.
 - `phone-token` asks for the hub token once and keeps it on the phone; a wrong one shows an error and is not
   kept; "Forget token" removes it, also from other open tabs. A refusal (401) of an old token never removes a newer
   one saved in another tab: the page asks again with the saved token, and E-STOP and "Stop all" use it too.
+  A page that comes back to the screen loads the saved token at once, before its next poll.
 - `phone-fleet` is the "Workers" screen in look A: one card per worker with the game picture, the state tag on
   the picture, the name, how old the state is and `live_mode` in words. A stale or unreachable one is never
   shown as running. A tap on a card opens that worker. "Forget token" is below the last card.
@@ -92,6 +93,7 @@ Preconditions:
   `uv run pytest -q tests/e2e/test_phone_stop_all.py`.
 - **HTTPS, stop, pause, stale, hub gone, early E-STOP tap, each E-STOP script missing.** `uv run pytest -q tests/e2e/test_phone_app.py`.
 
+- **E-STOP and Stop all right after the page returns with an old token.** `uv run pytest -q tests/e2e/test_phone_token_return.py`.
 - **One app version per page load, with a slow or failing file and an update.**
   `uv run pytest -q tests/e2e/test_phone_sw_snapshot.py`.
 - **E-STOP comes back after a dropped script, taps sent once.** `uv run pytest -q tests/e2e/test_estop_script_recovery.py`.

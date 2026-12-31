@@ -24,3 +24,6 @@ phoneToken.load();
 window.addEventListener("storage", (event) => {
   if (event.key === phoneToken.KEY || event.key === null) phoneToken.load();
 });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) phoneToken.load();
+});
