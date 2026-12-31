@@ -32,6 +32,8 @@ recorded = load_sibling("metrics-backfill").recorded
 
 CATCH_UP_DAYS = 14
 GH_TIMEOUT_S = 120
+LOOKUP_ERRORS = (subprocess.CalledProcessError, subprocess.TimeoutExpired)
+GONE = ("HTTP 404", "HTTP 410")
 
 BLOCKING_HEADER = re.compile(r"^\s*(?:#+\s*)?\**BLOCKING\b")
 INLINE_ITEM = re.compile(
@@ -54,27 +56,35 @@ def gh(path: str) -> list:
     return json.loads(out.stdout)
 
 
-def fetch_issue(repo: str, number: int | None) -> dict | None:
+def is_gone(error: Exception) -> bool:
+    if not isinstance(error, subprocess.CalledProcessError):
+        return False
+    return any(status in (error.stderr or "") for status in GONE)
+
+
+def fetch_issue(repo: str, number: int | None, tolerated: tuple) -> dict | None:
     if not number:
         return None
     try:
         return gh(f"repos/{repo}/issues/{number}")[0]
-    except subprocess.CalledProcessError:
+    except LOOKUP_ERRORS as error:
+        if not (isinstance(error, tolerated) or is_gone(error)):
+            raise
         return None
 
 
-def fetch_commits(repo: str, pr: str) -> list | None:
+def fetch_commits(repo: str, pr: str, tolerated: tuple) -> list | None:
     try:
         return flatten(gh(f"repos/{repo}/pulls/{pr}/commits"))
-    except subprocess.CalledProcessError:
+    except tolerated:
         return None
 
 
-def fetch_workflow_runs(repo: str, since: str | None) -> list:
+def fetch_workflow_runs(repo: str, since: str | None, tolerated: tuple) -> list:
     query = "event=workflow_run" + (f"&created=%3E%3D{since}" if since else "")
     try:
         runs = flatten(gh(f"repos/{repo}/actions/runs?{query}"), "workflow_runs")
-    except subprocess.CalledProcessError:
+    except tolerated:
         return []
     return [r for r in runs if r.get("event") == "workflow_run"]
 
@@ -175,14 +185,16 @@ def read_tokens(path: str | None) -> list:
     return costs.read_token_rows(text)
 
 
-def build_row(repo: str, pr: str, token_rows: list, later: tuple) -> dict:
+def build_row(
+    repo: str, pr: str, token_rows: list, later: tuple, tolerated: tuple = LOOKUP_ERRORS
+) -> dict:
     info = gh(f"repos/{repo}/pulls/{pr}")[0]
     runs = flatten(gh(f"repos/{repo}/actions/runs?branch={info['head']['ref']}"), "workflow_runs")
-    runs += fetch_workflow_runs(repo, info.get("created_at"))
+    runs += fetch_workflow_runs(repo, info.get("created_at"), tolerated)
     comments = flatten(gh(f"repos/{repo}/issues/{pr}/comments"))
     number = link.issue_number(info)
-    issue = fetch_issue(repo, number)
-    commits = fetch_commits(repo, pr)
+    issue = fetch_issue(repo, number, tolerated)
+    commits = fetch_commits(repo, pr, tolerated)
     return summarize(info, runs, comments, issue, token_rows, commits, later)
 
 
@@ -202,7 +214,7 @@ def missing(metrics_path: str, tokens_path: str, current: str) -> None:
         if pr in have:
             continue
         try:
-            print(json.dumps(build_row(repo, str(pr), token_rows, later)), flush=True)
+            print(json.dumps(build_row(repo, str(pr), token_rows, later, tolerated=())), flush=True)
         except Exception as error:  # noqa: BLE001 one unreadable PR must not hide the others
             print(f"::warning::no metrics row for PR #{pr}: {error!r}", file=sys.stderr)
 

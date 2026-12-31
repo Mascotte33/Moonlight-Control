@@ -29,8 +29,13 @@ jobs:
           fi
       - run: python3 scripts/ci/pr-metrics.py "${{ github.event.pull_request.number }}" /tmp/tokens.jsonl > /tmp/row.json
       - run: |
-          python3 scripts/ci/pr-metrics.py --missing /tmp/metrics.jsonl /tmp/tokens.jsonl "${{ github.event.pull_request.number }}" > /tmp/missing.jsonl \
-            || echo "::warning::could not add all missing metrics rows"
+          if git show-ref --quiet refs/remotes/origin/agent-data; then
+            python3 scripts/ci/pr-metrics.py --missing /tmp/metrics.jsonl /tmp/tokens.jsonl "${{ github.event.pull_request.number }}" > /tmp/missing.jsonl \
+              || echo "::warning::could not add all missing metrics rows"
+          else
+            : > /tmp/missing.jsonl
+            echo "::warning::origin/agent-data is absent, skipping the catch-up of missing metrics rows"
+          fi
       - run: |
           cp scripts/ci/metrics-backfill.py scripts/ci/phase.py scripts/ci/agent-costs.py /tmp/
           add_rows() {
