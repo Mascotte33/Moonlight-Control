@@ -5,6 +5,7 @@ from e2e.test_dashboard_estop import released, wait_released
 from e2e.test_phone_app import (  # noqa: F401 - pytest fixtures
     WAIT_MS,
     WITHOUT_SW,
+    a_picture,
     count_posts,
     open_list,
     phone_hub,
@@ -25,7 +26,7 @@ from e2e.test_phone_stop_all import (  # noqa: F401 - pytest fixtures
     status,
     worker_in,
 )
-from playwright.sync_api import expect
+from playwright.sync_api import expect, sync_playwright
 
 HANGING = 12
 NOT_CONFIRMED = "NOT CONFIRMED, the page was left before the answer"
@@ -228,3 +229,88 @@ def test_the_last_line_scrolls_clear_of_a_bar_whose_padding_grew(phone_hub, phon
         }""",
         timeout=3000,
     )
+
+
+@WITHOUT_SW
+def test_a_reply_that_arrives_while_leaving_keeps_its_own_meaning(phone_hub, phone_page):  # noqa: F811
+    names = ["fine", "broken", "refused", "cut"]
+    open_list(phone_page, phone_hub, [worker_row(name, bot_state="stopped") for name in names])
+    held = {}
+    answer_commands(phone_page, lambda route: held.update({worker_in(route): route}))
+    phone_page.tap("#stop-all")
+    expect(lines(phone_page, "sending")).to_have_count(len(names))
+    phone_page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))")
+    held["fine"].fulfill(json={"ok": True})
+    held["broken"].fulfill(status=502, json={})
+    held["refused"].fulfill(json={"ok": False})
+    held["cut"].abort()
+    expect(lines(phone_page, "sending")).to_have_count(0)
+    expect(lines(phone_page, "stopped")).to_have_text(["fine: stopped"])
+    assert sorted(lines(phone_page, "failed").all_inner_texts()) == [
+        "broken: FAILED (502)",
+        f"cut: {NOT_CONFIRMED}",
+        "refused: FAILED, refused by the bot",
+    ]
+    expect(status(phone_page)).to_contain_text("STOP ALL FAILED for 3: 1 of 4 stopped")
+
+
+@pytest.fixture
+def caching_page():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            channel="chromium",
+            args=["--ignore-certificate-errors"],
+            ignore_default_args=["--disable-back-forward-cache"],
+        )
+        page = browser.new_context(has_touch=True, service_workers="block").new_page()
+        try:
+            yield page
+        finally:
+            browser.close()
+
+
+def leave_and_come_back(page, phone):
+    page.evaluate(
+        """() => addEventListener("pageshow", (event) => {
+          document.body.dataset.kept = event.persisted;
+        })"""
+    )
+    page.goto(f"{phone.url}/app/worker.html?worker=a")
+    expect(page.locator("#estop-status")).to_have_text("Ready")
+    page.evaluate("setTimeout(() => history.back())")
+    expect(page.locator("body")).to_have_attribute("data-kept", "true", timeout=WAIT_MS)
+
+
+def test_a_waiting_stop_is_sent_after_a_real_return_to_the_kept_page(phone_hub, caching_page):  # noqa: F811
+    page = caching_page
+    back = []
+    page.route("**/api/fleet", lambda route: route.continue_() if back else None)
+    log_in(page, phone_hub)
+    page.tap("#stop-all")
+    expect(status(page)).to_contain_text("not sent yet")
+    before = len(released(phone_hub.bots))
+    leave_and_come_back(page, phone_hub)
+    expect(status(page)).to_contain_text("not sent yet")
+    assert len(released(phone_hub.bots)) == before
+    back.append(True)
+    expect(lines(page, "stopped")).to_have_count(1, timeout=2 * WAIT_MS)
+    wait_released(phone_hub.bots, before + 1)
+
+
+def test_a_cut_off_stop_is_not_confirmed_after_a_real_return_to_the_kept_page(
+    phone_hub,  # noqa: F811
+    caching_page,
+):
+    page = caching_page
+    log_in(page, phone_hub)
+    expect(page.locator("#fleet .card")).to_have_count(2, timeout=WAIT_MS)
+    answer_commands(page, lambda route: None)
+    page.tap("#stop-all")
+    expect(lines(page, "sending")).to_have_count(2)
+    posts = count_posts(page)
+    leave_and_come_back(page, phone_hub)
+    expect_outcome(page, "failed")
+    expect(lines(page, "failed")).to_have_count(2)
+    for text in lines(page, "failed").all_inner_texts():
+        assert text.endswith(f": {NOT_CONFIRMED}")
+    assert posts == []
