@@ -107,7 +107,8 @@ def test_board_outage_and_recovery(env):
     assert kept["columns"][0]["items"][0]["title"] == "Zażółć 1"
     assert kept["columns"][0]["items"][1]["agents"] == []
     assert re.fullmatch(
-        r"gh api graphql exit code 1, showing the last good board from \d\d:\d\d", kept["error"]
+        r"gh api graphql exit code 1, showing the last good board from \d{4}-\d\d-\d\d \d\d:\d\d",
+        kept["error"],
     )
 
     (stub / "board.json").write_text(json.dumps([page([9], False)]))

@@ -375,7 +375,8 @@ function renderBoard(board) {
   const BD_GLYPH = { working: "▶", waiting: "…", ok: "✓", fail: "✕" };
   const BD_WORD = { working: "working", waiting: "waiting", ok: "ok", fail: "failed" };
   const columns = (board && Array.isArray(board.columns)) ? board.columns : [];
-  document.getElementById("bd-error").textContent = board && board.error ? (columns.length ? "Board not refreshed: " : "Board unavailable: ") + board.error : "";
+  const prefix = !columns.length ? "Board unavailable: " : board.error === "board is incomplete, more pages exist" ? "Board shown in part: " : "Board not refreshed: ";
+  document.getElementById("bd-error").textContent = board && board.error ? prefix + board.error : "";
   const wrap = document.getElementById("bd-cols");
   wrap.replaceChildren();
   wrap.style.setProperty("--cols", String(Math.max(columns.length, 1)));

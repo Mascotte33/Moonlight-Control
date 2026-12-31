@@ -297,7 +297,7 @@ if ($board.error -and -not $board.columns) {
         $last = (Get-Content (Join-Path $state "status.json") -Raw -Encoding utf8 -ErrorAction Stop | ConvertFrom-Json).board
         if ($last.columns) {
             $age = ""
-            if ($last.read_at) { try { $age = " from " + ([DateTimeOffset]$last.read_at).ToLocalTime().ToString("HH':'mm") } catch { Write-Verbose "bad read_at: $_" } }
+            if ($last.read_at) { try { $age = " from " + ([DateTimeOffset]$last.read_at).ToLocalTime().ToString("yyyy-MM-dd HH':'mm", [Globalization.CultureInfo]::InvariantCulture) } catch { Write-Verbose "bad read_at: $_" } }
             $board = [pscustomobject]@{ columns = @($last.columns); error = "$($board.error), showing the last good board$age"; read_at = $last.read_at }
         }
     }

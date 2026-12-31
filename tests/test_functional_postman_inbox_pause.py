@@ -209,7 +209,8 @@ def test_wait_inbox_ignores_a_pause_that_already_ended(stack):
     assert out.stdout.split() == ["now"]
 
 
-def test_wait_inbox_drops_a_heartbeat_when_a_pause_starts_during_the_read(stack):
+@pytest.mark.parametrize("delay", [0, 11], ids=["quick", "slow-runner"])
+def test_wait_inbox_drops_a_heartbeat_when_a_pause_starts_during_the_read(stack, delay):
     _, _, _, data, scripts, state, env = stack
     (data / "agent-ready.json").write_text('[{"number": 1, "labels": []}]')
     paused = json.dumps({"pausedUntil": int(time.time()) + 3600})
@@ -218,10 +219,19 @@ def test_wait_inbox_drops_a_heartbeat_when_a_pause_starts_during_the_read(stack)
     body = gh.read_text()
     marker = f'echo x >> "{data}/queue-polls.txt"; '
     assert marker in body
-    gh.write_text(body.replace(marker, f'{marker}cp "{data}/pause.json" "{state}/postman.json"; '))
-    with pytest.raises(subprocess.TimeoutExpired) as e:
-        subprocess.run(  # noqa: S603 - fixed argv
-            wait_inbox_argv(scripts, state), env=env, capture_output=True, timeout=10
-        )
-    assert (data / "queue-polls.txt").read_text().split() == ["x"]
-    assert b"HEARTBEAT" not in (e.value.stdout or b"")
+    copy = f'cp "{data}/pause.json" "{state}/postman.json"; '
+    gh.write_text(body.replace(marker, f"sleep {delay}; {copy}{marker}"))
+    polls = data / "queue-polls.txt"
+    with subprocess.Popen(  # noqa: S603 - fixed argv
+        wait_inbox_argv(scripts, state), env=env, stdout=subprocess.PIPE, text=True
+    ) as waiter:
+        deadline = time.time() + 60
+        while time.time() < deadline and waiter.poll() is None and not polls.exists():
+            time.sleep(0.2)
+        assert polls.exists()
+        with pytest.raises(subprocess.TimeoutExpired):
+            waiter.wait(timeout=8)
+        waiter.kill()
+        out, _ = waiter.communicate(timeout=40)
+    assert polls.read_text().split() == ["x"]
+    assert "HEARTBEAT" not in out
