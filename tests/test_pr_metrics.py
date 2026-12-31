@@ -5,6 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).parents[1]
@@ -558,3 +559,61 @@ def test_row_merged_after_phase_5_start_gets_phase_5():
     late = pr_metrics.summarize({**base, "merged_at": "2026-12-11T11:06:25Z"}, [], [])
     early = pr_metrics.summarize({**base, "merged_at": "2026-12-11T11:06:24Z"}, [], [])
     assert (late["phase"], early["phase"]) == (5, 4)
+
+
+HUNG = subprocess.TimeoutExpired("gh", 120, stderr=b"retrying\n")
+REFUSED = subprocess.CalledProcessError(1, "gh", stderr="gh: Server Error (HTTP 502)\n")
+LOOKUPS = ("/issues/3", "/pulls/7/commits", "event=workflow_run")
+
+
+def broken_lookup(lookup, error):
+    info = {**INFO, "body": "Closes #3", "head": {"ref": "x"}}
+
+    def gh(path):
+        if lookup in path:
+            raise error
+        if path.endswith("/pulls/7"):
+            return [info]
+        if path.startswith("search/issues"):
+            return [{"items": [{"number": 7}]}]
+        if "/actions/runs" in path:
+            return [{"workflow_runs": []}]
+        if path.endswith("/issues/3"):
+            return [{"number": 3, "created_at": "2026-11-20T10:00:00Z"}]
+        return [[]]
+
+    return gh
+
+
+def caught_up(tmp_path, monkeypatch, capsys, lookup, error):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(pr_metrics, "gh", broken_lookup(lookup, error))
+    (tmp_path / "metrics.jsonl").write_text("")
+    pr_metrics.missing(str(tmp_path / "metrics.jsonl"), "", "1")
+    return capsys.readouterr()
+
+
+@pytest.mark.parametrize("error", [HUNG, REFUSED])
+@pytest.mark.parametrize("lookup", LOOKUPS)
+def test_a_broken_optional_lookup_keeps_the_merged_prs_row(monkeypatch, capsys, lookup, error):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(pr_metrics, "gh", broken_lookup(lookup, error))
+    pr_metrics.main("7")
+    assert json.loads(capsys.readouterr().out)["pr"] == 7
+
+
+@pytest.mark.parametrize("error", [HUNG, REFUSED])
+@pytest.mark.parametrize("lookup", LOOKUPS)
+def test_catch_up_records_no_partial_row(tmp_path, monkeypatch, capsys, lookup, error):
+    out = caught_up(tmp_path, monkeypatch, capsys, lookup, error)
+    assert out.out == ""
+    assert f"no metrics row for PR #7: {type(error).__name__}" in out.err
+
+
+@pytest.mark.parametrize(
+    "stderr", ["gh: Not Found (HTTP 404)\n", "gh: This issue was deleted (HTTP 410)\n"]
+)
+def test_a_gone_issue_does_not_block_the_catch_up_forever(tmp_path, monkeypatch, capsys, stderr):
+    gone = subprocess.CalledProcessError(1, "gh", stderr=stderr)
+    out = caught_up(tmp_path, monkeypatch, capsys, "/issues/3", gone)
+    assert json.loads(out.out)["pr"] == 7
