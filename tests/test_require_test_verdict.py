@@ -72,6 +72,8 @@ def test_missing_verdict_posts_infra(tmp_path, outcome):
     assert outcome in body
     assert f"tester-fallback-sha: {HEAD}" in body
     assert f"tested-sha: {HEAD}" not in body
+    assert ("the second attempt was not started" in body) is (outcome == "skipped")
+    assert ("the tester finished without a verdict" in body) is (outcome != "skipped")
 
 
 def test_verdict_and_marker_must_be_in_the_same_comment(tmp_path):

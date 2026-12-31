@@ -138,9 +138,11 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
 - `fallback-cap` before the second attempt, the `usage` step of both workflows runs `scripts/ci/fallback-usage.py` (from
   the default branch) with the fallback token in its environment. It sends one minimal request and reads `utilization` of
   `five_hour` and `seven_day` from the last `rate_limit_event`. At 0.8 or more on either, on a rejected login, or when a
-  value cannot be read (no `claude`, timeout, refused token, odd shape) it writes `allowed=false`, shows the warning
+  value cannot be read (timeout, refused token, odd shape) it writes `allowed=false`, shows the warning
   `Fallback login not used` and the retry is skipped: the job ends in `INFRA`, as when both logins are limited. Without
   the fallback secret it sends nothing and writes `allowed=true`, so the main token is used again.
+  When the first attempt failed before the action installed the CLI, the warning says `the claude CLI is not installed`
+  instead of blaming the account. The `INFRA` comment of a skipped retry says `the second attempt was not started`.
 - `verdict-status` every verdict also becomes a commit status on the PR head: context `functional-test`
   (PASS or SKIPPED = `success`, FAIL or INFRA = `failure`, no verdict yet = `pending`) and context `review`
   (APPROVE = `success`, CHANGES-REQUESTED or INFRA = `failure`, none yet = `pending`), with the run as target URL.
@@ -203,7 +205,7 @@ Preconditions:
   With evidence, a criterion it cannot check in the short run means `FUNCTIONAL-TEST: INFRA`, never PASS; a failed check still means FAIL.
   `uv run pytest -q tests/test_ci_token_fallback.py` pins it.
 - **Fallback cap.** `uv run pytest -q tests/test_fallback_usage.py` runs the script against a fake `claude` that prints a real
-  event with other numbers (0.79, 0.80, each window, unreadable values, a hang) and checks that a skipped retry ends in `INFRA`.
+  event with other numbers (0.79, 0.80, each window, unreadable values, a hang, no CLI), pins the request to no tools, settings or MCP and one turn, and checks that a skipped retry ends in `INFRA`.
   By hand: `GITHUB_OUTPUT=/dev/stdout CLAUDE_CODE_OAUTH_TOKEN=bogus python3 -I scripts/ci/fallback-usage.py` prints `allowed=false`.
 - **Reviewer test runs.** `uv run pytest -q tests/test_self_improvement_docs.py -k reviewer_prompts` pins both prompts.
 - **Parallel suite.** CI's three `python-tests` jobs each run `uv run pytest -q -n auto --dist worksteal` (pytest-xdist) on their third of

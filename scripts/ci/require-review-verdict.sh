@@ -19,7 +19,11 @@ if [ "$outcome" = "check" ]; then
   status ""
   exit 0
 fi
-gh pr comment "$pr" --body "REVIEW: INFRA (the reviewer finished twice without a verdict for this head, postman reruns it once; last agent step outcome: $outcome)
+why="the reviewer finished twice without a verdict for this head"
+if [ "$outcome" = "skipped" ]; then
+  why="the first attempt left no verdict for this head and the second attempt was not started"
+fi
+gh pr comment "$pr" --body "REVIEW: INFRA ($why, postman reruns it once; last agent step outcome: $outcome)
 <!-- reviewer-fallback-sha: $head -->" >/dev/null
 echo "posted fallback INFRA for $head"
 status INFRA

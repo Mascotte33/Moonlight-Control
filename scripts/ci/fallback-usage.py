@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 
@@ -66,6 +67,8 @@ def decide(output):
 def main():
     if not os.environ.get(LOGIN):
         allowed, why = True, "no fallback secret is set, the main login is used again"
+    elif not shutil.which("claude"):
+        allowed, why = False, "the claude CLI is not installed, the second account was not checked"
     else:
         try:
             output = ask()

@@ -41,7 +41,11 @@ if [ "$outcome" = "bot-head" ]; then
   status FAIL
   exit 0
 fi
-gh pr comment "$pr" --body "FUNCTIONAL-TEST: INFRA (the tester finished without a verdict for this head, postman reruns it once; agent step outcome: $outcome)
+why="the tester finished without a verdict for this head"
+if [ "$outcome" = "skipped" ]; then
+  why="the first attempt left no verdict for this head and the second attempt was not started"
+fi
+gh pr comment "$pr" --body "FUNCTIONAL-TEST: INFRA ($why, postman reruns it once; agent step outcome: $outcome)
 <!-- tester-fallback-sha: $head -->" >/dev/null
 echo "posted fallback INFRA for $head"
 status INFRA
