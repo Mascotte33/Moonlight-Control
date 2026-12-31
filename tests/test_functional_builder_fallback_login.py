@@ -279,6 +279,8 @@ def test_unreadable_probe_starts_nothing_and_tells_once(stack, probe):
     assert started() == []
     assert len(lines(data, "probes.txt")) == 2
     assert len(having(inbox, "PAUSED")) == 1
+    assert "fallback could not be checked" in having(inbox, "PAUSED")[0]
+    assert "both logins are limited" not in having(inbox, "PAUSED")[0]
 
 
 def test_auditor_waits_while_main_is_limited(stack):

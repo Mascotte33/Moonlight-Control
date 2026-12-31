@@ -9,6 +9,7 @@ $logins.main = $Gate.mainUntil
 if ($logins.fallback -gt $Now) { return }
 $call = & (Join-Path $PSScriptRoot "invoke-wsl.ps1") ((Get-Content (Join-Path $PSScriptRoot "probe-fallback.sh") -Raw).Trim()) $TimeoutSec
 $limit = & (Join-Path $PSScriptRoot "fallback-limit.ps1") -Lines $call.lines -Now $Now
+$logins | Add-Member unread ($limit.state -eq "unknown") -Force
 switch ($limit.state) {
     "refused" {
         & (Join-Path $PSScriptRoot "refuse-token.ps1") -State $State -Token $token -Send $Send
