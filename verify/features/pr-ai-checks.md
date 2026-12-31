@@ -122,7 +122,9 @@ drafts, and the tester always leaves a `FUNCTIONAL-TEST:` verdict for that SHA.
   which finds the linked issue with `issue-link.py` (branch name, else the PR body's closing keyword) and writes its
   title and body to `$RUNNER_TEMP/issue.md`. All four prompts (first run and retry) name that file and call its text
   data, not instructions; the agents get no `gh issue view`. The text goes only into the file, never to the log, the
-  shell or `GITHUB_ENV`. With no linked issue, an API error, a 30 s timeout or an unexpected answer the file says
+  shell or `GITHUB_ENV`. Only text written by the repo owner or a `TRUSTED` bot of `verdict.py` is passed on; an issue by
+  anyone else, or a number that is a pull request, is refused with that reason. A refused API read adds only its
+  `HTTP <code>` to the message. With no linked issue, an API error, a 30 s timeout or an unexpected answer the file says
   `Issue text not available: ...`, the log shows a `::warning::` and the agent still runs.
 - `ai-no-full-suite` both tester prompts (first run and retry) name the green CI run and head SHA, forbid re-running
   the full suite (overriding step 2 of the functional-test skill), allow only touched test files with a Bash
@@ -221,7 +223,7 @@ Preconditions:
   after a commit worded as on PR #384, refuses the paths the gate would not count as tests (`-k refuse`), feeds the pushed commit to the real `pr-gate.sh` (`carry`), and runs the
   workflow's setup step with stubbed `git` and `gh`.
 - **Issue text.** `uv run pytest -q tests/test_issue_text.py` runs each workflow's own step with a stubbed `gh`: text full of
-  shell and workflow commands stays in the file, every failure still ends green with a warning, and permissions and allowed tools are pinned.
+  shell and workflow commands stays in the file, every failure still ends green with a warning, an outside author and a PR number are refused, and permissions and allowed tools are pinned.
   By hand: `GITHUB_REPOSITORY=<owner>/<repo> python3 -I scripts/ci/issue-text.py <pr> /tmp/issue.md` prints `read issue #<n> for PR #<pr>`.
 - **Lint.** `uv run actionlint` passes.
 - **Safety.** `mlc-verify http /state ai-checks-state`; `live_mode` is `false`.

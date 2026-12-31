@@ -42,16 +42,19 @@ def test_issue_is_found_by_the_closing_keyword_and_pr_text_stays_out_of_the_log(
 def test_a_refused_issue_read_names_the_issue_and_hides_the_answer(tmp_path, name):
     refused = (
         'case "$2" in\n*/pulls/533) echo \'{"head": {"ref": "claude/issue-482"}}\';;\n'
-        '*) echo "::error::Resource not accessible by integration" >&2; exit 1;;\nesac'
+        '*) echo "gh: ::error::Resource not accessible by integration (HTTP 403)" >&2; '
+        "exit 1;;\nesac"
     )
     done, text = run_step(tmp_path, name, gh=refused)
     assert done.returncode == 0
     assert done.stderr == ""
     assert done.stdout == (
-        "::warning::cannot read issue #482 (CalledProcessError), "
+        "::warning::cannot read issue #482 (CalledProcessError, HTTP 403), "
         "the agent runs without the issue text\n"
     )
-    assert text == "Issue text not available: cannot read issue #482 (CalledProcessError)\n"
+    assert text == (
+        "Issue text not available: cannot read issue #482 (CalledProcessError, HTTP 403)\n"
+    )
 
 
 def test_gh_that_is_not_installed_is_reported(tmp_path):
