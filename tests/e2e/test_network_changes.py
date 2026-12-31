@@ -219,3 +219,41 @@ def test_only_an_exited_state_excuses_an_unreadable_process(holder, monkeypatch,
     scanned, _, unread = scan_route_netlink()
     assert holder not in pids(scanned)
     assert pids(unread) == ([] if exited else [holder])
+
+
+@pytest.mark.parametrize("reaped_at", ["stat", "fd"])
+def test_a_process_reaped_during_the_scan_does_not_hide_a_netlink_socket(
+    holder, monkeypatch, reaped_at
+):
+    with subprocess.Popen(  # noqa: S603 - this interpreter on a fixed script, no shell
+        [sys.executable, "-c", "input()"], stdin=subprocess.PIPE
+    ) as proc:
+        assert proc.pid in descendants(os.getpid())
+        method = "read_text" if reaped_at == "stat" else "iterdir"
+        real = getattr(Path, method)
+        reaped = []
+
+        def reap_first(path, *args, **kwargs):
+            if str(path) == f"/proc/{proc.pid}/{reaped_at}" and not reaped:
+                proc.kill()
+                proc.wait()
+                reaped.append(path)
+            return real(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, method, reap_first)
+        scanned, holders, unread = scan_route_netlink()
+    assert len(reaped) == 1
+    assert proc.pid not in pids(scanned)
+    assert holder in pids(holders)
+    assert unread == []
+
+
+@pytest.mark.parametrize("error", [PermissionError, OSError])
+def test_a_refused_stat_is_not_taken_as_an_exit(holder, monkeypatch, error):
+    def refused(_):
+        raise error("stat refused")
+
+    assert not has_exited(holder)
+    change_stat(monkeypatch, holder, refused)
+    with pytest.raises(error, match="stat refused"):
+        has_exited(holder)
