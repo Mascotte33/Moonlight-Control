@@ -44,6 +44,21 @@ def test_second_miss_posts_infra_fallback(tmp_path, outcome):
     assert f"reviewed-sha: {HEAD}" not in body
 
 
+def test_skipped_second_attempt_is_not_reported_as_finished(tmp_path):
+    body = base.run(tmp_path, [], "skipped")
+    assert body.startswith("REVIEW: INFRA (the first attempt left no verdict for this head")
+    assert "the second attempt was not started" in body
+    assert "finished" not in body
+    assert f"reviewer-fallback-sha: {HEAD}" in body
+
+
+@pytest.mark.parametrize("outcome", ["failure", "success", "cancelled"])
+def test_second_attempt_that_ran_is_reported_as_finished_twice(tmp_path, outcome):
+    body = base.run(tmp_path, [], outcome)
+    assert "the reviewer finished twice without a verdict" in body
+    assert "not started" not in body
+
+
 def test_earlier_infra_for_head_still_counts_as_missing(tmp_path, monkeypatch):
     out = tmp_path / "out"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))

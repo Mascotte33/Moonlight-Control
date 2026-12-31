@@ -20,7 +20,7 @@ REAL = json.loads(
     '"written_at":"2026-12-29T14:28:31.351Z"}'
 )
 CLAUDE = """#!/usr/bin/env bash
-printf '%s\\n' "$*" > "$STUB/args"
+printf '%s\\n' "$@" > "$STUB/args"
 env > "$STUB/env"
 ls -A > "$STUB/files"
 echo "$CLAUDE_CODE_OAUTH_TOKEN" >&2
@@ -150,7 +150,33 @@ def test_event_counts_when_the_request_itself_fails(tmp_path):
 def test_missing_claude_keeps_the_second_account_unused(tmp_path):
     out, log = run(tmp_path, claude=None)
     assert out == "allowed=false\n"
+    assert log == (
+        "::warning title=Fallback login not used::"
+        "the claude CLI is not installed, the second account was not checked\n"
+    )
+
+
+def test_claude_that_cannot_start_is_not_reported_as_missing(tmp_path):
+    out, log = run(tmp_path, claude="#!/no/such/interpreter\n")
+    assert out == "allowed=false\n"
     assert "utilization cannot be read" in log
+    assert "not installed" not in log
+
+
+def test_missing_claude_without_a_fallback_secret_still_allows_the_retry(tmp_path):
+    out, log = run(tmp_path, claude=None, token="")
+    assert out == "allowed=true\n"
+    assert "the main login is used again" in log
+
+
+def test_request_has_no_tools_settings_or_mcp_and_one_turn(tmp_path):
+    run(tmp_path, event())
+    args = (tmp_path / "args").read_text().splitlines()
+    for flag in ("--tools=", "--setting-sources=", "--strict-mcp-config"):
+        assert args.count(flag) == 1
+    assert args.count("--max-turns") == 1
+    assert args[args.index("--max-turns") + 1] == "1"
+    assert not [a for a in args if a.startswith(("--mcp-config", "--allowed", "--dangerously"))]
 
 
 def test_hung_request_is_ended_with_its_children(tmp_path):
@@ -222,6 +248,18 @@ def test_usage_step_runs_the_default_branch_script(tmp_path, name):
     assert FAKE not in done.stdout + done.stderr
 
 
+def postman_reads(tmp_path, body, kind):
+    comments = tmp_path / "comment.json"
+    comments.write_text(json.dumps([{"user": {"login": "github-actions[bot]"}, "body": body}]))
+    reader = ROOT / "scripts" / "agents" / "verdict.ps1"
+    command = (
+        f"& '{reader}' (Get-Content -Raw '{comments}' | ConvertFrom-Json) {kind} {verdicts.HEAD}"
+    )
+    argv = ["pwsh", "-NoProfile", "-Command", command]
+    done = subprocess.run(argv, capture_output=True, text=True, timeout=60, check=True)  # noqa: S603 - fixed script and fixture
+    return done.stdout.strip()
+
+
 @pytest.mark.parametrize(
     ("script", "start"),
     [("require-review-verdict.sh", "REVIEW"), ("require-test-verdict.sh", "FUNCTIONAL-TEST")],
@@ -234,3 +272,5 @@ def test_skipped_retry_ends_without_a_passed_verdict(tmp_path, monkeypatch, scri
     posted = (tmp_path / "statuses").read_text()
     assert "state=failure" in posted
     assert "state=success" not in posted
+    assert "the second attempt was not started" in body
+    assert postman_reads(tmp_path, body, "review" if start == "REVIEW" else "test") == "INFRA"
