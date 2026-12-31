@@ -27,6 +27,13 @@ def read_rows(text):
     return module.read_rows(text)
 
 
+def redact(text):
+    for name in ("GH_TOKEN", "GITHUB_TOKEN"):
+        if os.environ.get(name):
+            text = text.replace(os.environ[name], "***")
+    return text
+
+
 def gh(*args):
     try:
         done = subprocess.run(  # noqa: S603 - fixed gh argv
@@ -37,7 +44,7 @@ def gh(*args):
             errors="replace",
         )
     except subprocess.CalledProcessError as error:
-        print(f"gh {' '.join(args[:2])} failed: {error.stderr.strip()}", file=sys.stderr)
+        print(f"gh {' '.join(args[:2])} failed: {redact(error.stderr.strip())}", file=sys.stderr)
         raise
     return done.stdout
 
@@ -238,8 +245,10 @@ def main():
         closes = not retro and not unmeasured and readme_has_section(number, readme)
         try:
             print(phase_pr.open_pr(args.root, repo, number, issue, found, rows, closes, gh))
-        except Exception:
-            gh("issue", "edit", url, "--add-label", "agent-ready", "--body", manual)
+        except Exception as error:
+            kept = getattr(error, "kept_branch", None)
+            text = f"{kept}\n{manual}" if kept else manual
+            gh("issue", "edit", url, "--add-label", "agent-ready", "--body", text)
             raise
 
 
