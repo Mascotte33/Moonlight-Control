@@ -63,7 +63,7 @@ class Runner:
             "CHROMIUM_DEPS_LOCK": str(lock or self.path),
         }
         return subprocess.run(  # noqa: S603 - fixed argv, repo script
-            ["/bin/bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60
+            ["/bin/bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=90
         )
 
     def installs(self) -> int:
@@ -184,7 +184,9 @@ def test_a_waiting_job_installs_itself_when_the_other_job_did_not(runner):
 def test_a_lock_that_is_never_released_fails_in_time_and_names_the_packages(runner):
     with open(runner.calls) as held:
         fcntl.flock(held, fcntl.LOCK_EX)
-        result = runner.run(runner.check(), budget="28", lock=runner.calls)
+        started = time.monotonic()
+        result = runner.run(runner.check(), budget="35", lock=runner.calls)
+        assert time.monotonic() - started < 35
     assert result.returncode == 1
     assert "Another job still held the install lock" in result.stdout
     assert "Missing: fonts-x" in result.stdout
@@ -201,8 +203,8 @@ def test_a_lock_that_cannot_be_opened_fails_the_step(runner):
 
 def test_slow_checks_and_installs_end_inside_the_budget_with_the_names(runner):
     started = time.monotonic()
-    result = runner.run(f"sleep 1; {MISSING}", "sleep 50", limit="90", budget="40")
-    assert time.monotonic() - started < 40
+    result = runner.run(f"sleep 1; {MISSING}", "sleep 50", limit="90", budget="50")
+    assert time.monotonic() - started < 50
     assert result.returncode == 1
     assert "Missing: fonts-x" in result.stdout
     assert 1 <= runner.installs() < 3
@@ -215,6 +217,35 @@ def test_a_hung_check_is_cut_off_inside_the_budget(runner):
     assert result.returncode == 1
     assert "Missing: unknown, the check exited 124" in result.stdout
     assert runner.installs() == 0
+
+
+def test_a_slow_first_check_gets_a_longer_second_try_before_sudo_is_needed(runner):
+    checks = runner.path / "checks"
+    slow = f"echo check >> {checks}; [ $(wc -l < {checks}) -ge 2 ] || exec sleep 50; sleep 22"
+    result = runner.run(f"{slow}; {INSTALLED}", sudo="exit 1")
+    assert result.returncode == 0, result.stdout
+    assert "already installed" in result.stdout
+    assert len(checks.read_text().split()) == 2
+    assert runner.installs() == 0
+
+
+def test_a_first_check_that_always_hangs_is_retried_once_inside_the_budget(runner):
+    checks = runner.path / "checks"
+    started = time.monotonic()
+    result = runner.run(f"echo check >> {checks}; exec sleep 50", budget="60")
+    assert time.monotonic() - started < 60
+    assert result.returncode == 1
+    assert "No time left to install them. Missing: unknown, the check exited 124" in result.stdout
+    assert len(checks.read_text().split()) == 2
+    assert runner.installs() == 0
+
+
+def test_a_first_check_that_fails_without_a_timeout_is_not_retried(runner):
+    checks = runner.path / "checks"
+    result = runner.run(f"echo check >> {checks}; exit 1", sudo="exit 1")
+    assert result.returncode == 1
+    assert "passwordless sudo" in result.stdout
+    assert len(checks.read_text().split()) == 1
 
 
 def test_the_default_lock_is_readable_by_every_runner_user():

@@ -7,9 +7,11 @@ limit=${CHROMIUM_DEPS_TIMEOUT:-90}
 budget=${CHROMIUM_DEPS_BUDGET:-390}
 lock=${CHROMIUM_DEPS_LOCK:-/var/lib/dpkg}
 check_limit=20
+retry_limit=60
 check_grace=5
 grace=10
 missing=""
+rc=0
 
 room() {
   echo $((budget - SECONDS - check_limit - check_grace - $1))
@@ -20,8 +22,8 @@ least() {
 }
 
 check() {
-  local out rc names name
-  out=$(timeout --kill-after="$check_grace" "$check_limit" "$playwright" install-deps --dry-run chromium 2>&1)
+  local out names name
+  out=$(timeout --kill-after="$check_grace" "${1:-$check_limit}" "$playwright" install-deps --dry-run chromium 2>&1)
   rc=$?
   if ((rc == 0)) && [[ $out == *"All system dependencies are installed."* ]]; then
     missing=""
@@ -39,20 +41,29 @@ check() {
   [[ -z $missing ]]
 }
 
+first_check() {
+  local retry
+  check && return 0
+  retry=$(least "$retry_limit" "$(room 0)")
+  ((rc == 124 && retry > 0)) || return 1
+  echo "The first check was cut off, checking once more for up to ${retry}s"
+  check "$retry"
+}
+
 fail() {
   echo "::error title=Chromium system packages::$1. Missing: $missing"
   exit 1
 }
 
-for name in limit:CHROMIUM_DEPS_TIMEOUT budget:CHROMIUM_DEPS_BUDGET; do
-  value=${name%%:*}
-  [[ ${!value} =~ ^[1-9][0-9]{0,5}$ ]] || {
-    echo "::error title=Chromium system packages::${name#*:} must be a positive whole number of seconds"
+for pair in limit:CHROMIUM_DEPS_TIMEOUT budget:CHROMIUM_DEPS_BUDGET; do
+  var=${pair%%:*}
+  [[ ${!var} =~ ^[1-9][0-9]{0,5}$ ]] || {
+    echo "::error title=Chromium system packages::${pair#*:} must be a positive whole number of seconds"
     exit 1
   }
 done
 
-if check; then
+if first_check; then
   echo "Chromium system packages are already installed."
   exit 0
 fi
