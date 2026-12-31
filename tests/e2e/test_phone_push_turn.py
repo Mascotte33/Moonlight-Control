@@ -29,7 +29,8 @@ def end_the_turn(page, how):
     else:
         page.route("**/api/fleet", lambda route: route.fulfill(status=401, json={}))
     expect(page.locator("#login")).to_be_visible(timeout=kit.WAIT_MS)
-    page.unroute("**/api/fleet")
+    if how == "refused":
+        page.unroute("**/api/fleet")
 
 
 def tap_on_and_hold_the_browser(page):
@@ -69,7 +70,7 @@ def test_a_subscription_made_after_the_token_is_gone_is_dropped(alerts, phone, h
 def test_a_hub_answer_after_forget_never_says_alerts_are_on(alerts, phone, answer):
     kit.login(phone, alerts)
     held = []
-    phone.route("**/api/push/subscribe", lambda route: held.append(route), times=1)
+    phone.route("**/api/push/subscribe", lambda route: held.append(route))
     with phone.expect_request("**/api/push/subscribe"):
         phone.tap("#alerts")
     end_the_turn(phone, "forget")
