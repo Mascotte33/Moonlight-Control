@@ -85,7 +85,7 @@ def test_board_cut_short_by_paging_says_so_in_the_panel(env):
     run_writer(environ)
     board = status(state)["board"]
     assert board["columns"] and board["read_at"]
-    assert render_error(board).endswith("board is incomplete, more pages exist")
+    assert render_error(board) == "Board shown in part: board is incomplete, more pages exist"
 
 
 def suite(number, attempt, run_status, **drop):

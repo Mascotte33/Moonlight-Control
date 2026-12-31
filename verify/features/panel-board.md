@@ -6,7 +6,7 @@ The owner sees the GitHub project board (Status columns and their cards) in the 
 
 - `board-columns` every Status column is shown with its cards (number, title link, labels, agents); empty columns read "Empty".
 - `board-agents` each card lists the agents on it: a running builder by issue number, tester and reviewer by the PR branch `claude/issue-N`; states working, waiting, ok, fail. Done shows 5 cards and "+N more"; all columns fit the page width; the Board tab uses the full window width with roomy cards.
-- `board-error` when the board call fails the snapshot still builds and the tab shows "Board not refreshed: <reason>, showing the last good board from HH:MM" above the last good board (HH:MM is its read time, `read_at`), or "Board unavailable: <reason>" when there is none. A board cut short by paging reads "board is incomplete, more pages exist".
+- `board-error` when the board call fails the snapshot still builds and the tab shows "Board not refreshed: <reason>, showing the last good board from YYYY-MM-DD HH:MM" above the last good board (its local read time, `read_at`), or "Board unavailable: <reason>" when there is none. A board cut short by paging reads "Board shown in part: board is incomplete, more pages exist".
 - `panel-stale` when a GitHub read fails, `write-panel.ps1` keeps the last good `panel-data.js` and `status.json`, adds `stale` (reason, since) and the panel shows a red banner "data from HH:MM, GitHub unreachable: <reason>"; the next good run clears it.
 
 ## How to get to it (user POV)
@@ -23,6 +23,7 @@ Preconditions:
   then run `mlc-verify panel <cache> board-columns`; a `board.json` in the cache selects the Board tab. The PNG shows Todo, In Progress and Done, including empty ones.
 - **Failure.** Build `board.json` with `-Failure "gh api graphql exit code 1"` and run `mlc-verify panel <cache> board-error`.
   The PNG shows the error line and no columns.
+- **Cut short and kept.** Set `hasNextPage` to true in the GraphQL json for "Board shown in part"; for the kept board, add `columns` and the error "... from YYYY-MM-DD HH:MM" to `board.json`.
 - **Stale.** Write `<cache>/stale.json` as `{"reason":"gh api exit code 1","since":"2026-11-30T10:00:00+01:00"}` and run `mlc-verify panel <cache> panel-stale`.
   The PNG shows the banner above the tabs.
 
