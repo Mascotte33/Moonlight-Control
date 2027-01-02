@@ -30,7 +30,10 @@ def keep_board(environ, state, board, zone="UTC"):
 
 
 @pwsh
-@pytest.mark.parametrize(("zone", "shown"), [("UTC", "09:05"), ("Europe/Warsaw", "10:05")])
+@pytest.mark.parametrize(
+    ("zone", "shown"),
+    [("UTC", "2026-11-30 09:05"), ("Europe/Warsaw", "2026-11-30 10:05")],
+)
 def test_kept_board_says_how_old_it_is(env, zone, shown):
     environ, _, state = env
     read_at = "2026-11-30T09:05:00+00:00"

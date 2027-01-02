@@ -54,7 +54,7 @@ def test_real_good_read_then_outage_shows_the_age_of_that_read(env, zone):
     read_at = datetime.fromisoformat(good["read_at"])
 
     (stub / "board.json").unlink()
-    shown = read_at.astimezone(ZoneInfo(zone)).strftime("%H:%M")
+    shown = read_at.astimezone(ZoneInfo(zone)).strftime("%Y-%m-%d %H:%M")
     expected = f"gh api graphql exit code 1, showing the last good board from {shown}"
     for _ in range(3):
         run_writer(environ)
@@ -85,7 +85,7 @@ def test_board_cut_short_by_paging_says_so_in_the_panel(env):
     run_writer(environ)
     board = status(state)["board"]
     assert board["columns"] and board["read_at"]
-    assert render_error(board).endswith("board is incomplete, more pages exist")
+    assert render_error(board) == "Board shown in part: board is incomplete, more pages exist"
 
 
 def suite(number, attempt, run_status, **drop):
