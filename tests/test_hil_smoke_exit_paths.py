@@ -49,10 +49,9 @@ def _run_with(monkeypatch, tmp_path, trigger):
     monkeypatch.setattr(
         smoke, "port_present", lambda port: {"check": "port_present", "ok": True, "detail": "x"}
     )
-    for name in ("port_free", "own_open_counted"):
-        monkeypatch.setattr(
-            smoke, name, lambda port: {"check": "x", "ok": True, "detail": "x", "reason": None}
-        )
+    usage = {"check": "x", "ok": True, "detail": "x", "reason": None, "use_count": 2}
+    for name in ("port_free", "own_open_counted", "own_open_released", "only_own_open"):
+        monkeypatch.setattr(smoke, name, lambda port, *own_count: usage)
     monkeypatch.setattr(smoke, "SerialLine", lambda port, timeout: FakeLine(trigger))
     smoke.main(["--out", str(tmp_path / "hil"), "--skip-session-checks"])
 
@@ -83,3 +82,13 @@ def test_sigterm_handler_is_restored_after_the_smoke():
     with sigterm_raises():
         assert signal.getsignal(signal.SIGTERM) is not before
     assert signal.getsignal(signal.SIGTERM) is before
+
+
+def test_signal_during_the_probe_closes_the_port_and_writes_nothing(monkeypatch):
+    line = FakeLine(None)
+    monkeypatch.setattr(smoke, "port_free", lambda port: {"ok": True})
+    monkeypatch.setattr(smoke, "own_open_counted", lambda port: _sigterm())
+    monkeypatch.setattr(smoke, "SerialLine", lambda port, timeout: line)
+    with pytest.raises(TerminatedError), sigterm_raises():
+        smoke.probe_own_open("/dev/moonlight-arduino", 0.2)
+    assert LOG == ["held"]

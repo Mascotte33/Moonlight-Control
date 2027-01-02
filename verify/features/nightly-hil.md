@@ -12,11 +12,17 @@ a malformed probe and `X` (release all). It never sends game input.
 - `hil-preflight` port `/dev/moonlight-arduino` is a character device, ModemManager is not active, an
   unlocked X11 session exists (bot not blind).
 - `hil-port-free` before the port is opened, `arduino_port_free` looks for a process that has it open (`/proc/*/fd`),
-  then reads the use count of the tty driver's kernel module, which also counts processes of other users. After its
-  own open the count must be above 0, or the count is not trusted. Nothing is written unless all of this passes.
+  then reads the use count of the tty driver's kernel module, which also counts processes of other users. It then
+  opens the port once without writing, records the count of its own open (`use_count`, must be above 0), closes it and
+  waits up to 2 s for the count to return to 0. After the second open the count must equal the recorded one and no other
+  process may have the port in `/proc`. Nothing is written unless all of this passes, so a bot that opens the port
+  around our own open gets no byte.
 - `hil-not-tested` a port in use gives `not tested: port in use`; no usable answer gives `not tested: cannot tell
   whether the port is in use`. Exit code 3 (0 is a pass, 1 a failure), `not_tested` in `hil-smoke.json`, and in the
   workflow the red step is `Arduino not tested, port in use or not provably free`, not the firmware smoke.
+- `hil-every-failure` exit code 3 is used only when the port is the only problem. With another failed check (ModemManager
+  active, screen locked) the exit code is 1, the firmware smoke step is red, and the log has both the `FAIL` and the
+  `NOT TESTED` lines.
 - `hil-firmware-smoke` `X`→`OK`, `P`→`PONG`, `Q`→`ERR`, `X`→`OK`; any failure stops the run and still sends
   a final `X`.
 - `hil-stale-reply` bytes already waiting on the port are discarded before every command, and the first
@@ -49,7 +55,11 @@ Preconditions:
 - **Smoke against the emulator.** `mlc-verify hil hil-smoke` (fresh emulator pty, this run's agent,
   `MLC_LIVE_MODE=false`). `exit=0`; `hil-smoke.json` shows replies `OK PONG ERR OK` and `released: true`.
 - **Port in use.** `mlc-verify hil-busy hil-busy` (another process holds the pty). The smoke prints `exit=3`,
-  `NOT TESTED arduino_port_free: port in use` and the holder's pid; `bytes received on the port: b''`.
+  `NOT TESTED arduino_port_free: port in use` and the holder's pid; `bytes received on the port: b''`. The desktop (`systemctl`, `loginctl`) is stubbed as healthy.
+- **Port in use and screen locked.** `mlc-verify hil-busy hil-busy-locked yes`. The smoke prints `exit=1`,
+  `FAIL screen_unlocked` and `NOT TESTED arduino_port_free: port in use`; `bytes received on the port: b''`.
+- **Bot opens around our own open.** No emulator has a driver use count, so this is proven by
+  `uv run pytest -q tests/test_hil_port_usage.py -k around_our_own_open`, with a simulated count.
 - **Live mode refused.** `mlc-verify hil hil-live-on true`. `exit=1`, `FAIL live_mode_off`, `firmware`
   is empty.
 - **Dashboard smoke.** `uv run python -m mlc.hil.dashboard_check <run agent url>` exits 0; against a
@@ -83,5 +93,6 @@ Preconditions:
 - The run is red when the bot holds the port (not tested) or the screen is locked (failed).
 - Another open port of the same driver (a second `ttyACM`) also counts as in use; a driver built into the kernel has
   no use count, so the result is `cannot tell`.
-- A bot that opens the port during the smoke (about a second) is not detected.
+- A bot that opens the port after the last check, during the smoke itself (about a second), is not detected.
+- The port is opened twice per run; both opens set 115200, so neither resets the Leonardo.
 - `--skip-session-checks` skips the port check only for a pty (`/dev/pts/`), never for a real port.
